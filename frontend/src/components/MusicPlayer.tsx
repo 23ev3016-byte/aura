@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { Emotion } from "../lib/emotionModel";
+import { djLine, speak } from "../lib/djVoice";
 
 type Song = { videoId: string; title: string; channel: string; thumbnail: string };
 
@@ -36,6 +37,9 @@ export default function MusicPlayer({ mood }: { mood: Emotion | null }) {
   const moodRef = useRef(mood);
   moodRef.current = mood;
   const playedRef = useRef<Set<string>>(new Set());
+    const [djOn, setDjOn] = useState(true);
+  const djRef = useRef(djOn);
+  djRef.current = djOn;
 
   const [song, setSong] = useState<Song | null>(null);
   const [playingFor, setPlayingFor] = useState<Emotion | null>(null);
@@ -60,6 +64,8 @@ export default function MusicPlayer({ mood }: { mood: Emotion | null }) {
       playedRef.current.add(next.videoId);
       setSong(next);
       setPlayingFor(m);
+            // DJ pehle bolega, phir gaana
+      if (djRef.current) await speak(djLine(m, next.title));
 
       // 3) YouTube player mein bajao
       const YT = await loadYouTubeAPI();
@@ -93,6 +99,12 @@ export default function MusicPlayer({ mood }: { mood: Emotion | null }) {
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
         <button onClick={playNext} disabled={loading} style={btn}>
           {loading ? "⏳ ..." : song ? "⏭ Next song" : "▶ Start Aura"}
+        </button>
+                <button
+          onClick={() => setDjOn((v) => !v)}
+          style={{ ...btn, background: djOn ? "#a78bfa" : "#444", color: djOn ? "#111" : "#eee" }}
+        >
+          🎙️ DJ {djOn ? "on" : "off"}
         </button>
         {playingFor && <span>🎧 Playing for <b>{playingFor}</b> mood</span>}
         {mood && playingFor && mood !== playingFor && (
