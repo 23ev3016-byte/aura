@@ -43,6 +43,20 @@ def health():
     return {"status": "ok", "message": "Hello from Aura backend 🎵"}
 
 
+import re
+
+BAD_WORDS = ("jukebox", "non-stop", "nonstop", "mashup", "playlist", "full album", "hours")
+
+
+def iso_to_seconds(d: str) -> int:
+    # "PT4M13S" → 253
+    m = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", d)
+    if not m:
+        return 0
+    h, mi, s = (int(x) if x else 0 for x in m.groups())
+    return h * 3600 + mi * 60 + s
+
+
 @app.get("/api/songs")
 async def songs(mood: str = "neutral"):
     mood = mood.lower()
@@ -55,28 +69,55 @@ async def songs(mood: str = "neutral"):
     if cached and time.time() - cached[0] < CACHE_TTL:
         return {"mood": mood, "cached": True, "songs": cached[1]}
 
-    params = {
-        "part": "snippet",
-        "q": MOOD_QUERIES[mood],
-        "type": "video",
-        "videoCategoryId": "10",      # 10 = Music
-        "videoEmbeddable": "true",    # sirf wahi jo app mein baj sakein
-        "maxResults": 15,
-        "key": YOUTUBE_API_KEY,
-    }
     async with httpx.AsyncClient(timeout=10) as client:
-        r = await client.get("https://www.googleapis.com/youtube/v3/search", params=params)
-    if r.status_code != 200:
-        raise HTTPException(502, f"YouTube API error: {r.text[:200]}")
+        # 1) Search (100 units)
+        r = await client.get(
+            "https://www.googleapis.com/youtube/v3/search",
+            params={
+                "part": "snippet",
+                "q": MOOD_QUERIES[mood],
+                "type": "video",
+                "videoCategoryId": "10",
+                "videoEmbeddable": "true",
+                "maxResults": 25,
+                "key": YOUTUBE_API_KEY,
+            },
+        )
+        if r.status_code != 200:
+            raise HTTPException(502, f"YouTube search error: {r.text[:200]}")
+        items = r.json().get("items", [])
+        ids = [it["id"]["videoId"] for it in items]
+        if not ids:
+            return {"mood": mood, "cached": False, "songs": []}
 
-    result = [
-        {
-            "videoId": it["id"]["videoId"],
-            "title": html.unescape(it["snippet"]["title"]),
+        # 2) Duration nikaalo (sirf 1 unit)
+        v = await client.get(
+            "https://www.googleapis.com/youtube/v3/videos",
+            params={"part": "contentDetails", "id": ",".join(ids), "key": YOUTUBE_API_KEY},
+        )
+        if v.status_code != 200:
+            raise HTTPException(502, f"YouTube videos error: {v.text[:200]}")
+        durations = {
+            x["id"]: iso_to_seconds(x["contentDetails"]["duration"])
+            for x in v.json().get("items", [])
+        }
+
+    result = []
+    for it in items:
+        vid = it["id"]["videoId"]
+        title = html.unescape(it["snippet"]["title"])
+        secs = durations.get(vid, 0)
+        if not (120 <= secs <= 480):          # 2–8 min
+            continue
+        if any(w in title.lower() for w in BAD_WORDS):
+            continue
+        result.append({
+            "videoId": vid,
+            "title": title,
             "channel": it["snippet"]["channelTitle"],
             "thumbnail": it["snippet"]["thumbnails"]["medium"]["url"],
-        }
-        for it in r.json().get("items", [])
-    ]
+            "duration": secs,
+        })
+
     CACHE[mood] = (time.time(), result)
     return {"mood": mood, "cached": False, "songs": result}
