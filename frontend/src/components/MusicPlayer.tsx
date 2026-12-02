@@ -3,7 +3,8 @@ import type { Emotion } from "../lib/emotionModel";
 import { djLine, speak } from "../lib/djVoice";
 
 type Song = { videoId: string; title: string; channel: string; thumbnail: string };
-export type ChatRequest = { id: number; query: string; reply: string; mood: Emotion };
+export type ChatRequest = { id: number; query: string; reply: string; mood: Emotion; silent?: boolean };
+export type ControlCmd = { id: number; action: string };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
@@ -31,15 +32,15 @@ const btn: React.CSSProperties = {
   background: "#a78bfa", color: "#111", fontWeight: 700, cursor: "pointer",
 };
 
-type Props = { mood: Emotion | null; request: ChatRequest | null };
+type Props = { mood: Emotion | null; request: ChatRequest | null; control: ControlCmd | null };
 
-export default function MusicPlayer({ mood, request }: Props) {
+export default function MusicPlayer({ mood, request, control }: Props) {
   const holderRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const moodRef = useRef(mood);
   moodRef.current = mood;
   const playedRef = useRef<Set<string>>(new Set());
-  const queryRef = useRef<string | null>(null); // chat se aayi query (yaad rahegi)
+  const queryRef = useRef<string | null>(null); // chat/Live se aayi query (yaad rahegi)
 
   const [djOn, setDjOn] = useState(true);
   const djRef = useRef(djOn);
@@ -51,13 +52,13 @@ export default function MusicPlayer({ mood, request }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function playNext(say?: string) {
+  async function playNext(say?: string, silent = false) {
     const m = moodRef.current ?? "neutral";
     const q = queryRef.current;
     setLoading(true);
     setError(null);
     try {
-      // 1) Backend se gaane: chat query ho toh usse, warna mood se
+      // 1) Backend se gaane: query ho toh usse, warna mood se
       let url = `http://localhost:8000/api/songs?mood=${m}`;
       if (q) url += `&q=${encodeURIComponent(q)}`;
       const res = await fetch(url);
@@ -73,10 +74,12 @@ export default function MusicPlayer({ mood, request }: Props) {
       setSong(next);
       setLabel(q ? `"${q}"` : `${m} mood`);
 
-      // 3) DJ bole: chat ka jawab hamesha, normal announcement sirf DJ on ho toh
+      // 3) DJ bole (Live mode mein chup, kyunki Aura khud bol rahi hai)
       playerRef.current?.pauseVideo?.();
-      if (say) await speak(say);
-      else if (djRef.current) await speak(djLine(m, next.title));
+      if (!silent) {
+        if (say) await speak(say);
+        else if (djRef.current) await speak(djLine(m, next.title));
+      }
 
       // 4) YouTube par bajao
       const YT = await loadYouTubeAPI();
@@ -104,15 +107,43 @@ export default function MusicPlayer({ mood, request }: Props) {
     }
   }
 
-  // Chat se nayi request aayi → DJ jawab bole + uske hisaab se gaana
+  // Chat/Live se nayi request aayi → uske hisaab se gaana
   const reqId = request?.id;
   useEffect(() => {
     if (!request) return;
     queryRef.current = request.query;
     setChatMode(true);
-    playNext(request.reply);
+    playNext(request.reply, request.silent);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reqId]);
+
+  // Live se music control (pause/resume/next/volume)
+  const ctrlId = control?.id;
+  useEffect(() => {
+    if (!control) return;
+    const p = playerRef.current;
+    switch (control.action) {
+      case "pause":
+        p?.pauseVideo?.();
+        break;
+      case "resume":
+        p?.playVideo?.();
+        break;
+      case "stop":
+        p?.stopVideo?.();
+        break;
+      case "next":
+        playNext(undefined, true);
+        break;
+      case "volume_up":
+        p?.setVolume?.(Math.min(100, (p?.getVolume?.() ?? 50) + 20));
+        break;
+      case "volume_down":
+        p?.setVolume?.(Math.max(0, (p?.getVolume?.() ?? 50) - 20));
+        break;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctrlId]);
 
   return (
     <section style={{ maxWidth: 760, margin: "32px auto 0", textAlign: "left" }}>

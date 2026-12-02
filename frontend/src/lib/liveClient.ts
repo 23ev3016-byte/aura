@@ -1,0 +1,107 @@
+export type LiveEvent =
+  | { type: "ready"; model: string }
+  | { type: "user_text"; text: string }
+  | { type: "aura_text"; text: string }
+  | { type: "play_song"; query: string; mood: string }
+  | { type: "helpline"; text: string }
+  | { type: "music_control"; action: string }
+  | { type: "interrupted" }
+  | { type: "turn_complete" }
+  | { type: "error"; message: string }
+  | { type: "closed" };
+
+const WS_URL = "ws://localhost:8000/ws/live";
+
+export class LiveClient {
+  private onEvent: (e: LiveEvent) => void;
+  private ws: WebSocket | null = null;
+  private micCtx: AudioContext | null = null;
+  private playCtx: AudioContext | null = null;
+  private stream: MediaStream | null = null;
+  private node: AudioWorkletNode | null = null;
+  private nextTime = 0;
+  private sources: AudioBufferSourceNode[] = [];
+
+  constructor(onEvent: (e: LiveEvent) => void) {
+    this.onEvent = onEvent;
+  }
+
+  async start() {
+    // 🔊 Aura ki aawaaz 24kHz, 🎤 mic 16kHz
+    this.playCtx = new AudioContext({ sampleRate: 24000 });
+    this.micCtx = new AudioContext({ sampleRate: 16000 });
+    await this.micCtx.audioWorklet.addModule("/pcm-recorder-worklet.js");
+
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    const src = this.micCtx.createMediaStreamSource(this.stream);
+    this.node = new AudioWorkletNode(this.micCtx, "pcm-recorder");
+    src.connect(this.node);
+
+    this.ws = new WebSocket(WS_URL);
+    this.ws.binaryType = "arraybuffer";
+    this.ws.onmessage = (m) => {
+      if (m.data instanceof ArrayBuffer) {
+        this.play(m.data); // Aura bol rahi hai
+      } else {
+        const e = JSON.parse(m.data) as LiveEvent;
+        if (e.type === "interrupted") this.stopPlayback(); // tumne beech mein toka → turant chup
+        this.onEvent(e);
+      }
+    };
+    this.ws.onclose = () => this.onEvent({ type: "closed" });
+
+    // Mic ke tukde → backend
+    this.node.port.onmessage = (ev) => {
+      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(ev.data as ArrayBuffer);
+    };
+  }
+
+  // Aawaaz ke tukdon ko line se, bina gap ke bajao
+  private play(buf: ArrayBuffer) {
+    const ctx = this.playCtx;
+    if (!ctx) return;
+    const pcm = new Int16Array(buf);
+    const f = new Float32Array(pcm.length);
+    for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
+    const ab = ctx.createBuffer(1, f.length, 24000);
+    ab.copyToChannel(f, 0);
+    const s = ctx.createBufferSource();
+    s.buffer = ab;
+    s.connect(ctx.destination);
+    const t = Math.max(ctx.currentTime + 0.02, this.nextTime);
+    s.start(t);
+    this.nextTime = t + ab.duration;
+    this.sources.push(s);
+    s.onended = () => {
+      this.sources = this.sources.filter((x) => x !== s);
+    };
+  }
+
+  private stopPlayback() {
+    this.sources.forEach((s) => {
+      try {
+        s.stop();
+      } catch {
+        /* already stopped */
+      }
+    });
+    this.sources = [];
+    this.nextTime = 0;
+  }
+
+  sendText(text: string) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: "text", text }));
+  }
+
+  stop() {
+    this.stopPlayback();
+    this.node?.disconnect();
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.micCtx?.close();
+    this.playCtx?.close();
+    this.ws?.close();
+    this.ws = null;
+  }
+}

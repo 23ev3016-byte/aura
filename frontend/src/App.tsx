@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import MoodCamera from "./components/MoodCamera";
 import MusicPlayer from "./components/MusicPlayer";
-import type { ChatRequest } from "./components/MusicPlayer";
+import type { ChatRequest, ControlCmd } from "./components/MusicPlayer";
 import AuraChat from "./components/AuraChat";
 import type { ChatResult } from "./components/AuraChat";
+import LiveMode from "./components/LiveMode";
 import type { Emotion } from "./lib/emotionModel";
 import { speak } from "./lib/djVoice";
 
@@ -13,6 +14,7 @@ function App() {
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
   const [mood, setMood] = useState<Emotion | null>(null);
   const [request, setRequest] = useState<ChatRequest | null>(null);
+  const [control, setControl] = useState<ControlCmd | null>(null);
 
   useEffect(() => {
     fetch("http://localhost:8000/api/health")
@@ -25,7 +27,7 @@ function App() {
     setMood((prev) => (prev === m ? prev : m));
   }, []);
 
-  // Gemini ka jawab aaya
+  // Type/mic wala chat: Gemini ka jawab aaya
   const handleChat = useCallback((r: ChatResult) => {
     if (r.crisis) {
       // Mushkil waqt mein sirf baat, gaana nahi ❤️
@@ -33,6 +35,16 @@ function App() {
       return;
     }
     setRequest({ id: Date.now(), query: r.song_query, reply: r.reply, mood: r.mood });
+  }, []);
+
+  // Live mode: Aura ne play_song bola → gaana turant, browser DJ chup
+  const handleLiveSong = useCallback((query: string, mood: string) => {
+    setRequest({ id: Date.now(), query, reply: "", mood: mood as Emotion, silent: true });
+  }, []);
+
+  // Live mode: pause/resume/next/volume
+  const handleMusicControl = useCallback((action: string) => {
+    setControl({ id: Date.now(), action });
   }, []);
 
   return (
@@ -44,8 +56,9 @@ function App() {
       </p>
 
       <MoodCamera onMood={handleMood} />
+      <LiveMode onPlaySong={handleLiveSong} onMusicControl={handleMusicControl} />
       <AuraChat faceMood={mood} onResult={handleChat} />
-      <MusicPlayer mood={mood} request={request} />
+      <MusicPlayer mood={mood} request={request} control={control} />
     </main>
   );
 }
