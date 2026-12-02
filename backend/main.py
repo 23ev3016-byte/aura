@@ -121,3 +121,20 @@ async def songs(mood: str = "neutral"):
 
     CACHE[mood] = (time.time(), result)
     return {"mood": mood, "cached": False, "songs": result}
+
+
+from fastapi import File, UploadFile
+from fastapi.concurrency import run_in_threadpool
+
+from stt import transcribe_bytes
+
+
+@app.post("/api/transcribe")
+async def transcribe(audio: UploadFile = File(...)):
+    data = await audio.read()
+    if not data:
+        raise HTTPException(400, "Khaali audio")
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(413, "Audio 10 MB se bada hai")
+    # Whisper heavy hai, isliye alag thread mein chalao (server atke nahi)
+    return await run_in_threadpool(transcribe_bytes, data, audio.filename or "audio.webm")
