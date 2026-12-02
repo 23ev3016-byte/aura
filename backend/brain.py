@@ -1,0 +1,94 @@
+import json
+import os
+from pathlib import Path
+
+import httpx
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).parent / ".env")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+MODEL = "gemini-flash-latest"
+URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
+
+SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
+- Reply in the SAME language and script the user used (Hindi, Hinglish, English, Bhojpuri, Tamil...).
+- Keep replies short (1-3 sentences), natural and spoken-style, because they will be read aloud.
+- Work out the user's mood mainly from their words. The camera face mood is only a hint and can be wrong.
+- Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
+- song_query: a short YouTube search phrase for songs that fit what the user asked for or needs right now.
+  Default to Hindi/Bollywood unless the user asks for something else.
+- You are not a therapist. If the user talks about suicide, self-harm, or wanting to die:
+  set crisis=true, reply gently, encourage them to talk to someone they trust right now,
+  and mention Tele-MANAS helpline 14416 (free, 24x7). Do not just play music in that case.
+"""
+
+SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "reply": {"type": "STRING"},
+        "language": {"type": "STRING"},
+        "mood": {
+            "type": "STRING",
+            "enum": ["happy", "neutral", "sad", "surprise", "angry", "fear", "disgust", "contempt"],
+        },
+        "song_query": {"type": "STRING"},
+        "crisis": {"type": "BOOLEAN"},
+    },
+    "required": ["reply", "language", "mood", "song_query", "crisis"],
+}
+
+
+import time
+
+MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]
+
+
+def _call(model: str, user_msg: str) -> dict:
+    r = httpx.post(
+        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        headers={"x-goog-api-key": GEMINI_API_KEY},
+        json={
+            "system_instruction": {"parts": [{"text": SYSTEM}]},
+            "contents": [{"role": "user", "parts": [{"text": user_msg}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "responseSchema": SCHEMA,
+                "temperature": 0.8,
+            },
+        },
+        timeout=30,
+    )
+    r.raise_for_status()
+    return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+
+
+def think(text: str, face_mood: str | None = None) -> dict:
+    user_msg = f"User said: {text}\nCamera face mood (hint): {face_mood or 'unknown'}"
+    last_err = None
+    for model in MODELS:
+        for attempt in range(2):          # har model ko 2 mauke
+            try:
+                out = _call(model, user_msg)
+                out["model"] = model
+                if out.get("crisis"):
+                    out["helpline"] = "Tele-MANAS: 14416 (free, 24x7)"
+                return out
+            except httpx.HTTPStatusError as e:
+                last_err = e
+                if e.response.status_code in (429, 500, 503):   # busy → thoda ruko, phir try
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                break                                          # baaki error → agla model
+            except Exception as e:
+                last_err = e
+                break
+    # Sab fail: DJ chup nahi rahega
+    print(f"[brain] Gemini fail: {last_err}")
+    return {
+        "reply": "Network thoda slow hai, par main yahin hoon. Tab tak ek gaana sunte hain.",
+        "language": "hinglish",
+        "mood": face_mood or "neutral",
+        "song_query": "lofi hindi chill songs",
+        "crisis": False,
+        "model": "fallback",
+    }

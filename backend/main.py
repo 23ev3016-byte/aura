@@ -138,3 +138,21 @@ async def transcribe(audio: UploadFile = File(...)):
         raise HTTPException(413, "Audio 10 MB se bada hai")
     # Whisper heavy hai, isliye alag thread mein chalao (server atke nahi)
     return await run_in_threadpool(transcribe_bytes, data, audio.filename or "audio.webm")
+from pydantic import BaseModel
+
+from brain import think
+
+
+class ChatIn(BaseModel):
+    text: str
+    face_mood: str | None = None
+
+
+@app.post("/api/chat")
+async def chat(body: ChatIn):
+    if not body.text.strip():
+        raise HTTPException(400, "Khaali text")
+    try:
+        return await run_in_threadpool(think, body.text, body.face_mood)
+    except httpx.HTTPStatusError as e:
+        raise HTTPException(502, f"Gemini error: {e.response.text[:300]}")
