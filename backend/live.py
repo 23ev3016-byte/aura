@@ -21,6 +21,8 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
 - Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
 - Whenever the user asks for music, or music would help them, call play_song with a short YouTube search
   phrase (default Hindi/Bollywood unless asked otherwise), and say one short line about what you are playing.
+- To pause, resume, skip, stop or change volume of the music, call music_control.
+- Never say you did something (played, paused, skipped...) unless you actually called the tool for it.
 - You are not a therapist. If the user talks about suicide, self-harm or wanting to die: call show_helpline,
   speak gently, encourage them to talk to someone they trust right now, and mention Tele-MANAS 14416
   (free, 24x7). Do not play music in that moment.
@@ -46,6 +48,20 @@ TOOLS = [
             parameters=types.Schema(
                 type="OBJECT",
                 properties={"reason": types.Schema(type="STRING", description="Short reason")},
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="music_control",
+            description="Control the music player: pause, resume, next song, stop, or change volume.",
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={
+                    "action": types.Schema(
+                        type="STRING",
+                        enum=["pause", "resume", "next", "stop", "volume_up", "volume_down"],
+                    ),
+                },
+                required=["action"],
             ),
         ),
     ])
@@ -102,6 +118,8 @@ async def _bridge(ws: WebSocket, session) -> None:
                             await ws.send_json({"type": "play_song", "query": args.get("query", ""), "mood": args.get("mood", "neutral")})
                         elif fc.name == "show_helpline":
                             await ws.send_json({"type": "helpline", "text": "Tele-MANAS: 14416 (free, 24x7)"})
+                        elif fc.name == "music_control":
+                            await ws.send_json({"type": "music_control", "action": args.get("action", "pause")})
                         responses.append(types.FunctionResponse(id=fc.id, name=fc.name, response={"result": "done"}))
                     await session.send_tool_response(function_responses=responses)
 
