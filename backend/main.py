@@ -158,3 +158,7 @@ async def chat(body: ChatIn):
         return await run_in_threadpool(think, body.text, body.face_mood)
     except httpx.HTTPStatusError as e:
         raise HTTPException(502, f"Gemini error: {e.response.text[:300]}")
+    
+from live import router as live_router
+
+app.include_router(live_router)
