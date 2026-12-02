@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import MoodCamera from "./components/MoodCamera";
 import MusicPlayer from "./components/MusicPlayer";
+import type { ChatRequest } from "./components/MusicPlayer";
+import AuraChat from "./components/AuraChat";
+import type { ChatResult } from "./components/AuraChat";
 import type { Emotion } from "./lib/emotionModel";
+import { speak } from "./lib/djVoice";
 
 type Health = { status: string; message: string };
 
 function App() {
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
   const [mood, setMood] = useState<Emotion | null>(null);
+  const [request, setRequest] = useState<ChatRequest | null>(null);
 
   useEffect(() => {
     fetch("http://localhost:8000/api/health")
@@ -16,9 +21,18 @@ function App() {
       .catch(() => setBackendOk(false));
   }, []);
 
-  // Mood sirf tab update ho jab sach mein badle
   const handleMood = useCallback((m: Emotion) => {
     setMood((prev) => (prev === m ? prev : m));
+  }, []);
+
+  // Gemini ka jawab aaya
+  const handleChat = useCallback((r: ChatResult) => {
+    if (r.crisis) {
+      // Mushkil waqt mein sirf baat, gaana nahi ❤️
+      speak(r.reply);
+      return;
+    }
+    setRequest({ id: Date.now(), query: r.song_query, reply: r.reply, mood: r.mood });
   }, []);
 
   return (
@@ -30,7 +44,8 @@ function App() {
       </p>
 
       <MoodCamera onMood={handleMood} />
-      <MusicPlayer mood={mood} />
+      <AuraChat faceMood={mood} onResult={handleChat} />
+      <MusicPlayer mood={mood} request={request} />
     </main>
   );
 }

@@ -1,0 +1,155 @@
+import { useRef, useState } from "react";
+import type { Emotion } from "../lib/emotionModel";
+
+const API = "http://localhost:8000";
+
+export type ChatResult = {
+  reply: string;
+  language: string;
+  mood: Emotion;
+  song_query: string;
+  crisis: boolean;
+  helpline?: string;
+  model?: string;
+};
+
+type Msg = { from: "you" | "aura"; text: string };
+
+type Props = { faceMood: Emotion | null; onResult: (r: ChatResult) => void };
+
+const pill: React.CSSProperties = {
+  padding: "10px 16px", borderRadius: 999, border: "none",
+  fontWeight: 700, cursor: "pointer",
+};
+
+export default function AuraChat({ faceMood, onResult }: Props) {
+  const [text, setText] = useState("");
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [helpline, setHelpline] = useState<string | null>(null);
+  const recRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+
+  const addMsg = (m: Msg) => setMsgs((prev) => [...prev, m]);
+
+  // Text → Gemini (DJ ka dimaag)
+  async function send(t: string) {
+    const clean = t.trim();
+    if (!clean) return;
+    addMsg({ from: "you", text: clean });
+    setText("");
+    setBusy(true);
+    try {
+      const res = await fetch(`${API}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: clean, face_mood: faceMood }),
+      });
+      if (!res.ok) throw new Error(`Chat error ${res.status}`);
+      const r: ChatResult = await res.json();
+      addMsg({ from: "aura", text: r.reply });
+      setHelpline(r.crisis ? r.helpline ?? "Tele-MANAS: 14416 (free, 24x7)" : null);
+      onResult(r);
+    } catch (e) {
+      addMsg({ from: "aura", text: "❌ " + (e instanceof Error ? e.message : String(e)) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Mic: ek click = shuru, doosra click = band → Groq → Gemini
+  async function toggleMic() {
+    if (recording) {
+      recRef.current?.stop();
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      chunksRef.current = [];
+      rec.ondataavailable = (e) => {
+        if (e.data.size) chunksRef.current.push(e.data);
+      };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((tr) => tr.stop());
+        setRecording(false);
+        const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
+        const form = new FormData();
+        form.append("audio", blob, "voice.webm");
+        setBusy(true);
+        try {
+          const res = await fetch(`${API}/api/transcribe`, { method: "POST", body: form });
+          if (!res.ok) throw new Error(`Transcribe error ${res.status}`);
+          const j: { text: string } = await res.json();
+          if (!j.text) throw new Error("Aawaaz samajh nahi aayi, dobara bolo 🙂");
+          await send(j.text);
+        } catch (e) {
+          addMsg({ from: "aura", text: "❌ " + (e instanceof Error ? e.message : String(e)) });
+          setBusy(false);
+        }
+      };
+      recRef.current = rec;
+      rec.start();
+      setRecording(true);
+    } catch {
+      addMsg({ from: "aura", text: "❌ Mic ki permission nahi mili" });
+    }
+  }
+
+  return (
+    <section style={{ maxWidth: 760, margin: "32px auto 0", textAlign: "left" }}>
+      <h3 style={{ margin: "0 0 12px" }}>💬 Aura se baat karo</h3>
+
+      {helpline && (
+        <div style={{ background: "#3b1d2e", border: "1px solid #f472b6", borderRadius: 12, padding: 12, marginBottom: 12 }}>
+          ❤️ Tum akele nahi ho. Abhi kisi apne se baat karo, ya call karo: <b>{helpline}</b>
+        </div>
+      )}
+
+      <div style={{ maxHeight: 260, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
+        {msgs.map((m, i) => (
+          <div
+            key={i}
+            style={{
+              alignSelf: m.from === "you" ? "flex-end" : "flex-start",
+              background: m.from === "you" ? "#a78bfa" : "#2a2a35",
+              color: m.from === "you" ? "#111" : "#eee",
+              padding: "8px 12px", borderRadius: 14, maxWidth: "80%",
+            }}
+          >
+            {m.text}
+          </div>
+        ))}
+        {busy && <div style={{ opacity: 0.6 }}>✨ Aura soch rahi hai...</div>}
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(text);
+        }}
+        style={{ display: "flex", gap: 8 }}
+      >
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Kuch bhi likho... (jaise: aaj bahut thaka hua hoon)"
+          disabled={busy}
+          style={{ flex: 1, padding: "10px 14px", borderRadius: 999, border: "1px solid #444", background: "#1e1e26", color: "#eee" }}
+        />
+        <button type="submit" disabled={busy || !text.trim()} style={{ ...pill, background: "#a78bfa", color: "#111" }}>
+          Bhejo
+        </button>
+        <button
+          type="button"
+          onClick={toggleMic}
+          disabled={busy && !recording}
+          style={{ ...pill, background: recording ? "#ef4444" : "#333", color: "#fff" }}
+        >
+          {recording ? "⏹ Bas" : "🎤 Bolo"}
+        </button>
+      </form>
+    </section>
+  );
+}

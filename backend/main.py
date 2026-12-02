@@ -58,14 +58,16 @@ def iso_to_seconds(d: str) -> int:
 
 
 @app.get("/api/songs")
-async def songs(mood: str = "neutral"):
+async def songs(mood: str = "neutral", q: str | None = None):
     mood = mood.lower()
-    if mood not in MOOD_QUERIES:
+    if not q and mood not in MOOD_QUERIES:
         raise HTTPException(400, f"Unknown mood: {mood}")
     if not YOUTUBE_API_KEY:
         raise HTTPException(500, "YOUTUBE_API_KEY .env mein nahi mili")
 
-    cached = CACHE.get(mood)
+    query = q.strip() if q else MOOD_QUERIES[mood]
+    key = query.lower()
+    cached = CACHE.get(key)
     if cached and time.time() - cached[0] < CACHE_TTL:
         return {"mood": mood, "cached": True, "songs": cached[1]}
 
@@ -75,7 +77,7 @@ async def songs(mood: str = "neutral"):
             "https://www.googleapis.com/youtube/v3/search",
             params={
                 "part": "snippet",
-                "q": MOOD_QUERIES[mood],
+                "q": query,
                 "type": "video",
                 "videoCategoryId": "10",
                 "videoEmbeddable": "true",
@@ -119,7 +121,7 @@ async def songs(mood: str = "neutral"):
             "duration": secs,
         })
 
-    CACHE[mood] = (time.time(), result)
+    CACHE[key] = (time.time(), result)
     return {"mood": mood, "cached": False, "songs": result}
 
 

@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Emotion } from "../lib/emotionModel";
 import { djLine, speak } from "../lib/djVoice";
 
 type Song = { videoId: string; title: string; channel: string; thumbnail: string };
+export type ChatRequest = { id: number; query: string; reply: string; mood: Emotion };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
@@ -12,7 +13,6 @@ declare global {
   }
 }
 
-// YouTube ka official player script ek baar load karo
 function loadYouTubeAPI(): Promise<any> {
   return new Promise((resolve) => {
     if (window.YT?.Player) return resolve(window.YT);
@@ -31,43 +31,54 @@ const btn: React.CSSProperties = {
   background: "#a78bfa", color: "#111", fontWeight: 700, cursor: "pointer",
 };
 
-export default function MusicPlayer({ mood }: { mood: Emotion | null }) {
+type Props = { mood: Emotion | null; request: ChatRequest | null };
+
+export default function MusicPlayer({ mood, request }: Props) {
   const holderRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const moodRef = useRef(mood);
   moodRef.current = mood;
   const playedRef = useRef<Set<string>>(new Set());
-    const [djOn, setDjOn] = useState(true);
+  const queryRef = useRef<string | null>(null); // chat se aayi query (yaad rahegi)
+
+  const [djOn, setDjOn] = useState(true);
   const djRef = useRef(djOn);
   djRef.current = djOn;
 
   const [song, setSong] = useState<Song | null>(null);
-  const [playingFor, setPlayingFor] = useState<Emotion | null>(null);
+  const [label, setLabel] = useState<string | null>(null);
+  const [chatMode, setChatMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function playNext() {
+  async function playNext(say?: string) {
     const m = moodRef.current ?? "neutral";
+    const q = queryRef.current;
     setLoading(true);
     setError(null);
     try {
-      // 1) Backend se is mood ke gaane lo
-      const res = await fetch(`http://localhost:8000/api/songs?mood=${m}`);
+      // 1) Backend se gaane: chat query ho toh usse, warna mood se
+      let url = `http://localhost:8000/api/songs?mood=${m}`;
+      if (q) url += `&q=${encodeURIComponent(q)}`;
+      const res = await fetch(url);
       if (!res.ok) throw new Error(`Backend error ${res.status}`);
       const data: { songs: Song[] } = await res.json();
 
-      // 2) Jo gaane abhi tak nahi baje, unme se random chuno
+      // 2) Naya gaana chuno (jo pehle nahi baja)
       const fresh = data.songs.filter((s) => !playedRef.current.has(s.videoId));
       const pool = fresh.length ? fresh : data.songs;
       if (!pool.length) throw new Error("Koi gaana nahi mila");
       const next = pool[Math.floor(Math.random() * pool.length)];
       playedRef.current.add(next.videoId);
       setSong(next);
-      setPlayingFor(m);
-            // DJ pehle bolega, phir gaana
-      if (djRef.current) await speak(djLine(m, next.title));
+      setLabel(q ? `"${q}"` : `${m} mood`);
 
-      // 3) YouTube player mein bajao
+      // 3) DJ bole: chat ka jawab hamesha, normal announcement sirf DJ on ho toh
+      playerRef.current?.pauseVideo?.();
+      if (say) await speak(say);
+      else if (djRef.current) await speak(djLine(m, next.title));
+
+      // 4) YouTube par bajao
       const YT = await loadYouTubeAPI();
       if (!playerRef.current) {
         const el = document.createElement("div");
@@ -78,7 +89,6 @@ export default function MusicPlayer({ mood }: { mood: Emotion | null }) {
           height: "100%",
           playerVars: { autoplay: 1, playsinline: 1 },
           events: {
-            // Gaana khatam → agla gaana, us waqt ke mood ke hisaab se
             onStateChange: (e: { data: number }) => {
               if (e.data === YT.PlayerState.ENDED) playNext();
             },
@@ -94,22 +104,40 @@ export default function MusicPlayer({ mood }: { mood: Emotion | null }) {
     }
   }
 
+  // Chat se nayi request aayi → DJ jawab bole + uske hisaab se gaana
+  const reqId = request?.id;
+  useEffect(() => {
+    if (!request) return;
+    queryRef.current = request.query;
+    setChatMode(true);
+    playNext(request.reply);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reqId]);
+
   return (
     <section style={{ maxWidth: 760, margin: "32px auto 0", textAlign: "left" }}>
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-        <button onClick={playNext} disabled={loading} style={btn}>
+        <button onClick={() => playNext()} disabled={loading} style={btn}>
           {loading ? "⏳ ..." : song ? "⏭ Next song" : "▶ Start Aura"}
         </button>
-                <button
+        <button
           onClick={() => setDjOn((v) => !v)}
           style={{ ...btn, background: djOn ? "#a78bfa" : "#444", color: djOn ? "#111" : "#eee" }}
         >
           🎙️ DJ {djOn ? "on" : "off"}
         </button>
-        {playingFor && <span>🎧 Playing for <b>{playingFor}</b> mood</span>}
-        {mood && playingFor && mood !== playingFor && (
-          <span style={{ opacity: 0.7 }}>(mood ab {mood} hai, agla gaana uske hisaab se)</span>
+        {chatMode && (
+          <button
+            onClick={() => {
+              queryRef.current = null;
+              setChatMode(false);
+            }}
+            style={{ ...btn, background: "#333", color: "#eee" }}
+          >
+            😀 Face mood par wapas
+          </button>
         )}
+        {label && <span>🎧 Playing for <b>{label}</b></span>}
       </div>
 
       {error && <p style={{ color: "tomato" }}>❌ {error}</p>}
