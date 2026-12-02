@@ -4,7 +4,8 @@ export type LiveEvent =
   | { type: "aura_text"; text: string }
   | { type: "play_song"; query: string; mood: string }
   | { type: "helpline"; text: string }
-  | { type: "music_control"; action: string }
+  | { type: "music_control"; action: string; level?: number }
+  | { type: "speaking"; on: boolean }
   | { type: "interrupted" }
   | { type: "turn_complete" }
   | { type: "error"; message: string }
@@ -21,6 +22,7 @@ export class LiveClient {
   private node: AudioWorkletNode | null = null;
   private nextTime = 0;
   private sources: AudioBufferSourceNode[] = [];
+  private speaking = false;
 
   constructor(onEvent: (e: LiveEvent) => void) {
     this.onEvent = onEvent;
@@ -58,6 +60,13 @@ export class LiveClient {
     };
   }
 
+  // Aura bol rahi hai ya nahi → App ko batao (gaana dheema karne ke liye)
+  private setSpeaking(on: boolean) {
+    if (this.speaking === on) return;
+    this.speaking = on;
+    this.onEvent({ type: "speaking", on });
+  }
+
   // Aawaaz ke tukdon ko line se, bina gap ke bajao
   private play(buf: ArrayBuffer) {
     const ctx = this.playCtx;
@@ -74,8 +83,10 @@ export class LiveClient {
     s.start(t);
     this.nextTime = t + ab.duration;
     this.sources.push(s);
+    this.setSpeaking(true);
     s.onended = () => {
       this.sources = this.sources.filter((x) => x !== s);
+      if (this.sources.length === 0) this.setSpeaking(false);
     };
   }
 
@@ -89,6 +100,7 @@ export class LiveClient {
     });
     this.sources = [];
     this.nextTime = 0;
+    this.setSpeaking(false);
   }
 
   sendText(text: string) {
@@ -99,8 +111,8 @@ export class LiveClient {
     this.stopPlayback();
     this.node?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());
-    this.micCtx?.close();
-    this.playCtx?.close();
+    this.micCtx?.close().catch(() => {});
+    this.playCtx?.close().catch(() => {});
     this.ws?.close();
     this.ws = null;
   }

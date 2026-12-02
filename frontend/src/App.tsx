@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import MoodCamera from "./components/MoodCamera";
 import MusicPlayer from "./components/MusicPlayer";
-import type { ChatRequest, ControlCmd } from "./components/MusicPlayer";
+import type { ChatRequest, ControlCmd, DuckState } from "./components/MusicPlayer";
 import AuraChat from "./components/AuraChat";
 import type { ChatResult } from "./components/AuraChat";
 import LiveMode from "./components/LiveMode";
+import type { LiveState } from "./components/LiveMode";
 import type { Emotion } from "./lib/emotionModel";
 import { speak } from "./lib/djVoice";
 
@@ -15,6 +16,7 @@ function App() {
   const [mood, setMood] = useState<Emotion | null>(null);
   const [request, setRequest] = useState<ChatRequest | null>(null);
   const [control, setControl] = useState<ControlCmd | null>(null);
+  const [duck, setDuck] = useState<DuckState>("off");
 
   useEffect(() => {
     fetch("http://localhost:8000/api/health")
@@ -42,9 +44,14 @@ function App() {
     setRequest({ id: Date.now(), query, reply: "", mood: mood as Emotion, silent: true });
   }, []);
 
-  // Live mode: pause/resume/next/volume
-  const handleMusicControl = useCallback((action: string) => {
-    setControl({ id: Date.now(), action });
+  // Live mode: pause/resume/next/volume (level = "volume 80 kar do" wala number)
+  const handleMusicControl = useCallback((action: string, level?: number) => {
+    setControl({ id: Date.now(), action, level });
+  }, []);
+
+  // Live mode: off / live / speaking → gaane ka volume
+  const handleLiveState = useCallback((s: LiveState) => {
+    setDuck(s);
   }, []);
 
   return (
@@ -56,9 +63,13 @@ function App() {
       </p>
 
       <MoodCamera onMood={handleMood} />
-      <LiveMode onPlaySong={handleLiveSong} onMusicControl={handleMusicControl} />
+      <LiveMode
+        onPlaySong={handleLiveSong}
+        onMusicControl={handleMusicControl}
+        onStateChange={handleLiveState}
+      />
       <AuraChat faceMood={mood} onResult={handleChat} />
-      <MusicPlayer mood={mood} request={request} control={control} />
+      <MusicPlayer mood={mood} request={request} control={control} duck={duck} />
     </main>
   );
 }

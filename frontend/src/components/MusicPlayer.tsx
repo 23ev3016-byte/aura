@@ -4,7 +4,18 @@ import { djLine, speak } from "../lib/djVoice";
 
 type Song = { videoId: string; title: string; channel: string; thumbnail: string };
 export type ChatRequest = { id: number; query: string; reply: string; mood: Emotion; silent?: boolean };
-export type ControlCmd = { id: number; action: string };
+export type ControlCmd = { id: number; action: string; level?: number };
+// off = Live band | idle = koi nahi bol raha | user = tum bol rahe ho | speaking = Aura bol rahi hai
+export type DuckState = "off" | "idle" | "user" | "speaking";
+
+// Asli volume = tumhara volume × ye factor
+const DUCK_FACTOR: Record<DuckState, number> = { off: 1, idle: 1, user: 0.35, speaking: 0.12 };
+const DUCK_LABEL: Record<DuckState, string> = {
+  off: "",
+  idle: "🎧 Aura sun rahi hai · gaana full",
+  user: "🗣️ Tum bol rahe ho · gaana 35%",
+  speaking: "💬 Aura bol rahi hai · gaana 12%",
+};
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
@@ -32,15 +43,25 @@ const btn: React.CSSProperties = {
   background: "#a78bfa", color: "#111", fontWeight: 700, cursor: "pointer",
 };
 
-type Props = { mood: Emotion | null; request: ChatRequest | null; control: ControlCmd | null };
+type Props = {
+  mood: Emotion | null;
+  request: ChatRequest | null;
+  control: ControlCmd | null;
+  duck: DuckState;
+};
 
-export default function MusicPlayer({ mood, request, control }: Props) {
+export default function MusicPlayer({ mood, request, control, duck }: Props) {
   const holderRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const moodRef = useRef(mood);
   moodRef.current = mood;
   const playedRef = useRef<Set<string>>(new Set());
   const queryRef = useRef<string | null>(null); // chat/Live se aayi query (yaad rahegi)
+
+  const baseVolRef = useRef(100); // user ka chuna hua volume (ducking ke baad yahin wapas)
+  const duckRef = useRef(duck);
+  duckRef.current = duck;
+  const [volume, setVolume] = useState(100); // slider ke liye
 
   const [djOn, setDjOn] = useState(true);
   const djRef = useRef(djOn);
@@ -51,6 +72,20 @@ export default function MusicPlayer({ mood, request, control }: Props) {
   const [chatMode, setChatMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Asli volume = user volume × ducking
+  function applyVolume() {
+    const v = Math.round(baseVolRef.current * DUCK_FACTOR[duckRef.current]);
+    playerRef.current?.setVolume?.(v);
+  }
+
+  // User ka volume badlo (aawaaz ya slider se) → yaad rahega
+  function changeVolume(v: number) {
+    const clamped = Math.max(0, Math.min(100, Math.round(v)));
+    baseVolRef.current = clamped;
+    setVolume(clamped);
+    applyVolume();
+  }
 
   async function playNext(say?: string, silent = false) {
     const m = moodRef.current ?? "neutral";
@@ -92,6 +127,7 @@ export default function MusicPlayer({ mood, request, control }: Props) {
           height: "100%",
           playerVars: { autoplay: 1, playsinline: 1 },
           events: {
+            onReady: () => applyVolume(),
             onStateChange: (e: { data: number }) => {
               if (e.data === YT.PlayerState.ENDED) playNext();
             },
@@ -99,6 +135,7 @@ export default function MusicPlayer({ mood, request, control }: Props) {
         });
       } else {
         playerRef.current.loadVideoById(next.videoId);
+        applyVolume();
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -136,14 +173,23 @@ export default function MusicPlayer({ mood, request, control }: Props) {
         playNext(undefined, true);
         break;
       case "volume_up":
-        p?.setVolume?.(Math.min(100, (p?.getVolume?.() ?? 50) + 20));
+        changeVolume(baseVolRef.current + 20);
         break;
       case "volume_down":
-        p?.setVolume?.(Math.max(0, (p?.getVolume?.() ?? 50) - 20));
+        changeVolume(baseVolRef.current - 20);
+        break;
+      case "set_volume":
+        if (typeof control.level === "number") changeVolume(control.level);
         break;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctrlId]);
+
+  // 🔇 Ducking: tum/Aura bolo toh gaana dheema, baatcheet khatam → wapas tumhare volume par
+  useEffect(() => {
+    applyVolume();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [duck]);
 
   return (
     <section style={{ maxWidth: 760, margin: "32px auto 0", textAlign: "left" }}>
@@ -169,6 +215,22 @@ export default function MusicPlayer({ mood, request, control }: Props) {
           </button>
         )}
         {label && <span>🎧 Playing for <b>{label}</b></span>}
+      </div>
+
+      {/* 🔊 Volume slider */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12 }}>
+        <span>{volume === 0 ? "🔇" : volume < 50 ? "🔉" : "🔊"}</span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={5}
+          value={volume}
+          onChange={(e) => changeVolume(Number(e.target.value))}
+          style={{ width: 200, accentColor: "#a78bfa" }}
+        />
+        <span style={{ width: 40 }}>{volume}%</span>
+        {DUCK_LABEL[duck] && <span style={{ opacity: 0.6, fontSize: 12 }}>{DUCK_LABEL[duck]}</span>}
       </div>
 
       {error && <p style={{ color: "tomato" }}>❌ {error}</p>}

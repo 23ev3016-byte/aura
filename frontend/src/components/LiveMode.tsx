@@ -1,26 +1,106 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LiveClient } from "../lib/liveClient";
 import type { LiveEvent } from "../lib/liveClient";
+import { WakeClient } from "../lib/wakeClient";
+
+// off = Live band | idle = koi nahi bol raha | user = tum bol rahe ho | speaking = Aura bol rahi hai
+export type LiveState = "off" | "idle" | "user" | "speaking";
+type Mode = "off" | "sleeping" | "waking" | "awake";
+
+const BACK_TO_NORMAL_MS = 2500; // baatcheet khatam → itne der baad volume normal
+const USER_FALLBACK_MS = 6000; // tum bole par Aura ne jawab nahi diya → itne der baad normal
+const AUTO_SLEEP_MS = 15000; // itni der koi na bole → Aura so jaaye
 
 type Props = {
   onPlaySong: (query: string, mood: string) => void;
-  onMusicControl: (action: string) => void;
+  onMusicControl: (action: string, level?: number) => void;
+  onStateChange: (s: LiveState) => void;
 };
 type Line = { from: "you" | "aura"; text: string };
 
-export default function LiveMode({ onPlaySong, onMusicControl }: Props) {
-  const clientRef = useRef<LiveClient | null>(null);
+// "hey_jarvis_v0.1" → "Hey Jarvis"
+function prettyName(model: string) {
+  return model
+    .replace(/_v[\d.]+$/, "")
+    .split("_")
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+// 🔔 Chhoti si "ding" (jaagne ka signal)
+function playDing() {
+  try {
+    const ctx = new AudioContext();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(880, ctx.currentTime);
+    o.frequency.setValueAtTime(1320, ctx.currentTime + 0.12);
+    g.gain.setValueAtTime(0.0001, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+    o.connect(g).connect(ctx.destination);
+    o.start();
+    o.stop(ctx.currentTime + 0.4);
+    o.onended = () => ctx.close();
+  } catch {
+    /* ding na baje toh koi baat nahi */
+  }
+}
+
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange }: Props) {
+  const liveRef = useRef<LiveClient | null>(null);
+  const wakeRef = useRef<WakeClient | null>(null);
   const onPlayRef = useRef(onPlaySong);
   onPlayRef.current = onPlaySong;
   const onControlRef = useRef(onMusicControl);
   onControlRef.current = onMusicControl;
+  const onStateRef = useRef(onStateChange);
+  onStateRef.current = onStateChange;
   const newTurnRef = useRef({ you: true, aura: true });
 
-  const [on, setOn] = useState(false);
+  const modeRef = useRef<Mode>("off");
+  const stateRef = useRef<LiveState>("off");
+  const timerRef = useRef<number | undefined>(undefined); // volume normal timer
+  const sleepRef = useRef<number | undefined>(undefined); // auto-sleep timer
+  const wakeNameRef = useRef("wake word");
+
+  const [mode, setModeUI] = useState<Mode>("off");
   const [status, setStatus] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [helpline, setHelpline] = useState<string | null>(null);
   const [text, setText] = useState("");
+  const [level, setLevel] = useState(0);
+
+  function setMode(m: Mode) {
+    modeRef.current = m;
+    setModeUI(m);
+  }
+
+  // Volume state badlo (same state dobara nahi bhejna)
+  function setLiveState(s: LiveState) {
+    if (stateRef.current === s) return;
+    stateRef.current = s;
+    onStateRef.current(s);
+  }
+
+  // Kuch der baad volume normal (beech mein koi bola toh cancel)
+  function scheduleIdle(ms: number) {
+    window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      if (modeRef.current === "awake" && stateRef.current !== "speaking") setLiveState("idle");
+    }, ms);
+  }
+
+  // 💤 Koi activity hui → sone ka timer phir se shuru
+  function resetSleepTimer() {
+    window.clearTimeout(sleepRef.current);
+    if (modeRef.current !== "awake") return;
+    sleepRef.current = window.setTimeout(() => {
+      if (stateRef.current === "speaking") resetSleepTimer(); // Aura bol rahi hai → ruko
+      else goToSleep();
+    }, AUTO_SLEEP_MS);
+  }
 
   // Text tukdon mein aata hai → ek hi bubble mein jodo
   function append(from: "you" | "aura", chunk: string) {
@@ -35,25 +115,111 @@ export default function LiveMode({ onPlaySong, onMusicControl }: Props) {
     });
   }
 
+  // ---------- 😴 Sona: wake word sunna ----------
+  async function startWake() {
+    const w = new WakeClient(
+      (score) => {
+        if (modeRef.current === "sleeping") wakeUp(score);
+      },
+      (s) => setLevel(s),
+      (model) => {
+        wakeNameRef.current = prettyName(model);
+        setStatus(`😴 So rahi hoon · "${wakeNameRef.current}" bolo jagane ke liye`);
+      },
+      () => {
+        if (modeRef.current === "sleeping") setStatus("❌ Wake word server se connection toota (backend chalu hai?)");
+      },
+    );
+    wakeRef.current = w;
+    await w.start();
+  }
+
+  function stopWake() {
+    wakeRef.current?.stop();
+    wakeRef.current = null;
+    setLevel(0);
+  }
+
+  async function goToSleep() {
+    window.clearTimeout(sleepRef.current);
+    window.clearTimeout(timerRef.current);
+    const c = liveRef.current;
+    liveRef.current = null; // pehle null, taaki "closed" event ignore ho
+    c?.stop();
+    setLiveState("off"); // gaana wapas tumhare volume par
+    if (modeRef.current === "off") return;
+    setMode("sleeping");
+    setStatus("😴 So rahi hoon...");
+    try {
+      await startWake();
+    } catch (err) {
+      setStatus("❌ " + (err instanceof Error ? err.message : String(err)));
+    }
+  }
+
+  // ---------- 🔔 Jaagna: Gemini Live connect ----------
+  async function wakeUp(score?: number) {
+    if (modeRef.current !== "sleeping") return;
+    setMode("waking");
+    stopWake();
+    playDing();
+    setStatus(score ? `🔔 Suna! (score ${score.toFixed(2)}) · jaag rahi hoon...` : "⏳ Jaag rahi hoon...");
+    setLiveState("user"); // tum bolne wale ho → gaana dheema
+    try {
+      const c: LiveClient = new LiveClient((e) => {
+        if (liveRef.current === c) handle(e); // purane client ke events ignore
+      });
+      liveRef.current = c;
+      await c.start();
+    } catch (err) {
+      setStatus("❌ " + (err instanceof Error ? err.message : String(err)));
+      liveRef.current = null;
+      goToSleep();
+    }
+  }
+
   function handle(e: LiveEvent) {
     switch (e.type) {
       case "ready":
-        setStatus(`🟢 Live (${e.model}) · bas bolo...`);
+        setMode("awake");
+        setStatus(`🟢 Jaag gayi (${e.model}) · bolo...`);
+        setLiveState("user");
+        scheduleIdle(USER_FALLBACK_MS);
+        resetSleepTimer();
         break;
       case "user_text":
         append("you", e.text);
+        if (stateRef.current !== "speaking") setLiveState("user");
+        scheduleIdle(USER_FALLBACK_MS);
+        resetSleepTimer();
         break;
       case "aura_text":
         append("aura", e.text);
+        resetSleepTimer();
+        break;
+      case "speaking":
+        if (e.on) {
+          window.clearTimeout(timerRef.current);
+          window.clearTimeout(sleepRef.current);
+          setLiveState("speaking");
+        } else {
+          setLiveState("user");
+          scheduleIdle(BACK_TO_NORMAL_MS);
+          resetSleepTimer();
+        }
         break;
       case "turn_complete":
         newTurnRef.current = { you: true, aura: true };
+        if (stateRef.current !== "speaking") scheduleIdle(BACK_TO_NORMAL_MS);
+        resetSleepTimer();
         break;
       case "play_song":
         onPlayRef.current(e.query, e.mood);
+        resetSleepTimer();
         break;
       case "music_control":
-        onControlRef.current(e.action);
+        onControlRef.current(e.action, e.level);
+        resetSleepTimer();
         break;
       case "helpline":
         setHelpline(e.text);
@@ -62,59 +228,99 @@ export default function LiveMode({ onPlaySong, onMusicControl }: Props) {
         setStatus("❌ " + e.message);
         break;
       case "closed":
-        clientRef.current?.stop();
-        clientRef.current = null;
-        setOn(false);
-        setStatus((s) => (s.startsWith("❌") ? s : "⚪ Live band"));
+        // Connection achanak toota → wapas so jao (wake word mode)
+        if (modeRef.current === "awake" || modeRef.current === "waking") goToSleep();
         break;
     }
   }
 
+  // ---------- Main button: Aura chalu / band ----------
   async function toggle() {
-    if (on) {
-      clientRef.current?.stop();
-      clientRef.current = null;
-      setOn(false);
-      setStatus("⚪ Live band");
+    if (modeRef.current !== "off") {
+      setMode("off");
+      window.clearTimeout(sleepRef.current);
+      window.clearTimeout(timerRef.current);
+      stopWake();
+      const c = liveRef.current;
+      liveRef.current = null;
+      c?.stop();
+      setLiveState("off");
+      setStatus("⚪ Aura band");
       return;
     }
+    setMode("sleeping");
+    setStatus("⏳ Wake word chalu ho raha hai...");
     try {
-      setStatus("⏳ Connect ho raha hai...");
-      const c = new LiveClient(handle);
-      clientRef.current = c;
-      await c.start();
-      setOn(true);
+      await startWake();
     } catch (err) {
       setStatus("❌ " + (err instanceof Error ? err.message : String(err)));
-      clientRef.current?.stop();
-      clientRef.current = null;
+      setMode("off");
     }
   }
 
   function sendTyped(e: React.FormEvent) {
     e.preventDefault();
-    if (!text.trim() || !clientRef.current) return;
+    if (!text.trim() || !liveRef.current) return;
     newTurnRef.current.you = true;
     append("you", text.trim());
-    clientRef.current.sendText(text.trim());
+    liveRef.current.sendText(text.trim());
     setText("");
+    resetSleepTimer();
   }
+
+  // Page band ho toh sab saaf
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(sleepRef.current);
+      window.clearTimeout(timerRef.current);
+      wakeRef.current?.stop();
+      liveRef.current?.stop();
+    };
+  }, []);
+
+  const pill: React.CSSProperties = {
+    padding: "14px 24px", borderRadius: 999, border: "none", fontWeight: 800, fontSize: 16,
+    cursor: "pointer", color: "#fff",
+  };
 
   return (
     <section style={{ maxWidth: 760, margin: "32px auto 0", textAlign: "left" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <button
           onClick={toggle}
-          style={{
-            padding: "14px 24px", borderRadius: 999, border: "none", fontWeight: 800, fontSize: 16,
-            cursor: "pointer", background: on ? "#ef4444" : "linear-gradient(90deg,#a78bfa,#f472b6)",
-            color: "#fff",
-          }}
+          style={{ ...pill, background: mode === "off" ? "linear-gradient(90deg,#a78bfa,#f472b6)" : "#ef4444" }}
         >
-          {on ? "⏹ Live band karo" : "🎙️ Aura Live"}
+          {mode === "off" ? "🎙️ Aura Live chalu karo" : "⏹ Aura band karo"}
         </button>
+        {mode === "sleeping" && (
+          <button onClick={() => wakeUp()} style={{ ...pill, background: "#333", fontSize: 14, padding: "10px 18px" }}>
+            ⚡ Abhi jagao
+          </button>
+        )}
+        {mode === "awake" && (
+          <button onClick={() => goToSleep()} style={{ ...pill, background: "#333", fontSize: 14, padding: "10px 18px" }}>
+            💤 Sula do
+          </button>
+        )}
         <span style={{ opacity: 0.8 }}>{status}</span>
       </div>
+
+      {/* 📊 Wake word meter (testing ke liye) */}
+      {mode === "sleeping" && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12, fontSize: 12, opacity: 0.8 }}>
+          <span>🗣️ "{wakeNameRef.current}" score</span>
+          <div style={{ position: "relative", width: 200, height: 8, background: "#333", borderRadius: 4 }}>
+            <div
+              style={{
+                width: `${Math.min(100, level * 100)}%`, height: "100%", borderRadius: 4,
+                background: level >= 0.5 ? "#22c55e" : "#a78bfa",
+              }}
+            />
+            <div style={{ position: "absolute", left: "50%", top: -3, width: 2, height: 14, background: "#f472b6" }} />
+          </div>
+          <span>{Math.round(level * 100)}%</span>
+        </div>
+      )}
 
       {helpline && (
         <div style={{ background: "#3b1d2e", border: "1px solid #f472b6", borderRadius: 12, padding: 12, marginTop: 12 }}>
@@ -140,7 +346,7 @@ export default function LiveMode({ onPlaySong, onMusicControl }: Props) {
         </div>
       )}
 
-      {on && (
+      {mode === "awake" && (
         <form onSubmit={sendTyped} style={{ display: "flex", gap: 8, marginTop: 12 }}>
           <input
             value={text}

@@ -1,14 +1,22 @@
 import html
 import os
+import re
 import time
 from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
-# .env se secret key padho (GitHub par nahi jaati)
+from brain import think
+from live import router as live_router
+from stt import transcribe_bytes
+from wake import router as wake_router
+
+# .env se secret keys padho (GitHub par nahi jaati)
 load_dotenv(Path(__file__).parent / ".env")
 YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY")
 
@@ -33,17 +41,9 @@ MOOD_QUERIES = {
     "contempt": "chill hindi indie songs",
 }
 
-# Cache: ek hi mood ke liye baar-baar YouTube ko call na karein (daily limit bachao)
+# Cache: ek hi search baar-baar YouTube ko na bhejein (daily limit bachao)
 CACHE: dict[str, tuple[float, list[dict]]] = {}
 CACHE_TTL = 6 * 60 * 60  # 6 ghante
-
-
-@app.get("/api/health")
-def health():
-    return {"status": "ok", "message": "Hello from Aura backend 🎵"}
-
-
-import re
 
 BAD_WORDS = ("jukebox", "non-stop", "nonstop", "mashup", "playlist", "full album", "hours")
 
@@ -55,6 +55,11 @@ def iso_to_seconds(d: str) -> int:
         return 0
     h, mi, s = (int(x) if x else 0 for x in m.groups())
     return h * 3600 + mi * 60 + s
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "message": "Hello from Aura backend 🎵"}
 
 
 @app.get("/api/songs")
@@ -109,7 +114,7 @@ async def songs(mood: str = "neutral", q: str | None = None):
         vid = it["id"]["videoId"]
         title = html.unescape(it["snippet"]["title"])
         secs = durations.get(vid, 0)
-        if not (120 <= secs <= 480):          # 2–8 min
+        if not (120 <= secs <= 480):  # 2–8 min
             continue
         if any(w in title.lower() for w in BAD_WORDS):
             continue
@@ -125,12 +130,6 @@ async def songs(mood: str = "neutral", q: str | None = None):
     return {"mood": mood, "cached": False, "songs": result}
 
 
-from fastapi import File, UploadFile
-from fastapi.concurrency import run_in_threadpool
-
-from stt import transcribe_bytes
-
-
 @app.post("/api/transcribe")
 async def transcribe(audio: UploadFile = File(...)):
     data = await audio.read()
@@ -140,9 +139,6 @@ async def transcribe(audio: UploadFile = File(...)):
         raise HTTPException(413, "Audio 10 MB se bada hai")
     # Whisper heavy hai, isliye alag thread mein chalao (server atke nahi)
     return await run_in_threadpool(transcribe_bytes, data, audio.filename or "audio.webm")
-from pydantic import BaseModel
-
-from brain import think
 
 
 class ChatIn(BaseModel):
@@ -158,7 +154,8 @@ async def chat(body: ChatIn):
         return await run_in_threadpool(think, body.text, body.face_mood)
     except httpx.HTTPStatusError as e:
         raise HTTPException(502, f"Gemini error: {e.response.text[:300]}")
-    
-from live import router as live_router
 
+
+# 🎙️ Aura Live (WebSocket bridge) + 🗣️ wake word
 app.include_router(live_router)
+app.include_router(wake_router)
