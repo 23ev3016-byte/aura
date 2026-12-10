@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 from brain import think
 from live import router as live_router
+from memory import router as memory_router
 from stt import transcribe_bytes
 from wake import router as wake_router
 
@@ -159,3 +160,4 @@ async def chat(body: ChatIn):
 # 🎙️ Aura Live (WebSocket bridge) + 🗣️ wake word
 app.include_router(live_router)
 app.include_router(wake_router)
+app.include_router(memory_router)  # 🧠 Memory page API

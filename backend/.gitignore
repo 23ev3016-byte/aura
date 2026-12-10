@@ -10,6 +10,10 @@ dist/
 # Secrets (API keys) — kabhi GitHub par nahi
 .env
 
+# 🔒 Aura ki yaadein (personal data) — kabhi GitHub par nahi
+data/
+*.db
+
 # OS / editor
 .DS_Store
 Thumbs.db

@@ -8,6 +8,8 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from google import genai
 from google.genai import types
 
+from memory import CATEGORIES, add_fact, forget_fact, memory_context
+
 load_dotenv(Path(__file__).parent / ".env")
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options={"api_version": "v1beta"})
 LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview"]  # main + backup
@@ -21,11 +23,24 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
 - Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
 - Whenever the user asks for music, or music would help them, call play_song with a short YouTube search
   phrase (default Hindi/Bollywood unless asked otherwise), and say one short line about what you are playing.
-- To pause, resume, skip, stop or change volume of the music, call music_control.
+- To pause, resume, skip, stop or change volume of the music, call music_control. If the user names a
+  volume level ("volume 80", "60 percent"), use action set_volume with level 0-100.
 - Never say you did something (played, paused, skipped...) unless you actually called the tool for it.
 - You are not a therapist. If the user talks about suicide, self-harm or wanting to die: call show_helpline,
   speak gently, encourage them to talk to someone they trust right now, and mention Tele-MANAS 14416
   (free, 24x7). Do not play music in that moment.
+
+MEMORY (you remember the user across conversations):
+- Below is what you already know about the user. Use it naturally, like a friend who remembers
+  (call them by name, recall their people, likes and plans). Don't recite it or say "according to my memory".
+- When the user shares something lasting and useful about themselves (name, family/friends, likes,
+  dislikes, goals, upcoming events like an exam or interview, favourite songs/artists), call remember
+  with one short clear sentence in English, e.g. "Has an interview at TCS on 15 Dec".
+- Remember only stable facts, not passing moods ("tired today"). Never remember passwords, OTPs,
+  bank/card/ID numbers or anything the user asks you not to keep.
+- If a saved fact is wrong or outdated, or the user says "bhool jao" / "forget that", call forget with its
+  #id (and call remember with the corrected fact if there is one).
+- After remember or forget, confirm in a few words only ("Yaad rakh liya!"), then continue the chat.
 """
 
 TOOLS = [
@@ -58,10 +73,32 @@ TOOLS = [
                 properties={
                     "action": types.Schema(
                         type="STRING",
-                        enum=["pause", "resume", "next", "stop", "volume_up", "volume_down"],
+                        enum=["pause", "resume", "next", "stop", "volume_up", "volume_down", "set_volume"],
                     ),
+                    "level": types.Schema(type="INTEGER", description="Volume 0-100, only for set_volume"),
                 },
                 required=["action"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="remember",
+            description="Save a lasting fact about the user to long-term memory.",
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={
+                    "category": types.Schema(type="STRING", enum=CATEGORIES),
+                    "fact": types.Schema(type="STRING", description="One short clear sentence in English"),
+                },
+                required=["category", "fact"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="forget",
+            description="Delete a saved memory by its #id (when it is wrong, outdated, or the user asks).",
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={"id": types.Schema(type="INTEGER", description="The #id of the memory")},
+                required=["id"],
             ),
         ),
     ])
@@ -69,9 +106,11 @@ TOOLS = [
 
 
 def make_config() -> types.LiveConnectConfig:
+    # Har baar Aura jaagti hai → taazi yaadein prompt mein
+    system = SYSTEM + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context()
     return types.LiveConnectConfig(
         response_modalities=["AUDIO"],
-        system_instruction=SYSTEM,
+        system_instruction=system,
         tools=TOOLS,
         input_audio_transcription=types.AudioTranscriptionConfig(),   # user ki baat ka text
         output_audio_transcription=types.AudioTranscriptionConfig(),  # Aura ki baat ka text
@@ -114,13 +153,23 @@ async def _bridge(ws: WebSocket, session) -> None:
                     responses = []
                     for fc in r.tool_call.function_calls:
                         args = dict(fc.args or {})
+                        result: dict = {"result": "done"}
                         if fc.name == "play_song":
                             await ws.send_json({"type": "play_song", "query": args.get("query", ""), "mood": args.get("mood", "neutral")})
                         elif fc.name == "show_helpline":
                             await ws.send_json({"type": "helpline", "text": "Tele-MANAS: 14416 (free, 24x7)"})
                         elif fc.name == "music_control":
-                            await ws.send_json({"type": "music_control", "action": args.get("action", "pause")})
-                        responses.append(types.FunctionResponse(id=fc.id, name=fc.name, response={"result": "done"}))
+                            msg = {"type": "music_control", "action": args.get("action", "pause")}
+                            if args.get("level") is not None:
+                                msg["level"] = max(0, min(100, int(args["level"])))
+                            await ws.send_json(msg)
+                        elif fc.name == "remember":
+                            result = add_fact(args.get("category", "other"), args.get("fact", ""))
+                            print(f"[memory] + {args.get('fact')} → {result}")
+                        elif fc.name == "forget":
+                            result = forget_fact(int(args.get("id", 0)))
+                            print(f"[memory] - #{args.get('id')} → {result}")
+                        responses.append(types.FunctionResponse(id=fc.id, name=fc.name, response=result))
                     await session.send_tool_response(function_responses=responses)
 
     tasks = [asyncio.create_task(browser_to_gemini()), asyncio.create_task(gemini_to_browser())]
