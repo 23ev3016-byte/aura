@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { parseVcf } from "../lib/vcard";
 import type { VCardContact } from "../lib/vcard";
+import VoiceNotes from "./VoiceNotes";
 
 const API = "http://localhost:8000";
 
@@ -278,6 +279,8 @@ export default function HomePanel() {
         {error && <p style={{ color: "tomato", marginBottom: 0 }}>❌ {error}</p>}
         <ImportVcf existing={contacts.map((c) => c.phone.replace(/\D/g, "").slice(-10))} onDone={load} />
       </div>
+
+      <VoiceNotes people={contacts.map((c) => c.name)} />
     </section>
   );
 }

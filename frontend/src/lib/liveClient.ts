@@ -7,12 +7,13 @@ export type LiveEvent =
       query: string;
       mood: string;
       // Backend ka chuna hua gaana (Music-Memory link)
-      song?: { videoId: string; title: string; channel: string; thumbnail: string; duration?: number };
+      song?: { videoId: string; title: string; channel: string; thumbnail: string; duration?: number; kind?: string };
       play_id?: number;
     }
   | { type: "helpline"; text: string }
   | { type: "music_control"; action: string; level?: number }
   | { type: "speaking"; on: boolean }
+  | { type: "voice_note"; note: { id: number; from: string; occasion: string } }
   | { type: "call_suggest"; contact: { id: number; name: string; relation: string | null; phone: string } }
   | { type: "interrupted" }
   | { type: "turn_complete" }

@@ -4,6 +4,7 @@ import type { LiveEvent } from "../lib/liveClient";
 import { WakeClient } from "../lib/wakeClient";
 import type { Song } from "./MusicPlayer";
 import type { Contact } from "./HomePanel";
+import type { VoiceNote } from "./VoiceNotes";
 
 // off = Live band | idle = koi nahi bol raha | user = tum bol rahe ho | speaking = Aura bol rahi hai
 export type LiveState = "off" | "idle" | "user" | "speaking";
@@ -18,6 +19,7 @@ type Props = {
   onMusicControl: (action: string, level?: number) => void;
   onStateChange: (s: LiveState) => void;
   onCallSuggest: (c: Contact) => void;
+  onVoiceNote: (n: VoiceNote) => void;
 };
 type Line = { from: "you" | "aura"; text: string };
 
@@ -51,7 +53,7 @@ function playDing() {
   }
 }
 
-export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest }: Props) {
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote }: Props) {
   const liveRef = useRef<LiveClient | null>(null);
   const wakeRef = useRef<WakeClient | null>(null);
   const onPlayRef = useRef(onPlaySong);
@@ -62,6 +64,8 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   onStateRef.current = onStateChange;
   const onCallRef = useRef(onCallSuggest);
   onCallRef.current = onCallSuggest;
+  const onNoteRef = useRef(onVoiceNote);
+  onNoteRef.current = onVoiceNote;
   const newTurnRef = useRef({ you: true, aura: true });
 
   const modeRef = useRef<Mode>("off");
@@ -224,6 +228,10 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         break;
       case "music_control":
         onControlRef.current(e.action, e.level);
+        resetSleepTimer();
+        break;
+      case "voice_note":
+        onNoteRef.current(e.note); // 🎙️ Aura ki baat khatam hote hi bajega
         resetSleepTimer();
         break;
       case "call_suggest":

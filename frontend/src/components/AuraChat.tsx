@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { Emotion } from "../lib/emotionModel";
 import type { Song } from "./MusicPlayer";
 import type { Contact } from "./HomePanel";
+import type { VoiceNote } from "./VoiceNotes";
 
 const API = "http://localhost:8000";
 
@@ -16,6 +17,7 @@ export type ChatResult = {
   song?: Song; // backend ka chuna hua gaana
   play_id?: number;
   call?: Contact; // "Mummy ko call karo" → call card
+  voice_note?: VoiceNote; // "haan sunao" → family voice note
 };
 
 type Msg = { from: "you" | "aura"; text: string };

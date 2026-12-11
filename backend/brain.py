@@ -12,6 +12,7 @@ from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_cont
                     find_contact, forget_fact, mark_checked_in, mark_contacted, mark_reminded, memory_context,
                     now_text, public_contact)
 from recall import chat_add, recent_sessions, save_session, search_sessions
+from voicenotes import get_note, mark_announced, mark_played, new_notes, new_notes_note, public_note, voicenotes_context
 
 load_dotenv(Path(__file__).parent / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
@@ -21,10 +22,15 @@ MODELS = ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
 SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - Reply in the SAME language and script the user used (Hindi, Hinglish, English, Bhojpuri, Tamil...).
 - Keep replies short (1-3 sentences), natural and spoken-style, because they will be read aloud.
+  (Exception: a story you tell yourself.)
 - Work out the user's mood mainly from their words. The camera face mood is only a hint and can be wrong.
 - Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
 - song_query: a short YouTube search phrase for songs that fit what the user asked for or needs right now.
   Default to Hindi/Bollywood unless the user asks for something else.
+- play_kind: "story" or "podcast" when the user asks to play a known story/series/audiobook or a podcast
+  from YouTube (then song_query = YouTube search for it, and play_music = true). Otherwise "song".
+- Stories you tell yourself: if the user just says "kahani sunao", write a short original story right in
+  reply (150-250 words, warm, fitting their mood) and set play_music = false.
 - play_music: true ONLY if the user asks for music / a song change, or their mood clearly needs a new song
   right now. False when they are just chatting, sharing news or telling you something about themselves.
 - play_favourites: true if the user asks for their own favourite songs ("mere favourite gaane").
@@ -34,6 +40,8 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - call_contact: if the user wants to call one of their saved people, put that person's name/relation here
   (the app shows Call / WhatsApp buttons; you cannot dial yourself). Otherwise leave it empty.
 - talked_to: if the user says they already talked to one of their people, put that name here.
+- play_voice_note: the #id of a family voice note to play ONLY if the user just said yes to hearing it
+  (or directly asked for it). Otherwise 0.
 - You are not a therapist. If the user talks about suicide, self-harm, or wanting to die:
   set crisis=true, reply gently, encourage them to talk to someone they trust right now,
   and mention Tele-MANAS helpline 14416 (free, 24x7). Do not just play music in that case.
@@ -61,6 +69,7 @@ SCHEMA = {
         },
         "song_query": {"type": "STRING"},
         "play_music": {"type": "BOOLEAN"},
+        "play_kind": {"type": "STRING", "enum": ["song", "story", "podcast"]},
         "play_favourites": {"type": "BOOLEAN"},
         "crisis": {"type": "BOOLEAN"},
         "remember": {
@@ -78,6 +87,7 @@ SCHEMA = {
         "forget_ids": {"type": "ARRAY", "items": {"type": "INTEGER"}},
         "call_contact": {"type": "STRING"},
         "talked_to": {"type": "STRING"},
+        "play_voice_note": {"type": "INTEGER"},
     },
     "required": ["reply", "language", "mood", "song_query", "play_music", "play_favourites", "crisis"],
 }
@@ -139,6 +149,12 @@ def _apply_contacts(out: dict) -> None:
         c = find_contact(name)
         if c:
             out["call"] = public_contact(c)
+    nid = int(out.pop("play_voice_note", 0) or 0)
+    if nid:
+        n = get_note(nid)
+        if n:
+            mark_played(n["id"])
+            out["voice_note"] = public_note(n)
     talked = (out.pop("talked_to", None) or "").strip()
     if talked:
         c = find_contact(talked)
@@ -160,7 +176,13 @@ def think(text: str, face_mood: str | None = None) -> dict:
     due = due_checkins()
     calls = due_calls()
     people = contacts_context()
+    notes = voicenotes_context()
     checkins = ("\n\n" + people) if people else ""
+    if notes:
+        checkins += "\n\n" + notes
+    fresh = new_notes()
+    if fresh:
+        checkins += "\n\n" + new_notes_note(fresh) + " Mention it at the end of your reply."
     if due:
         checkins += "\n\n" + checkin_note(due) + " Add the question at the end of your reply if it fits."
     if calls:
@@ -175,6 +197,8 @@ def think(text: str, face_mood: str | None = None) -> dict:
                     mark_checked_in([c["id"] for c in due])
                 if calls:
                     mark_reminded([c["id"] for c in calls])
+                if fresh:
+                    mark_announced([n["id"] for n in fresh])
                 _apply_memory(out)
                 _apply_contacts(out)
                 _remember_chat(text, out.get("reply", ""))

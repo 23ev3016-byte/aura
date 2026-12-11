@@ -11,9 +11,10 @@ from brain import think
 from live import router as live_router
 from memory import log_play
 from memory import router as memory_router
-from music import MusicError, pick_song, search_songs
+from music import MusicError, pick_media, pick_song, search_songs
 from recall import delete_session, list_sessions
 from stt import transcribe_bytes
+from voicenotes import router as voice_router
 from wake import router as wake_router
 
 # .env se secret keys padho (GitHub par nahi jaati)
@@ -70,11 +71,15 @@ async def chat(body: ChatIn):
         raise HTTPException(502, f"Gemini error: {e.response.text[:300]}")
     if out.get("crisis"):
         return out  # mushkil waqt mein gaana nahi ❤️
-    if out.get("call") or not (out.get("play_music") or out.get("play_favourites")):
+    if out.get("call") or out.get("voice_note") or not (out.get("play_music") or out.get("play_favourites")):
         return out  # sirf baatcheet / call card → gaana mat badlo
     # Gaana backend chunta hai (Live jaisa) → tumhari baat ke saath database mein save
     try:
-        song = await pick_song(out.get("song_query", ""), out.get("mood", "neutral"), bool(out.get("play_favourites")))
+        kind = out.get("play_kind") or "song"
+        if kind in ("story", "podcast"):
+            song = await pick_media(kind, out.get("song_query", ""))  # 📖 / 🎧 lambi videos
+        else:
+            song = await pick_song(out.get("song_query", ""), out.get("mood", "neutral"), bool(out.get("play_favourites")))
     except MusicError as e:
         print(f"[music] {e.message}")
         song = None
@@ -102,3 +107,4 @@ def remove_session(sid: int):
 app.include_router(live_router)
 app.include_router(wake_router)
 app.include_router(memory_router)
+app.include_router(voice_router)  # 🎙️ family voice notes

@@ -13,8 +13,9 @@ from google.genai import types
 from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_context, due_calls, due_checkins,
                     find_contact, forget_fact, log_play, mark_checked_in, mark_contacted, mark_reminded,
                     memory_context, now_text, public_contact, song_history)
-from music import MusicError, pick_song
+from music import MusicError, pick_media, pick_song
 from recall import recent_sessions, save_session, search_sessions
+from voicenotes import get_note, mark_announced, mark_played, new_notes, new_notes_note, public_note, voicenotes_context
 
 load_dotenv(Path(__file__).parent / ".env")
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options={"api_version": "v1beta"})
@@ -27,6 +28,7 @@ router = APIRouter()
 SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You are talking by voice.
 - Speak in the SAME language the user speaks (Hindi, Hinglish, English, Bhojpuri, Tamil...). Default: Hinglish.
 - Keep replies short and natural (1-3 sentences), like a friend on a call. Never read out lists.
+  (Exception: when telling a story you may speak longer.)
 - Understand the user's mood from their words AND their tone of voice.
 - Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
 - Don't keep offering or asking about music. Most turns should just be conversation. Play music when the
@@ -36,6 +38,12 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
   and its history with this user. Say its real name in one short line; never guess a song name.
 - If the user asks for their favourites ("mere favourite gaane", "jo mujhe pasand hain"), call play_song
   with favourites=true.
+- Stories: if the user asks for a story ("kahani sunao"), by default TELL an original short story yourself
+  (about 2-3 minutes, warm and vivid, in their language, fitting their mood; calm and slow at bedtime).
+  If they ask for a specific known story/series ("Panchatantra", "Akbar Birbal", "horror story YouTube se")
+  or an audiobook, call play_audio with kind=story. For podcasts, call play_audio with kind=podcast.
+- Motivation / quotes: when the user needs a push, give ONE short original line made for their situation
+  (e.g. about their exam/interview). Don't invent quotes and pin them on famous people.
 - Music memories: if the song's history shows the user heard it before in a meaningful moment, you may
   sometimes (not every time) recall it warmly, e.g. "Ye wahi gaana hai na jo tum exam se pehle sun rahe the?"
   Only mention what the history actually says.
@@ -119,12 +127,33 @@ TOOLS = [
             ),
         ),
         types.FunctionDeclaration(
+            name="play_audio",
+            description="Play a story, audiobook or podcast from YouTube (longer videos, not songs).",
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={
+                    "kind": types.Schema(type="STRING", enum=["story", "podcast"]),
+                    "query": types.Schema(type="STRING", description="YouTube search, e.g. 'Panchatantra kahani Hindi'"),
+                },
+                required=["kind", "query"],
+            ),
+        ),
+        types.FunctionDeclaration(
             name="call_contact",
             description="Show a Call / WhatsApp card on screen for one of the user's saved people.",
             parameters=types.Schema(
                 type="OBJECT",
                 properties={"name": types.Schema(type="STRING", description="Name or relation, e.g. 'Mummy', 'Puneet'")},
                 required=["name"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="play_voice_note",
+            description="Play one of the family voice notes (only after the user said yes to hearing it).",
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={"id": types.Schema(type="INTEGER", description="The note #id")},
+                required=["id"],
             ),
         ),
         types.FunctionDeclaration(
@@ -176,13 +205,17 @@ def make_config(model: str) -> types.LiveConnectConfig:
     due = due_checkins()
     calls = due_calls()
     people = contacts_context()
+    notes = voicenotes_context()
+    fresh = new_notes()
     system = (
         SYSTEM
         + f"\nNOW: {now_text()} (use this to turn 'kal', 'parso' etc. into real dates)"
         + "\n\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context()
         + ("\n\n" + people if people else "")
+        + ("\n\n" + notes if notes else "")
         + ("\n\n" + checkin_note(due) if due else "")
         + ("\n\n" + call_note(calls) if calls else "")
+        + ("\n\n" + new_notes_note(fresh) if fresh else "")
         + "\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent) or "(none yet)")
     )
     return types.LiveConnectConfig(
@@ -220,6 +253,23 @@ def _flush_turn(heard: dict) -> None:
     if heard["aura"].strip():
         heard["log"].append(("aura", heard["aura"].strip()))
     heard["current"], heard["aura"] = "", ""
+
+
+async def _play_audio(ws: WebSocket, args: dict, context: str) -> dict:
+    """📖 Kahani / 🎧 podcast YouTube se → wahi player, par favourite gaanon mein nahi ginta."""
+    kind = args.get("kind", "story")
+    query = args.get("query", "")
+    try:
+        item = await pick_media(kind, query)
+    except MusicError as e:
+        print(f"[media] {e.message}")
+        return {"error": "YouTube unavailable right now. Tell the user briefly."}
+    if not item:
+        return {"error": "Nothing suitable found. Offer to tell a story yourself instead."}
+    play_id = log_play(item, None, query, "live", context)
+    await ws.send_json({"type": "play_song", "query": query, "mood": "neutral", "song": item, "play_id": play_id})
+    print(f"[media] ▶ {kind}: {item['title']}")
+    return {"playing": item["title"], "kind": kind}
 
 
 async def _bridge(ws: WebSocket, session, heard: dict) -> None:
@@ -279,6 +329,8 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                         elif fc.name == "remember":
                             result = add_fact(args.get("category", "other"), args.get("fact", ""), args.get("date"))
                             print(f"[memory] + {args.get('fact')} → {result}")
+                        elif fc.name == "play_audio":
+                            result = await _play_audio(ws, args, heard["current"].strip() or heard["last"])
                         elif fc.name == "call_contact":
                             c = find_contact(args.get("name", ""))
                             if c:
@@ -286,6 +338,15 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                                 result = {"shown": True, "name": c["name"]}
                             else:
                                 result = {"error": "No saved contact with that name. Ask the user to add them in the 'Apne log' section."}
+                        elif fc.name == "play_voice_note":
+                            n = get_note(int(args.get("id", 0)))
+                            if n:
+                                mark_played(n["id"])
+                                await ws.send_json({"type": "voice_note", "note": public_note(n)})
+                                result = {"playing": True, "from": n["from_name"],
+                                          "note": "It starts right after you finish speaking. Say just one short line."}
+                            else:
+                                result = {"error": "No voice note with that id."}
                         elif fc.name == "log_contact":
                             c = find_contact(args.get("name", ""))
                             result = {"ok": bool(c and mark_contacted(c["id"]))}
@@ -340,11 +401,13 @@ async def _live(ws: WebSocket, heard: dict) -> None:
                 _failed_at.pop(model, None)
                 await ws.send_json({"type": "ready", "model": model})
                 # 💬 Proactive: koi event ho chuka hai ("kaisa gaya?") ya kisi apne se kaafi din baat nahi hui
-                due, calls = due_checkins(), due_calls()
-                if due or calls:
+                due, calls, fresh = due_checkins(), due_calls(), new_notes()
+                if due or calls or fresh:
                     mark_checked_in([c["id"] for c in due])
                     mark_reminded([c["id"] for c in calls])
+                    mark_announced([n["id"] for n in fresh])
                     what = " and ".join(x for x in [
+                        "the NEW VOICE NOTES" if fresh else "",
                         "the DUE CHECK-INS" if due else "", "the CALL REMINDERS" if calls else ""] if x)
                     print(f"[memory] 💬 proactive: {[c['content'] for c in due]} {[c['name'] for c in calls]}")
                     await session.send_realtime_input(

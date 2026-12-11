@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { Emotion } from "../lib/emotionModel";
 import { djLine, speak } from "../lib/djVoice";
 
-export type Song = { videoId: string; title: string; channel: string; thumbnail: string; duration?: number };
+// kind: song (gaana) / story (📖 kahani) / podcast (🎧)
+export type Song = { videoId: string; title: string; channel: string; thumbnail: string; duration?: number; kind?: string };
+const KIND_ICON: Record<string, string> = { story: "📖 Kahani", podcast: "🎧 Podcast" };
 // song + playId = Live mode mein backend ne gaana pehle hi chun liya hai
 export type ChatRequest = {
   id: number;
@@ -76,6 +78,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
 
   // 🎵 Abhi baj raha gaana (database mein iska play id) → kitna suna, ye baad mein bhejenge
   const playRef = useRef<{ id: number; duration: number } | null>(null);
+  const kindRef = useRef("song"); // abhi kya baj raha hai
 
   const [djOn, setDjOn] = useState(true);
   const djRef = useRef(djOn);
@@ -162,7 +165,9 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
       playedRef.current.add(next.videoId);
       playRef.current = playId ? { id: playId, duration: next.duration ?? 0 } : null;
       setSong(next);
-      setLabel(q ? `"${q}"` : `${m} mood`);
+      kindRef.current = next.kind ?? "song";
+      const kindTag = KIND_ICON[kindRef.current];
+      setLabel(kindTag ? `${kindTag}: ${next.title}` : q ? `"${q}"` : `${m} mood`);
 
       // 3) DJ bole (Live mode mein chup, kyunki Aura khud bol rahi hai)
       playerRef.current?.pauseVideo?.();
@@ -186,7 +191,8 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
             onStateChange: (e: { data: number }) => {
               if (e.data === YT.PlayerState.ENDED) {
                 finishCurrent(true); // poora suna ✅
-                playNext();
+                // Kahani / podcast khatam → chup (apne aap agla gaana nahi)
+                if (kindRef.current === "song") playNext();
               }
             },
           },

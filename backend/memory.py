@@ -63,6 +63,8 @@ def init_db() -> None:
             )"""
         )
         con.execute("CREATE INDEX IF NOT EXISTS idx_plays_video ON plays(video_id)")
+        if "kind" not in {r["name"] for r in con.execute("PRAGMA table_info(plays)")}:
+            con.execute("ALTER TABLE plays ADD COLUMN kind TEXT DEFAULT 'song'")  # song / story / podcast
         # 🏠 Apne log: phone number sirf yahan (laptop par), Gemini ko kabhi nahi jaata
         con.execute(
             """CREATE TABLE IF NOT EXISTS contacts (
@@ -306,10 +308,11 @@ def log_play(song: dict, mood: str | None, query: str | None, source: str, conte
     with _conn() as con:
         cur = con.execute(
             """INSERT INTO plays (video_id, title, channel, thumbnail, duration, mood, query, source,
-                                  context, started_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                                  context, started_at, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 song["videoId"], song["title"], song.get("channel"), song.get("thumbnail"),
                 song.get("duration"), mood, query, source, (context or "")[:300] or None, time.time(),
+                song.get("kind") or "song",
             ),
         )
         return cur.lastrowid
@@ -343,7 +346,7 @@ def favourite_songs(n: int) -> list[dict]:
         rows = con.execute(
             """SELECT video_id, title, channel, thumbnail, duration,
                       SUM(completed = 1) AS full_listens, MAX(started_at) AS last_at
-               FROM plays GROUP BY video_id
+               FROM plays WHERE IFNULL(kind, 'song') = 'song' GROUP BY video_id
                HAVING full_listens >= 1
                ORDER BY full_listens DESC, last_at DESC LIMIT ?""",
             (n,),

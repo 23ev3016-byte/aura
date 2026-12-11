@@ -31,6 +31,12 @@ CACHE: dict[str, tuple[float, list[dict]]] = {}
 CACHE_TTL = 6 * 60 * 60  # 6 ghante
 
 BAD_WORDS = ("jukebox", "non-stop", "nonstop", "mashup", "playlist", "full album", "hours")
+# Kahani / podcast: lambi videos chahiye, aur "music" category nahi
+MEDIA_KINDS = {
+    "song": {"min": 120, "max": 480, "category": "10"},       # 2–8 min
+    "story": {"min": 180, "max": 3600, "category": None},     # 3–60 min
+    "podcast": {"min": 300, "max": 5400, "category": None},   # 5–90 min
+}
 AVOID_RECENT = 15  # pichle itne gaane dobara na bajein (jab tak doosra option ho)
 
 
@@ -50,8 +56,9 @@ def iso_to_seconds(d: str) -> int:
     return h * 3600 + mi * 60 + s
 
 
-async def search_songs(mood: str = "neutral", q: str | None = None) -> tuple[list[dict], bool]:
-    """YouTube search → (gaane, cached?). Sirf 2–8 min wale asli gaane."""
+async def search_songs(mood: str = "neutral", q: str | None = None, kind: str = "song") -> tuple[list[dict], bool]:
+    """YouTube search → (videos, cached?). Gaane: 2–8 min · kahani: 3–60 min · podcast: 5–90 min."""
+    spec = MEDIA_KINDS.get(kind, MEDIA_KINDS["song"])
     mood = (mood or "neutral").lower()
     if not q and mood not in MOOD_QUERIES:
         raise MusicError(400, f"Unknown mood: {mood}")
@@ -59,25 +66,24 @@ async def search_songs(mood: str = "neutral", q: str | None = None) -> tuple[lis
         raise MusicError(500, "YOUTUBE_API_KEY .env mein nahi mili")
 
     query = q.strip() if q else MOOD_QUERIES[mood]
-    key = query.lower()
+    key = f"{kind}:{query.lower()}"
     cached = CACHE.get(key)
     if cached and time.time() - cached[0] < CACHE_TTL:
         return cached[1], True
 
     async with httpx.AsyncClient(timeout=10) as client:
         # 1) Search (100 units)
-        r = await client.get(
-            "https://www.googleapis.com/youtube/v3/search",
-            params={
-                "part": "snippet",
-                "q": query,
-                "type": "video",
-                "videoCategoryId": "10",
-                "videoEmbeddable": "true",
-                "maxResults": 25,
-                "key": YOUTUBE_API_KEY,
-            },
-        )
+        params = {
+            "part": "snippet",
+            "q": query,
+            "type": "video",
+            "videoEmbeddable": "true",
+            "maxResults": 25,
+            "key": YOUTUBE_API_KEY,
+        }
+        if spec["category"]:
+            params["videoCategoryId"] = spec["category"]
+        r = await client.get("https://www.googleapis.com/youtube/v3/search", params=params)
         if r.status_code != 200:
             raise MusicError(502, f"YouTube search error: {r.text[:200]}")
         items = r.json().get("items", [])
@@ -102,9 +108,9 @@ async def search_songs(mood: str = "neutral", q: str | None = None) -> tuple[lis
         vid = it["id"]["videoId"]
         title = html.unescape(it["snippet"]["title"])
         secs = durations.get(vid, 0)
-        if not (120 <= secs <= 480):  # 2–8 min
+        if not (spec["min"] <= secs <= spec["max"]):
             continue
-        if any(w in title.lower() for w in BAD_WORDS):
+        if kind == "song" and any(w in title.lower() for w in BAD_WORDS):
             continue
         result.append({
             "videoId": vid,
@@ -112,6 +118,7 @@ async def search_songs(mood: str = "neutral", q: str | None = None) -> tuple[lis
             "channel": html.unescape(it["snippet"]["channelTitle"]),
             "thumbnail": it["snippet"]["thumbnails"]["medium"]["url"],
             "duration": secs,
+            "kind": kind,
         })
 
     CACHE[key] = (time.time(), result)
@@ -125,6 +132,12 @@ def _fresh_first(songs: list[dict]) -> dict | None:
     recent = set(recent_video_ids(AVOID_RECENT))
     fresh = [s for s in songs if s["videoId"] not in recent]
     return random.choice(fresh or songs)
+
+
+async def pick_media(kind: str, query: str) -> dict | None:
+    """📖 Kahani / 🎧 podcast YouTube se (lambi videos)."""
+    items, _ = await search_songs("neutral", query, kind=kind if kind in MEDIA_KINDS else "story")
+    return _fresh_first(items)
 
 
 async def pick_song(query: str, mood: str = "neutral", favourites: bool = False) -> dict | None:
