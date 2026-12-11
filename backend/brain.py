@@ -8,7 +8,9 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 
-from memory import CATEGORIES, add_fact, checkin_note, due_checkins, forget_fact, mark_checked_in, memory_context, now_text
+from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_context, due_calls, due_checkins,
+                    find_contact, forget_fact, mark_checked_in, mark_contacted, mark_reminded, memory_context,
+                    now_text, public_contact)
 from recall import chat_add, recent_sessions, save_session, search_sessions
 
 load_dotenv(Path(__file__).parent / ".env")
@@ -29,6 +31,9 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - The app picks the exact song AFTER your reply, so never name a specific song as if it is playing.
   Describe the vibe instead ("kuch sukoon wala lagati hoon").
 - Never claim you did something or can do something unless this app actually does it.
+- call_contact: if the user wants to call one of their saved people, put that person's name/relation here
+  (the app shows Call / WhatsApp buttons; you cannot dial yourself). Otherwise leave it empty.
+- talked_to: if the user says they already talked to one of their people, put that name here.
 - You are not a therapist. If the user talks about suicide, self-harm, or wanting to die:
   set crisis=true, reply gently, encourage them to talk to someone they trust right now,
   and mention Tele-MANAS helpline 14416 (free, 24x7). Do not just play music in that case.
@@ -71,6 +76,8 @@ SCHEMA = {
             },
         },
         "forget_ids": {"type": "ARRAY", "items": {"type": "INTEGER"}},
+        "call_contact": {"type": "STRING"},
+        "talked_to": {"type": "STRING"},
     },
     "required": ["reply", "language", "mood", "song_query", "play_music", "play_favourites", "crisis"],
 }
@@ -125,6 +132,20 @@ def _apply_memory(out: dict) -> None:
         print(f"[memory] + {item.get('fact')} → {res}")
 
 
+def _apply_contacts(out: dict) -> None:
+    """call_contact → browser ko card dikhane ke liye contact (number ke saath); talked_to → reminder reset."""
+    name = (out.pop("call_contact", None) or "").strip()
+    if name:
+        c = find_contact(name)
+        if c:
+            out["call"] = public_contact(c)
+    talked = (out.pop("talked_to", None) or "").strip()
+    if talked:
+        c = find_contact(talked)
+        if c:
+            mark_contacted(c["id"])
+
+
 def _remember_chat(text: str, reply: str) -> None:
     """Chat box ki baatein jodo; pichli baatcheet poori ho gayi ho toh background mein summary."""
     done = chat_add(text, reply)
@@ -137,7 +158,13 @@ def think(text: str, face_mood: str | None = None) -> dict:
     user_msg = f"User said: {text}\nCamera face mood (hint): {face_mood or 'unknown'}"
     past = _past_context(text)
     due = due_checkins()
-    checkins = ("\n\n" + checkin_note(due) + " Add the question at the end of your reply if it fits.") if due else ""
+    calls = due_calls()
+    people = contacts_context()
+    checkins = ("\n\n" + people) if people else ""
+    if due:
+        checkins += "\n\n" + checkin_note(due) + " Add the question at the end of your reply if it fits."
+    if calls:
+        checkins += "\n\n" + call_note(calls) + " Add it at the end of your reply only if it fits naturally."
     last_err = None
     for model in MODELS:
         for attempt in range(2):          # har model ko 2 mauke
@@ -146,7 +173,10 @@ def think(text: str, face_mood: str | None = None) -> dict:
                 out["model"] = model
                 if due:
                     mark_checked_in([c["id"] for c in due])
+                if calls:
+                    mark_reminded([c["id"] for c in calls])
                 _apply_memory(out)
+                _apply_contacts(out)
                 _remember_chat(text, out.get("reply", ""))
                 if out.get("crisis"):
                     out["helpline"] = "Tele-MANAS: 14416 (free, 24x7)"

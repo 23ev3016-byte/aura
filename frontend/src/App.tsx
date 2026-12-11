@@ -6,6 +6,8 @@ import AuraChat from "./components/AuraChat";
 import type { ChatResult } from "./components/AuraChat";
 import LiveMode from "./components/LiveMode";
 import MemoryPage from "./components/MemoryPage";
+import HomePanel, { CallCard } from "./components/HomePanel";
+import type { Contact } from "./components/HomePanel";
 import type { LiveState } from "./components/LiveMode";
 import type { Emotion } from "./lib/emotionModel";
 import { speak } from "./lib/djVoice";
@@ -19,6 +21,8 @@ function App() {
   const [control, setControl] = useState<ControlCmd | null>(null);
   const [duck, setDuck] = useState<DuckState>("off");
   const [showMemory, setShowMemory] = useState(false);
+  const [showHome, setShowHome] = useState(false);
+  const [callCard, setCallCard] = useState<Contact | null>(null);
 
   useEffect(() => {
     fetch("http://localhost:8000/api/health")
@@ -38,6 +42,7 @@ function App() {
       speak(r.reply);
       return;
     }
+    if (r.call) setCallCard(r.call); // 📞 call card
     if (!r.song) {
       // Sirf baatcheet: jawab bolo, gaana wahi chalne do
       speak(r.reply);
@@ -78,14 +83,26 @@ function App() {
       >
         🧠 Aura ki yaadein {showMemory ? "band karo" : ""}
       </button>
+      <button
+        onClick={() => setShowHome((v) => !v)}
+        style={{
+          padding: "8px 16px", borderRadius: 999, border: "1px solid #444", cursor: "pointer", marginLeft: 8,
+          background: showHome ? "#a78bfa" : "#1e1e26", color: showHome ? "#111" : "#eee", fontWeight: 700,
+        }}
+      >
+        🏠 Apne log {showHome ? "band karo" : ""}
+      </button>
       {showMemory && <MemoryPage />}
+      {showHome && <HomePanel />}
 
       <MoodCamera onMood={handleMood} />
       <LiveMode
         onPlaySong={handleLiveSong}
         onMusicControl={handleMusicControl}
         onStateChange={handleLiveState}
+        onCallSuggest={setCallCard}
       />
+      {callCard && <CallCard contact={callCard} onClose={() => setCallCard(null)} />}
       <AuraChat faceMood={mood} onResult={handleChat} />
       <MusicPlayer mood={mood} request={request} control={control} duck={duck} />
     </main>

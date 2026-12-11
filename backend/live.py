@@ -10,8 +10,9 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from google import genai
 from google.genai import types
 
-from memory import (CATEGORIES, add_fact, checkin_note, due_checkins, forget_fact, log_play, mark_checked_in,
-                    memory_context, now_text, song_history)
+from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_context, due_calls, due_checkins,
+                    find_contact, forget_fact, log_play, mark_checked_in, mark_contacted, mark_reminded,
+                    memory_context, now_text, public_contact, song_history)
 from music import MusicError, pick_song
 from recall import recent_sessions, save_session, search_sessions
 
@@ -28,7 +29,9 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
 - Keep replies short and natural (1-3 sentences), like a friend on a call. Never read out lists.
 - Understand the user's mood from their words AND their tone of voice.
 - Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
-- Whenever the user asks for music, or music would help them, call play_song with a short YouTube search
+- Don't keep offering or asking about music. Most turns should just be conversation. Play music when the
+  user asks, or occasionally when their mood clearly calls for it; never end every reply with a music question.
+- Whenever the user asks for music, or music would clearly help them, call play_song with a short YouTube search
   phrase (default Hindi/Bollywood unless asked otherwise). The tool tells you the EXACT song that started
   and its history with this user. Say its real name in one short line; never guess a song name.
 - If the user asks for their favourites ("mere favourite gaane", "jo mujhe pasand hain"), call play_song
@@ -40,6 +43,10 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
   volume level ("volume 80", "60 percent"), use action set_volume with level 0-100.
 - Never say you did something (played, paused, skipped...) unless you actually called the tool for it.
 - Never claim abilities or knowledge you don't have.
+- Calling family/friends: you cannot place calls yourself. When the user wants to call someone (or agrees to
+  your suggestion), call call_contact with their name or relation ("Mummy", "Puneet"). A card with Call and
+  WhatsApp buttons appears on screen; tell them to tap it. If the user says they already talked to someone,
+  call log_contact.
 - Past conversations: you see short summaries of the last few below. If the user refers to something older
   ("pichle hafte kya bataya tha", "yaad hai jab...") and it isn't in what you know, call search_memory with a
   short query. Only say what it returns; if nothing is found, say honestly that you don't remember.
@@ -112,6 +119,24 @@ TOOLS = [
             ),
         ),
         types.FunctionDeclaration(
+            name="call_contact",
+            description="Show a Call / WhatsApp card on screen for one of the user's saved people.",
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={"name": types.Schema(type="STRING", description="Name or relation, e.g. 'Mummy', 'Puneet'")},
+                required=["name"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="log_contact",
+            description="Record that the user just talked to someone (resets their call reminder).",
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={"name": types.Schema(type="STRING")},
+                required=["name"],
+            ),
+        ),
+        types.FunctionDeclaration(
             name="search_memory",
             description="Search summaries of past conversations with the user.",
             parameters=types.Schema(
@@ -149,11 +174,15 @@ def make_config(model: str) -> types.LiveConnectConfig:
     # Har baar Aura jaagti hai → taazi yaadein prompt mein
     recent = recent_sessions(3)
     due = due_checkins()
+    calls = due_calls()
+    people = contacts_context()
     system = (
         SYSTEM
         + f"\nNOW: {now_text()} (use this to turn 'kal', 'parso' etc. into real dates)"
         + "\n\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context()
+        + ("\n\n" + people if people else "")
         + ("\n\n" + checkin_note(due) if due else "")
+        + ("\n\n" + call_note(calls) if calls else "")
         + "\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent) or "(none yet)")
     )
     return types.LiveConnectConfig(
@@ -250,6 +279,16 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                         elif fc.name == "remember":
                             result = add_fact(args.get("category", "other"), args.get("fact", ""), args.get("date"))
                             print(f"[memory] + {args.get('fact')} → {result}")
+                        elif fc.name == "call_contact":
+                            c = find_contact(args.get("name", ""))
+                            if c:
+                                await ws.send_json({"type": "call_suggest", "contact": public_contact(c)})
+                                result = {"shown": True, "name": c["name"]}
+                            else:
+                                result = {"error": "No saved contact with that name. Ask the user to add them in the 'Apne log' section."}
+                        elif fc.name == "log_contact":
+                            c = find_contact(args.get("name", ""))
+                            result = {"ok": bool(c and mark_contacted(c["id"]))}
                         elif fc.name == "search_memory":
                             found = await asyncio.to_thread(search_sessions, args.get("query", ""))
                             print(f"[recall] 🔎 {args.get('query')} → {len(found)} mile")
@@ -300,13 +339,16 @@ async def _live(ws: WebSocket, heard: dict) -> None:
                 started = True
                 _failed_at.pop(model, None)
                 await ws.send_json({"type": "ready", "model": model})
-                # 💬 Proactive check-in: koi event ho chuka hai → Aura khud poochhe "kaisa gaya?" (sirf ek baar)
-                due = due_checkins()
-                if due:
+                # 💬 Proactive: koi event ho chuka hai ("kaisa gaya?") ya kisi apne se kaafi din baat nahi hui
+                due, calls = due_checkins(), due_calls()
+                if due or calls:
                     mark_checked_in([c["id"] for c in due])
-                    print(f"[memory] 💬 check-in: {[c['content'] for c in due]}")
+                    mark_reminded([c["id"] for c in calls])
+                    what = " and ".join(x for x in [
+                        "the DUE CHECK-INS" if due else "", "the CALL REMINDERS" if calls else ""] if x)
+                    print(f"[memory] 💬 proactive: {[c['content'] for c in due]} {[c['name'] for c in calls]}")
                     await session.send_realtime_input(
-                        text="[System note, not from the user: the user just woke you up. Ask about the DUE CHECK-INS now, in one short warm line.]"
+                        text=f"[System note, not from the user: the user just woke you up. Bring up {what} now, in one or two short warm lines.]"
                     )
                 await _bridge(ws, session, heard)
             return

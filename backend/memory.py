@@ -63,6 +63,19 @@ def init_db() -> None:
             )"""
         )
         con.execute("CREATE INDEX IF NOT EXISTS idx_plays_video ON plays(video_id)")
+        # 🏠 Apne log: phone number sirf yahan (laptop par), Gemini ko kabhi nahi jaata
+        con.execute(
+            """CREATE TABLE IF NOT EXISTS contacts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                relation TEXT,
+                phone TEXT NOT NULL,
+                remind_days INTEGER NOT NULL DEFAULT 4,
+                last_contact_at REAL,
+                reminded_at REAL,
+                created_at REAL NOT NULL
+            )"""
+        )
         # Step 4: events ki date + "kaisa gaya?" kab poocha (purani table mein naye column)
         cols = {r["name"] for r in con.execute("PRAGMA table_info(facts)")}
         if "due_date" not in cols:
@@ -184,6 +197,106 @@ def checkin_note(items: list[dict]) -> str:
         "DUE CHECK-INS (these events have happened; you haven't asked about them yet):\n" + lines +
         "\nAsk the user warmly how it went, in one short line. When they tell you, call forget on the old"
         " event #id and remember the outcome (category 'other' or 'goals'), e.g. 'Gave TCS interview on 12 Dec, felt good'."
+    )
+
+
+# ---------- 🏠 Apne log (contacts) ----------
+
+def _days_ago(ts: float | None) -> str:
+    if not ts:
+        return "no contact logged yet"
+    d = int((time.time() - ts) // 86400)
+    return "today" if d == 0 else ("yesterday" if d == 1 else f"{d} days ago")
+
+
+def list_contacts() -> list[dict]:
+    with _conn() as con:
+        rows = con.execute("SELECT * FROM contacts ORDER BY name").fetchall()
+    return [dict(r) for r in rows]
+
+
+def add_contact(name: str, relation: str | None, phone: str, remind_days: int = 4) -> dict:
+    digits = re.sub(r"[^\d+]", "", phone or "")
+    if not name.strip() or len(re.sub(r"\D", "", digits)) < 10:
+        return {"ok": False, "error": "Naam aur sahi phone number (10+ digits) chahiye"}
+    if not digits.startswith("+"):
+        digits = "+91" + digits[-10:]  # India default
+    with _conn() as con:
+        cur = con.execute(
+            "INSERT INTO contacts (name, relation, phone, remind_days, created_at) VALUES (?,?,?,?,?)",
+            (name.strip(), (relation or "").strip() or None, digits, max(1, int(remind_days)), time.time()),
+        )
+    return {"ok": True, "id": cur.lastrowid}
+
+
+def delete_contact(cid: int) -> bool:
+    with _conn() as con:
+        return con.execute("DELETE FROM contacts WHERE id=?", (cid,)).rowcount > 0
+
+
+def mark_contacted(cid: int) -> bool:
+    with _conn() as con:
+        return con.execute(
+            "UPDATE contacts SET last_contact_at=? WHERE id=?", (time.time(), cid)
+        ).rowcount > 0
+
+
+def find_contact(name: str) -> dict | None:
+    """'mummy' / 'Mummy ko' / 'puneet' → contact (naam ya rishte se)."""
+    q = (name or "").lower().strip()
+    if not q:
+        return None
+    best = None
+    for c in list_contacts():
+        keys = [c["name"].lower()] + ([c["relation"].lower()] if c.get("relation") else [])
+        if any(k == q for k in keys):
+            return c
+        if any(k in q or q in k for k in keys):
+            best = best or c
+    return best
+
+
+def public_contact(c: dict) -> dict:
+    """Browser ke liye (number ke saath, kyunki button wahin dabega)."""
+    return {"id": c["id"], "name": c["name"], "relation": c.get("relation"), "phone": c["phone"]}
+
+
+def contacts_context() -> str:
+    """Aura ke prompt ke liye: naam + rishta + aakhri baat. Phone number NAHI."""
+    cs = list_contacts()
+    if not cs:
+        return ""
+    lines = [f"  - {c['name']}" + (f" ({c['relation']})" if c.get("relation") else "")
+             + f": last talked {_days_ago(c.get('last_contact_at'))}" for c in cs]
+    return "USER'S PEOPLE YOU CAN HELP THEM CALL:\n" + "\n".join(lines)
+
+
+def due_calls() -> list[dict]:
+    """Jinse 'remind_days' se zyada din baat nahi hui, aur aaj abhi tak yaad nahi dilaya."""
+    now = time.time()
+    today_start = time.mktime(time.strptime(time.strftime("%Y-%m-%d"), "%Y-%m-%d"))
+    out = []
+    for c in list_contacts():
+        since = c.get("last_contact_at") or c["created_at"]
+        if now - since >= c["remind_days"] * 86400 and (c.get("reminded_at") or 0) < today_start:
+            out.append(c)
+    return out
+
+
+def mark_reminded(ids: list[int]) -> None:
+    if ids:
+        with _conn() as con:
+            con.executemany("UPDATE contacts SET reminded_at=? WHERE id=?", [(time.time(), i) for i in ids])
+
+
+def call_note(items: list[dict]) -> str:
+    lines = "\n".join(
+        f"  - {c['name']}" + (f" ({c['relation']})" if c.get("relation") else "")
+        + f": last talked {_days_ago(c.get('last_contact_at'))}" for c in items
+    )
+    return (
+        "CALL REMINDERS (the user hasn't talked to these people for a while):\n" + lines +
+        "\nGently suggest calling one of them, in one short caring line (not pushy). If they agree, use call_contact."
     )
 
 
@@ -345,6 +458,44 @@ def api_finish_play(play_id: int, body: FinishIn):
     if not res["ok"]:
         raise HTTPException(404, "Ye play nahi mila")
     return res
+
+
+class ContactIn(BaseModel):
+    name: str
+    relation: str | None = None
+    phone: str
+    remind_days: int = 4
+
+
+@router.get("/api/contacts")
+def api_contacts():
+    cs = list_contacts()
+    for c in cs:
+        c["last_talked"] = _days_ago(c.get("last_contact_at"))
+    return {"contacts": cs}
+
+
+@router.post("/api/contacts")
+def api_add_contact(body: ContactIn):
+    res = add_contact(body.name, body.relation, body.phone, body.remind_days)
+    if not res["ok"]:
+        raise HTTPException(400, res["error"])
+    return res
+
+
+@router.delete("/api/contacts/{cid}")
+def api_delete_contact(cid: int):
+    if not delete_contact(cid):
+        raise HTTPException(404, "Contact nahi mila")
+    return {"ok": True}
+
+
+@router.post("/api/contacts/{cid}/called")
+def api_called(cid: int):
+    # Call/WhatsApp button dabaya → aakhri baat ka time update
+    if not mark_contacted(cid):
+        raise HTTPException(404, "Contact nahi mila")
+    return {"ok": True}
 
 
 @router.get("/api/plays/favourites")

@@ -70,8 +70,8 @@ async def chat(body: ChatIn):
         raise HTTPException(502, f"Gemini error: {e.response.text[:300]}")
     if out.get("crisis"):
         return out  # mushkil waqt mein gaana nahi ❤️
-    if not (out.get("play_music") or out.get("play_favourites")):
-        return out  # sirf baatcheet → gaana mat badlo
+    if out.get("call") or not (out.get("play_music") or out.get("play_favourites")):
+        return out  # sirf baatcheet / call card → gaana mat badlo
     # Gaana backend chunta hai (Live jaisa) → tumhari baat ke saath database mein save
     try:
         song = await pick_song(out.get("song_query", ""), out.get("mood", "neutral"), bool(out.get("play_favourites")))
