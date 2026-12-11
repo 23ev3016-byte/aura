@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 
-from memory import CATEGORIES, add_fact, forget_fact, memory_context
+from memory import CATEGORIES, add_fact, checkin_note, due_checkins, forget_fact, mark_checked_in, memory_context, now_text
 from recall import chat_add, recent_sessions, save_session, search_sessions
 
 load_dotenv(Path(__file__).parent / ".env")
@@ -36,7 +36,7 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 MEMORY (you remember the user across conversations):
 - Below is what you already know. Use it naturally, like a friend who remembers. Don't recite it.
 - remember: lasting, useful facts the user just shared (name, people, likes, dislikes, goals, upcoming
-  events like an exam). One short clear English sentence each. Not passing moods. Never passwords,
+  events like an exam). One short clear English sentence each. For events also give date as YYYY-MM-DD. Not passing moods. Never passwords,
   OTPs, bank/card/ID numbers, or anything the user asks you not to keep. Usually empty.
 - forget_ids: #ids of saved facts that are wrong/outdated or that the user asks you to forget.
   If correcting, also put the corrected fact in remember.
@@ -65,6 +65,7 @@ SCHEMA = {
                 "properties": {
                     "category": {"type": "STRING", "enum": CATEGORIES},
                     "fact": {"type": "STRING"},
+                    "date": {"type": "STRING"},
                 },
                 "required": ["category", "fact"],
             },
@@ -89,9 +90,13 @@ def _past_context(text: str) -> str:
     return out
 
 
-def _call(model: str, user_msg: str, past: str) -> dict:
+def _call(model: str, user_msg: str, past: str, checkins: str) -> dict:
     # Har message par taazi yaadein
-    system = SYSTEM + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context() + past
+    system = (
+        SYSTEM
+        + f"\nNOW: {now_text()} (use this to turn 'kal', 'parso' etc. into real dates)"
+        + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context() + past + checkins
+    )
     r = httpx.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         headers={"x-goog-api-key": GEMINI_API_KEY},
@@ -116,7 +121,7 @@ def _apply_memory(out: dict) -> None:
         res = forget_fact(int(fid))
         print(f"[memory] - #{fid} → {res}")
     for item in out.pop("remember", None) or []:
-        res = add_fact(item.get("category", "other"), item.get("fact", ""))
+        res = add_fact(item.get("category", "other"), item.get("fact", ""), item.get("date"))
         print(f"[memory] + {item.get('fact')} → {res}")
 
 
@@ -131,12 +136,16 @@ def _remember_chat(text: str, reply: str) -> None:
 def think(text: str, face_mood: str | None = None) -> dict:
     user_msg = f"User said: {text}\nCamera face mood (hint): {face_mood or 'unknown'}"
     past = _past_context(text)
+    due = due_checkins()
+    checkins = ("\n\n" + checkin_note(due) + " Add the question at the end of your reply if it fits.") if due else ""
     last_err = None
     for model in MODELS:
         for attempt in range(2):          # har model ko 2 mauke
             try:
-                out = _call(model, user_msg, past)
+                out = _call(model, user_msg, past, checkins)
                 out["model"] = model
+                if due:
+                    mark_checked_in([c["id"] for c in due])
                 _apply_memory(out)
                 _remember_chat(text, out.get("reply", ""))
                 if out.get("crisis"):

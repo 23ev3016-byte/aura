@@ -5,6 +5,7 @@ import type { ChatRequest, ControlCmd, DuckState, Song } from "./components/Musi
 import AuraChat from "./components/AuraChat";
 import type { ChatResult } from "./components/AuraChat";
 import LiveMode from "./components/LiveMode";
+import MemoryPage from "./components/MemoryPage";
 import type { LiveState } from "./components/LiveMode";
 import type { Emotion } from "./lib/emotionModel";
 import { speak } from "./lib/djVoice";
@@ -17,6 +18,7 @@ function App() {
   const [request, setRequest] = useState<ChatRequest | null>(null);
   const [control, setControl] = useState<ControlCmd | null>(null);
   const [duck, setDuck] = useState<DuckState>("off");
+  const [showMemory, setShowMemory] = useState(false);
 
   useEffect(() => {
     fetch("http://localhost:8000/api/health")
@@ -67,6 +69,16 @@ function App() {
       <p style={{ fontSize: 12, opacity: 0.6 }}>
         Backend: {backendOk === null ? "⏳" : backendOk ? "🟢 connected" : "🔴 offline"}
       </p>
+      <button
+        onClick={() => setShowMemory((v) => !v)}
+        style={{
+          padding: "8px 16px", borderRadius: 999, border: "1px solid #444", cursor: "pointer",
+          background: showMemory ? "#a78bfa" : "#1e1e26", color: showMemory ? "#111" : "#eee", fontWeight: 700,
+        }}
+      >
+        🧠 Aura ki yaadein {showMemory ? "band karo" : ""}
+      </button>
+      {showMemory && <MemoryPage />}
 
       <MoodCamera onMood={handleMood} />
       <LiveMode

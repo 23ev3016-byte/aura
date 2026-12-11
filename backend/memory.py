@@ -1,3 +1,4 @@
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -62,6 +63,48 @@ def init_db() -> None:
             )"""
         )
         con.execute("CREATE INDEX IF NOT EXISTS idx_plays_video ON plays(video_id)")
+        # Step 4: events ki date + "kaisa gaya?" kab poocha (purani table mein naye column)
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(facts)")}
+        if "due_date" not in cols:
+            con.execute("ALTER TABLE facts ADD COLUMN due_date TEXT")
+        if "checked_in_at" not in cols:
+            con.execute("ALTER TABLE facts ADD COLUMN checked_in_at REAL")
+        # Purani events ki date unke text se nikaalo ("... on 12 Dec" → 2026-12-12)
+        for r in con.execute("SELECT id, content, created_at FROM facts WHERE category='events' AND due_date IS NULL").fetchall():
+            d = date_from_text(r["content"], r["created_at"])
+            if d:
+                con.execute("UPDATE facts SET due_date=? WHERE id=?", (d, r["id"]))
+
+
+_MONTHS = {m: i for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+
+
+def date_from_text(text: str, ref_ts: float) -> str | None:
+    """'on 12 Dec' / '12th December' → 'YYYY-MM-DD' (saal: yaad banne ke waqt ke hisaab se)."""
+    m = re.search(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*", text.lower())
+    if not m:
+        m2 = re.search(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b", text.lower())
+        if not m2:
+            return None
+        day, mon = int(m2.group(2)), _MONTHS[m2.group(1)]
+    else:
+        day, mon = int(m.group(1)), _MONTHS[m.group(2)]
+    ref = time.localtime(ref_ts)
+    year = ref.tm_year + (1 if mon < ref.tm_mon - 6 else 0)  # Dec mein "5 Jan" → agla saal
+    try:
+        return time.strftime("%Y-%m-%d", time.strptime(f"{year}-{mon}-{day}", "%Y-%m-%d"))
+    except ValueError:
+        return None
+
+
+def _valid_date(d: str | None) -> str | None:
+    if not d:
+        return None
+    try:
+        return time.strftime("%Y-%m-%d", time.strptime(d.strip()[:10], "%Y-%m-%d"))
+    except ValueError:
+        return None
 
 
 def _when(ts: float) -> str:
@@ -71,12 +114,13 @@ def _when(ts: float) -> str:
 
 # ---------- 🧠 Facts (yaadein) ----------
 
-def add_fact(category: str, content: str) -> dict:
+def add_fact(category: str, content: str, due_date: str | None = None) -> dict:
     category = category if category in CATEGORIES else "other"
     content = " ".join((content or "").split())  # faltu spaces hatao
     if not content:
         return {"ok": False, "error": "empty memory"}
     now = time.time()
+    due = _valid_date(due_date) or (date_from_text(content, now) if category == "events" else None)
     with _conn() as con:
         # Same baat dobara save na ho
         row = con.execute(
@@ -86,8 +130,8 @@ def add_fact(category: str, content: str) -> dict:
             con.execute("UPDATE facts SET updated_at=? WHERE id=?", (now, row["id"]))
             return {"ok": True, "id": row["id"], "duplicate": True}
         cur = con.execute(
-            "INSERT INTO facts (category, content, created_at, updated_at) VALUES (?,?,?,?)",
-            (category, content, now, now),
+            "INSERT INTO facts (category, content, created_at, updated_at, due_date) VALUES (?,?,?,?,?)",
+            (category, content, now, now, due),
         )
         return {"ok": True, "id": cur.lastrowid, "duplicate": False}
 
@@ -101,9 +145,46 @@ def forget_fact(fact_id: int) -> dict:
 def list_facts() -> list[dict]:
     with _conn() as con:
         rows = con.execute(
-            "SELECT id, category, content, created_at, updated_at FROM facts ORDER BY updated_at DESC"
+            "SELECT id, category, content, created_at, updated_at, due_date, checked_in_at FROM facts ORDER BY updated_at DESC"
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+def now_text() -> str:
+    # "Friday, 11 December 2026, 08:40 PM" → Aura ko aaj ka din/waqt pata rahe
+    return time.strftime("%A, %d %B %Y, %I:%M %p")
+
+
+def due_checkins() -> list[dict]:
+    """Jin events ki date aa chuki hai aur jinke baare mein abhi tak poocha nahi."""
+    # Event wale din subah hi "kaisa gaya?" poochna galat hoga → us din shaam 6 baje ke baad, ya agle din se
+    now = time.localtime()
+    today = time.strftime("%Y-%m-%d", now)
+    op = "<=" if now.tm_hour >= 18 else "<"
+    with _conn() as con:
+        rows = con.execute(
+            f"""SELECT id, content, due_date FROM facts
+               WHERE category='events' AND due_date IS NOT NULL AND due_date {op} ? AND checked_in_at IS NULL
+               ORDER BY due_date""",
+            (today,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def mark_checked_in(fact_ids: list[int]) -> None:
+    if not fact_ids:
+        return
+    with _conn() as con:
+        con.executemany("UPDATE facts SET checked_in_at=? WHERE id=?", [(time.time(), i) for i in fact_ids])
+
+
+def checkin_note(items: list[dict]) -> str:
+    lines = "\n".join(f"  [#{c['id']}] {c['content']} (date: {c['due_date']})" for c in items)
+    return (
+        "DUE CHECK-INS (these events have happened; you haven't asked about them yet):\n" + lines +
+        "\nAsk the user warmly how it went, in one short line. When they tell you, call forget on the old"
+        " event #id and remember the outcome (category 'other' or 'goals'), e.g. 'Gave TCS interview on 12 Dec, felt good'."
+    )
 
 
 # ---------- 🎵 Plays (gaanon ki yaadein) ----------
@@ -209,7 +290,10 @@ def memory_context() -> str:
         if not items:
             continue
         lines.append(f"{CATEGORY_LABEL[cat]}:")
-        lines.extend(f"  [#{f['id']}] {f['content']}" for f in items)
+        lines.extend(
+            f"  [#{f['id']}] {f['content']}" + (f" (date: {f['due_date']})" if f.get("due_date") else "")
+            for f in items
+        )
     if not lines:
         lines.append("(Nothing saved yet. Get to know the user naturally, over time.)")
     lines.append("")

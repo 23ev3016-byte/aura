@@ -10,7 +10,8 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from google import genai
 from google.genai import types
 
-from memory import CATEGORIES, add_fact, forget_fact, log_play, memory_context, song_history
+from memory import (CATEGORIES, add_fact, checkin_note, due_checkins, forget_fact, log_play, mark_checked_in,
+                    memory_context, now_text, song_history)
 from music import MusicError, pick_song
 from recall import recent_sessions, save_session, search_sessions
 
@@ -105,6 +106,7 @@ TOOLS = [
                 properties={
                     "category": types.Schema(type="STRING", enum=CATEGORIES),
                     "fact": types.Schema(type="STRING", description="One short clear sentence in English"),
+                    "date": types.Schema(type="STRING", description="Events only: the event date as YYYY-MM-DD"),
                 },
                 required=["category", "fact"],
             ),
@@ -146,9 +148,12 @@ def _tools_for(model: str) -> list:
 def make_config(model: str) -> types.LiveConnectConfig:
     # Har baar Aura jaagti hai → taazi yaadein prompt mein
     recent = recent_sessions(3)
+    due = due_checkins()
     system = (
         SYSTEM
-        + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context()
+        + f"\nNOW: {now_text()} (use this to turn 'kal', 'parso' etc. into real dates)"
+        + "\n\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context()
+        + ("\n\n" + checkin_note(due) if due else "")
         + "\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent) or "(none yet)")
     )
     return types.LiveConnectConfig(
@@ -243,7 +248,7 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                                 msg["level"] = max(0, min(100, int(args["level"])))
                             await ws.send_json(msg)
                         elif fc.name == "remember":
-                            result = add_fact(args.get("category", "other"), args.get("fact", ""))
+                            result = add_fact(args.get("category", "other"), args.get("fact", ""), args.get("date"))
                             print(f"[memory] + {args.get('fact')} → {result}")
                         elif fc.name == "search_memory":
                             found = await asyncio.to_thread(search_sessions, args.get("query", ""))
@@ -295,6 +300,14 @@ async def _live(ws: WebSocket, heard: dict) -> None:
                 started = True
                 _failed_at.pop(model, None)
                 await ws.send_json({"type": "ready", "model": model})
+                # 💬 Proactive check-in: koi event ho chuka hai → Aura khud poochhe "kaisa gaya?" (sirf ek baar)
+                due = due_checkins()
+                if due:
+                    mark_checked_in([c["id"] for c in due])
+                    print(f"[memory] 💬 check-in: {[c['content'] for c in due]}")
+                    await session.send_realtime_input(
+                        text="[System note, not from the user: the user just woke you up. Ask about the DUE CHECK-INS now, in one short warm line.]"
+                    )
                 await _bridge(ws, session, heard)
             return
         except WebSocketDisconnect:
