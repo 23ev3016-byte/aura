@@ -1,6 +1,8 @@
 import asyncio
+import copy
 import json
 import os
+import time
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -8,11 +10,14 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from google import genai
 from google.genai import types
 
-from memory import CATEGORIES, add_fact, forget_fact, memory_context
+from memory import CATEGORIES, add_fact, forget_fact, log_play, memory_context, song_history
+from music import MusicError, pick_song
 
 load_dotenv(Path(__file__).parent / ".env")
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options={"api_version": "v1beta"})
 LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview"]  # main + backup
+SKIP_FAILED_SEC = 10 * 60  # jo model connect na ho, use itni der skip (har baar 10 sec bekaar na jaayein)
+_failed_at: dict[str, float] = {}
 
 router = APIRouter()
 
@@ -22,10 +27,17 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
 - Understand the user's mood from their words AND their tone of voice.
 - Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
 - Whenever the user asks for music, or music would help them, call play_song with a short YouTube search
-  phrase (default Hindi/Bollywood unless asked otherwise), and say one short line about what you are playing.
+  phrase (default Hindi/Bollywood unless asked otherwise). The tool tells you the EXACT song that started
+  and its history with this user. Say its real name in one short line; never guess a song name.
+- If the user asks for their favourites ("mere favourite gaane", "jo mujhe pasand hain"), call play_song
+  with favourites=true.
+- Music memories: if the song's history shows the user heard it before in a meaningful moment, you may
+  sometimes (not every time) recall it warmly, e.g. "Ye wahi gaana hai na jo tum exam se pehle sun rahe the?"
+  Only mention what the history actually says.
 - To pause, resume, skip, stop or change volume of the music, call music_control. If the user names a
   volume level ("volume 80", "60 percent"), use action set_volume with level 0-100.
 - Never say you did something (played, paused, skipped...) unless you actually called the tool for it.
+- Never claim abilities or knowledge you don't have.
 - You are not a therapist. If the user talks about suicide, self-harm or wanting to die: call show_helpline,
   speak gently, encourage them to talk to someone they trust right now, and mention Tele-MANAS 14416
   (free, 24x7). Do not play music in that moment.
@@ -53,6 +65,7 @@ TOOLS = [
                 properties={
                     "query": types.Schema(type="STRING", description="Short YouTube search phrase, e.g. 'soothing hindi acoustic songs'"),
                     "mood": types.Schema(type="STRING", description="User mood: happy, neutral, sad, surprise, angry, fear"),
+                    "favourites": types.Schema(type="BOOLEAN", description="True to play from the user's own favourite songs"),
                 },
                 required=["query"],
             ),
@@ -105,19 +118,52 @@ TOOLS = [
 ]
 
 
-def make_config() -> types.LiveConnectConfig:
+def _tools_for(model: str) -> list:
+    """gemini-3.8-live mein tools default NON_BLOCKING hain (Aura tool ka jawab aane se pehle bol sakti hai).
+    Hum BLOCKING chahte hain: pehle gaana chuna jaaye, phir Aura uska ASLI naam bole."""
+    behavior = getattr(getattr(types, "Behavior", None), "BLOCKING", None)
+    if not model.startswith("gemini-3.8") or behavior is None:
+        return TOOLS
+    tools = copy.deepcopy(TOOLS)
+    for fd in tools[0].function_declarations:
+        fd.behavior = behavior
+    return tools
+
+
+def make_config(model: str) -> types.LiveConnectConfig:
     # Har baar Aura jaagti hai → taazi yaadein prompt mein
     system = SYSTEM + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context()
     return types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         system_instruction=system,
-        tools=TOOLS,
+        tools=_tools_for(model),
         input_audio_transcription=types.AudioTranscriptionConfig(),   # user ki baat ka text
         output_audio_transcription=types.AudioTranscriptionConfig(),  # Aura ki baat ka text
     )
 
 
+async def _play_song(ws: WebSocket, args: dict, context: str) -> dict:
+    """Backend khud gaana chunta hai → Aura ko asli naam + purani yaadein batata hai."""
+    query = args.get("query", "")
+    mood = args.get("mood", "neutral")
+    try:
+        song = await pick_song(query, mood, bool(args.get("favourites")))
+    except MusicError as e:
+        print(f"[music] {e.message}")
+        return {"error": "Music service unavailable right now. Tell the user briefly."}
+    if not song:
+        return {"error": "No song found for this request. Ask the user for another choice."}
+    play_id = log_play(song, mood, query, "live", context)
+    history = song_history(song["videoId"], exclude_play_id=play_id)
+    await ws.send_json({"type": "play_song", "query": query, "mood": mood, "song": song, "play_id": play_id})
+    print(f"[music] ▶ {song['title']} | {history}")
+    return {"playing": song["title"], "channel": song.get("channel"), "history": history}
+
+
 async def _bridge(ws: WebSocket, session) -> None:
+    # Gaana bajte waqt user ne kya kaha tha (Music-Memory link ke liye)
+    heard = {"current": "", "last": ""}
+
     async def browser_to_gemini():
         while True:
             msg = await ws.receive()
@@ -130,6 +176,7 @@ async def _bridge(ws: WebSocket, session) -> None:
             elif msg.get("text"):  # 💬 typed message
                 data = json.loads(msg["text"])
                 if data.get("type") == "text" and data.get("text"):
+                    heard["current"] = data["text"]
                     await session.send_realtime_input(text=data["text"])
 
     async def gemini_to_browser():
@@ -140,6 +187,7 @@ async def _bridge(ws: WebSocket, session) -> None:
                     if sc.interrupted:  # user ne beech mein toka
                         await ws.send_json({"type": "interrupted"})
                     if sc.input_transcription and sc.input_transcription.text:
+                        heard["current"] += sc.input_transcription.text
                         await ws.send_json({"type": "user_text", "text": sc.input_transcription.text})
                     if sc.output_transcription and sc.output_transcription.text:
                         await ws.send_json({"type": "aura_text", "text": sc.output_transcription.text})
@@ -148,6 +196,8 @@ async def _bridge(ws: WebSocket, session) -> None:
                             if p.inline_data and p.inline_data.data:  # 🔊 24kHz PCM audio
                                 await ws.send_bytes(p.inline_data.data)
                     if sc.turn_complete:
+                        if heard["current"].strip():
+                            heard["last"], heard["current"] = heard["current"].strip(), ""
                         await ws.send_json({"type": "turn_complete"})
                 if r.tool_call:
                     responses = []
@@ -155,7 +205,8 @@ async def _bridge(ws: WebSocket, session) -> None:
                         args = dict(fc.args or {})
                         result: dict = {"result": "done"}
                         if fc.name == "play_song":
-                            await ws.send_json({"type": "play_song", "query": args.get("query", ""), "mood": args.get("mood", "neutral")})
+                            said = heard["current"].strip() or heard["last"]
+                            result = await _play_song(ws, args, said)
                         elif fc.name == "show_helpline":
                             await ws.send_json({"type": "helpline", "text": "Tele-MANAS: 14416 (free, 24x7)"})
                         elif fc.name == "music_control":
@@ -184,16 +235,30 @@ async def _bridge(ws: WebSocket, session) -> None:
 @router.websocket("/ws/live")
 async def live(ws: WebSocket):
     await ws.accept()
-    for model in LIVE_MODELS:  # main fail ho toh backup
+    now = time.time()
+    # Haal mein fail hue models peeche; sab fail hue hon toh bhi sab try karo
+    order = sorted(LIVE_MODELS, key=lambda m: now - _failed_at.get(m, 0) < SKIP_FAILED_SEC)
+    for model in order:
+        started = False
         try:
-            async with client.aio.live.connect(model=model, config=make_config()) as session:
+            async with client.aio.live.connect(model=model, config=make_config(model)) as session:
+                started = True
+                _failed_at.pop(model, None)
                 await ws.send_json({"type": "ready", "model": model})
                 await _bridge(ws, session)
             return
         except WebSocketDisconnect:
             return
         except Exception as e:
-            print(f"[live] {model} fail: {e}")
+            print(f"[live] {model} fail ({'during chat' if started else 'connect'}): {type(e).__name__}: {e!r}")
+            if started:
+                # Baatcheet ke beech connection toota → browser ko band karo, Aura wapas so jaayegi
+                try:
+                    await ws.close()
+                except Exception:
+                    pass
+                return
+            _failed_at[model] = time.time()
     try:
         await ws.send_json({"type": "error", "message": "Live abhi available nahi hai, type/mic wala mode use karo"})
         await ws.close()

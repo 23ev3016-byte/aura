@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LiveClient } from "../lib/liveClient";
 import type { LiveEvent } from "../lib/liveClient";
 import { WakeClient } from "../lib/wakeClient";
+import type { Song } from "./MusicPlayer";
 
 // off = Live band | idle = koi nahi bol raha | user = tum bol rahe ho | speaking = Aura bol rahi hai
 export type LiveState = "off" | "idle" | "user" | "speaking";
@@ -12,7 +13,7 @@ const USER_FALLBACK_MS = 6000; // tum bole par Aura ne jawab nahi diya → itne 
 const AUTO_SLEEP_MS = 15000; // itni der koi na bole → Aura so jaaye
 
 type Props = {
-  onPlaySong: (query: string, mood: string) => void;
+  onPlaySong: (query: string, mood: string, song?: Song, playId?: number) => void;
   onMusicControl: (action: string, level?: number) => void;
   onStateChange: (s: LiveState) => void;
 };
@@ -214,7 +215,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange }: 
         resetSleepTimer();
         break;
       case "play_song":
-        onPlayRef.current(e.query, e.mood);
+        onPlayRef.current(e.query, e.mood, e.song, e.play_id);
         resetSleepTimer();
         break;
       case "music_control":

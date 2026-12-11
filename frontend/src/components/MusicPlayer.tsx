@@ -2,8 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import type { Emotion } from "../lib/emotionModel";
 import { djLine, speak } from "../lib/djVoice";
 
-type Song = { videoId: string; title: string; channel: string; thumbnail: string };
-export type ChatRequest = { id: number; query: string; reply: string; mood: Emotion; silent?: boolean };
+export type Song = { videoId: string; title: string; channel: string; thumbnail: string; duration?: number };
+// song + playId = Live mode mein backend ne gaana pehle hi chun liya hai
+export type ChatRequest = {
+  id: number;
+  query: string;
+  reply: string;
+  mood: Emotion;
+  silent?: boolean;
+  song?: Song;
+  playId?: number;
+};
+
+const API = "http://localhost:8000";
 export type ControlCmd = { id: number; action: string; level?: number };
 // off = Live band | idle = koi nahi bol raha | user = tum bol rahe ho | speaking = Aura bol rahi hai
 export type DuckState = "off" | "idle" | "user" | "speaking";
@@ -63,6 +74,9 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
   duckRef.current = duck;
   const [volume, setVolume] = useState(100); // slider ke liye
 
+  // 🎵 Abhi baj raha gaana (database mein iska play id) → kitna suna, ye baad mein bhejenge
+  const playRef = useRef<{ id: number; duration: number } | null>(null);
+
   const [djOn, setDjOn] = useState(true);
   const djRef = useRef(djOn);
   djRef.current = djOn;
@@ -87,25 +101,66 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
     applyVolume();
   }
 
-  async function playNext(say?: string, silent = false) {
+  // Purana gaana kitna suna → backend ko batao (favourites isi se bante hain)
+  function finishCurrent(ended = false) {
+    const cur = playRef.current;
+    if (!cur) return;
+    playRef.current = null;
+    const pos = Number(playerRef.current?.getCurrentTime?.() ?? 0);
+    const listened = ended ? cur.duration || pos : pos;
+    fetch(`${API}/api/plays/${cur.id}/finish`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ listened, ended }),
+      keepalive: true, // page band ho rahi ho tab bhi pahunch jaaye
+    }).catch(() => {});
+  }
+
+  // Naya gaana database mein likho (face/chat wale; Live wale backend khud likhta hai)
+  async function logPlay(s: Song, m: string, q: string | null): Promise<number | null> {
+    try {
+      const r = await fetch(`${API}/api/plays`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...s, mood: m, query: q, source: q ? "chat" : "face" }),
+      });
+      if (!r.ok) return null;
+      return (await r.json()).id as number;
+    } catch {
+      return null; // log na ho toh bhi gaana bajta rahe
+    }
+  }
+
+  async function playNext(say?: string, silent = false, given?: { song: Song; playId?: number }) {
     const m = moodRef.current ?? "neutral";
     const q = queryRef.current;
     setLoading(true);
     setError(null);
+    finishCurrent(); // pichla gaana jitna suna, utna save
     try {
-      // 1) Backend se gaane: query ho toh usse, warna mood se
-      let url = `http://localhost:8000/api/songs?mood=${m}`;
-      if (q) url += `&q=${encodeURIComponent(q)}`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`Backend error ${res.status}`);
-      const data: { songs: Song[] } = await res.json();
+      let next: Song;
+      let playId: number | null = null;
+      if (given) {
+        // 🎙️ Live: backend ne gaana chun ke database mein likh bhi diya hai
+        next = given.song;
+        playId = given.playId ?? null;
+      } else {
+        // 1) Backend se gaane: query ho toh usse, warna mood se
+        let url = `${API}/api/songs?mood=${m}`;
+        if (q) url += `&q=${encodeURIComponent(q)}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`Backend error ${res.status}`);
+        const data: { songs: Song[] } = await res.json();
 
-      // 2) Naya gaana chuno (jo pehle nahi baja)
-      const fresh = data.songs.filter((s) => !playedRef.current.has(s.videoId));
-      const pool = fresh.length ? fresh : data.songs;
-      if (!pool.length) throw new Error("Koi gaana nahi mila");
-      const next = pool[Math.floor(Math.random() * pool.length)];
+        // 2) Naya gaana chuno (jo pehle nahi baja)
+        const fresh = data.songs.filter((s) => !playedRef.current.has(s.videoId));
+        const pool = fresh.length ? fresh : data.songs;
+        if (!pool.length) throw new Error("Koi gaana nahi mila");
+        next = pool[Math.floor(Math.random() * pool.length)];
+        playId = await logPlay(next, m, q);
+      }
       playedRef.current.add(next.videoId);
+      playRef.current = playId ? { id: playId, duration: next.duration ?? 0 } : null;
       setSong(next);
       setLabel(q ? `"${q}"` : `${m} mood`);
 
@@ -129,7 +184,10 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
           events: {
             onReady: () => applyVolume(),
             onStateChange: (e: { data: number }) => {
-              if (e.data === YT.PlayerState.ENDED) playNext();
+              if (e.data === YT.PlayerState.ENDED) {
+                finishCurrent(true); // poora suna ✅
+                playNext();
+              }
             },
           },
         });
@@ -150,7 +208,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
     if (!request) return;
     queryRef.current = request.query;
     setChatMode(true);
-    playNext(request.reply, request.silent);
+    playNext(request.reply, request.silent, request.song ? { song: request.song, playId: request.playId } : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reqId]);
 
@@ -167,6 +225,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
         p?.playVideo?.();
         break;
       case "stop":
+        finishCurrent();
         p?.stopVideo?.();
         break;
       case "next":
@@ -184,6 +243,14 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctrlId]);
+
+  // Tab/page band → jitna suna utna save
+  useEffect(() => {
+    const onHide = () => finishCurrent();
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 🔇 Ducking: tum/Aura bolo toh gaana dheema, baatcheet khatam → wapas tumhare volume par
   useEffect(() => {

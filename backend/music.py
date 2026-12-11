@@ -1,0 +1,138 @@
+"""🎵 YouTube se gaane dhoondhna aur chunna (main.py aur live.py dono yahi use karte hain)."""
+import html
+import os
+import random
+import re
+import time
+from pathlib import Path
+
+import httpx
+from dotenv import load_dotenv
+
+from memory import favourite_songs, recent_video_ids
+
+load_dotenv(Path(__file__).parent / ".env")
+YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY")
+
+# Har mood ke liye YouTube search query
+MOOD_QUERIES = {
+    "happy": "happy bollywood songs",
+    "neutral": "lofi hindi chill songs",
+    "sad": "sad hindi songs",
+    "surprise": "party bollywood dance songs",
+    "angry": "calm relaxing hindi songs",
+    "fear": "soothing peaceful music",
+    "disgust": "feel good bollywood songs",
+    "contempt": "chill hindi indie songs",
+}
+
+# Cache: ek hi search baar-baar YouTube ko na bhejein (daily limit bachao)
+CACHE: dict[str, tuple[float, list[dict]]] = {}
+CACHE_TTL = 6 * 60 * 60  # 6 ghante
+
+BAD_WORDS = ("jukebox", "non-stop", "nonstop", "mashup", "playlist", "full album", "hours")
+AVOID_RECENT = 15  # pichle itne gaane dobara na bajein (jab tak doosra option ho)
+
+
+class MusicError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+def iso_to_seconds(d: str) -> int:
+    # "PT4M13S" → 253
+    m = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", d)
+    if not m:
+        return 0
+    h, mi, s = (int(x) if x else 0 for x in m.groups())
+    return h * 3600 + mi * 60 + s
+
+
+async def search_songs(mood: str = "neutral", q: str | None = None) -> tuple[list[dict], bool]:
+    """YouTube search → (gaane, cached?). Sirf 2–8 min wale asli gaane."""
+    mood = (mood or "neutral").lower()
+    if not q and mood not in MOOD_QUERIES:
+        raise MusicError(400, f"Unknown mood: {mood}")
+    if not YOUTUBE_API_KEY:
+        raise MusicError(500, "YOUTUBE_API_KEY .env mein nahi mili")
+
+    query = q.strip() if q else MOOD_QUERIES[mood]
+    key = query.lower()
+    cached = CACHE.get(key)
+    if cached and time.time() - cached[0] < CACHE_TTL:
+        return cached[1], True
+
+    async with httpx.AsyncClient(timeout=10) as client:
+        # 1) Search (100 units)
+        r = await client.get(
+            "https://www.googleapis.com/youtube/v3/search",
+            params={
+                "part": "snippet",
+                "q": query,
+                "type": "video",
+                "videoCategoryId": "10",
+                "videoEmbeddable": "true",
+                "maxResults": 25,
+                "key": YOUTUBE_API_KEY,
+            },
+        )
+        if r.status_code != 200:
+            raise MusicError(502, f"YouTube search error: {r.text[:200]}")
+        items = r.json().get("items", [])
+        ids = [it["id"]["videoId"] for it in items]
+        if not ids:
+            return [], False
+
+        # 2) Duration nikaalo (sirf 1 unit)
+        v = await client.get(
+            "https://www.googleapis.com/youtube/v3/videos",
+            params={"part": "contentDetails", "id": ",".join(ids), "key": YOUTUBE_API_KEY},
+        )
+        if v.status_code != 200:
+            raise MusicError(502, f"YouTube videos error: {v.text[:200]}")
+        durations = {
+            x["id"]: iso_to_seconds(x["contentDetails"]["duration"])
+            for x in v.json().get("items", [])
+        }
+
+    result = []
+    for it in items:
+        vid = it["id"]["videoId"]
+        title = html.unescape(it["snippet"]["title"])
+        secs = durations.get(vid, 0)
+        if not (120 <= secs <= 480):  # 2–8 min
+            continue
+        if any(w in title.lower() for w in BAD_WORDS):
+            continue
+        result.append({
+            "videoId": vid,
+            "title": title,
+            "channel": html.unescape(it["snippet"]["channelTitle"]),
+            "thumbnail": it["snippet"]["thumbnails"]["medium"]["url"],
+            "duration": secs,
+        })
+
+    CACHE[key] = (time.time(), result)
+    return result, False
+
+
+def _fresh_first(songs: list[dict]) -> dict | None:
+    """Haal hi mein na baja ho aisa gaana chuno; sab baj chuke hon toh koi bhi."""
+    if not songs:
+        return None
+    recent = set(recent_video_ids(AVOID_RECENT))
+    fresh = [s for s in songs if s["videoId"] not in recent]
+    return random.choice(fresh or songs)
+
+
+async def pick_song(query: str, mood: str = "neutral", favourites: bool = False) -> dict | None:
+    """Ek gaana chuno. favourites=True → user ki history se, warna YouTube search se."""
+    if favourites:
+        song = _fresh_first(favourite_songs(20))
+        if song:
+            return song
+        # Abhi koi favourite nahi → search par wapas
+    songs, _ = await search_songs(mood, query or None)
+    return _fresh_first(songs)

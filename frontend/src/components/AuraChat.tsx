@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { Emotion } from "../lib/emotionModel";
+import type { Song } from "./MusicPlayer";
 
 const API = "http://localhost:8000";
 
@@ -11,6 +12,8 @@ export type ChatResult = {
   crisis: boolean;
   helpline?: string;
   model?: string;
+  song?: Song; // backend ka chuna hua gaana
+  play_id?: number;
 };
 
 type Msg = { from: "you" | "aura"; text: string };

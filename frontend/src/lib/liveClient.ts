@@ -2,7 +2,14 @@ export type LiveEvent =
   | { type: "ready"; model: string }
   | { type: "user_text"; text: string }
   | { type: "aura_text"; text: string }
-  | { type: "play_song"; query: string; mood: string }
+  | {
+      type: "play_song";
+      query: string;
+      mood: string;
+      // Backend ka chuna hua gaana (Music-Memory link)
+      song?: { videoId: string; title: string; channel: string; thumbnail: string; duration?: number };
+      play_id?: number;
+    }
   | { type: "helpline"; text: string }
   | { type: "music_control"; action: string; level?: number }
   | { type: "speaking"; on: boolean }

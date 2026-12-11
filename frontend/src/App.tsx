@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import MoodCamera from "./components/MoodCamera";
 import MusicPlayer from "./components/MusicPlayer";
-import type { ChatRequest, ControlCmd, DuckState } from "./components/MusicPlayer";
+import type { ChatRequest, ControlCmd, DuckState, Song } from "./components/MusicPlayer";
 import AuraChat from "./components/AuraChat";
 import type { ChatResult } from "./components/AuraChat";
 import LiveMode from "./components/LiveMode";
@@ -36,12 +36,13 @@ function App() {
       speak(r.reply);
       return;
     }
-    setRequest({ id: Date.now(), query: r.song_query, reply: r.reply, mood: r.mood });
+    setRequest({ id: Date.now(), query: r.song_query, reply: r.reply, mood: r.mood, song: r.song, playId: r.play_id });
   }, []);
 
   // Live mode: Aura ne play_song bola → gaana turant, browser DJ chup
-  const handleLiveSong = useCallback((query: string, mood: string) => {
-    setRequest({ id: Date.now(), query, reply: "", mood: mood as Emotion, silent: true });
+  // (song + playId: backend ne gaana chun liya hai → wahi bajao, Aura usi ke baare mein bolegi)
+  const handleLiveSong = useCallback((query: string, mood: string, song?: Song, playId?: number) => {
+    setRequest({ id: Date.now(), query, reply: "", mood: mood as Emotion, silent: true, song, playId });
   }, []);
 
   // Live mode: pause/resume/next/volume (level = "volume 80 kar do" wala number)
@@ -49,7 +50,7 @@ function App() {
     setControl({ id: Date.now(), action, level });
   }, []);
 
-  // Live mode: off / live / speaking → gaane ka volume
+  // Live mode: off / idle / user / speaking → gaane ka volume
   const handleLiveState = useCallback((s: LiveState) => {
     setDuck(s);
   }, []);

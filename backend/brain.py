@@ -1,14 +1,17 @@
+"""💬 Type/mic wala chat (Live ke bina): Gemini se ek JSON jawab + memory."""
 import json
 import os
+import time
 from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
 
+from memory import CATEGORIES, add_fact, forget_fact, memory_context
+
 load_dotenv(Path(__file__).parent / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-MODEL = "gemini-flash-latest"
-URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
+MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]
 
 SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - Reply in the SAME language and script the user used (Hindi, Hinglish, English, Bhojpuri, Tamil...).
@@ -17,9 +20,22 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
 - song_query: a short YouTube search phrase for songs that fit what the user asked for or needs right now.
   Default to Hindi/Bollywood unless the user asks for something else.
+- play_favourites: true if the user asks for their own favourite songs ("mere favourite gaane").
+- The app picks the exact song AFTER your reply, so never name a specific song as if it is playing.
+  Describe the vibe instead ("kuch sukoon wala lagati hoon").
+- Never claim you did something or can do something unless this app actually does it.
 - You are not a therapist. If the user talks about suicide, self-harm, or wanting to die:
   set crisis=true, reply gently, encourage them to talk to someone they trust right now,
   and mention Tele-MANAS helpline 14416 (free, 24x7). Do not just play music in that case.
+
+MEMORY (you remember the user across conversations):
+- Below is what you already know. Use it naturally, like a friend who remembers. Don't recite it.
+- remember: lasting, useful facts the user just shared (name, people, likes, dislikes, goals, upcoming
+  events like an exam). One short clear English sentence each. Not passing moods. Never passwords,
+  OTPs, bank/card/ID numbers, or anything the user asks you not to keep. Usually empty.
+- forget_ids: #ids of saved facts that are wrong/outdated or that the user asks you to forget.
+  If correcting, also put the corrected fact in remember.
+- If you remember or forget something, confirm it in a few words in your reply ("Yaad rakh liya!").
 """
 
 SCHEMA = {
@@ -32,23 +48,33 @@ SCHEMA = {
             "enum": ["happy", "neutral", "sad", "surprise", "angry", "fear", "disgust", "contempt"],
         },
         "song_query": {"type": "STRING"},
+        "play_favourites": {"type": "BOOLEAN"},
         "crisis": {"type": "BOOLEAN"},
+        "remember": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "category": {"type": "STRING", "enum": CATEGORIES},
+                    "fact": {"type": "STRING"},
+                },
+                "required": ["category", "fact"],
+            },
+        },
+        "forget_ids": {"type": "ARRAY", "items": {"type": "INTEGER"}},
     },
-    "required": ["reply", "language", "mood", "song_query", "crisis"],
+    "required": ["reply", "language", "mood", "song_query", "play_favourites", "crisis"],
 }
 
 
-import time
-
-MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]
-
-
 def _call(model: str, user_msg: str) -> dict:
+    # Har message par taazi yaadein
+    system = SYSTEM + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context()
     r = httpx.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         headers={"x-goog-api-key": GEMINI_API_KEY},
         json={
-            "system_instruction": {"parts": [{"text": SYSTEM}]},
+            "system_instruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user_msg}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
@@ -62,6 +88,16 @@ def _call(model: str, user_msg: str) -> dict:
     return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
 
 
+def _apply_memory(out: dict) -> None:
+    """Gemini ne jo yaad rakhne/bhoolne ko kaha, wo database mein karo."""
+    for fid in out.pop("forget_ids", None) or []:
+        res = forget_fact(int(fid))
+        print(f"[memory] - #{fid} → {res}")
+    for item in out.pop("remember", None) or []:
+        res = add_fact(item.get("category", "other"), item.get("fact", ""))
+        print(f"[memory] + {item.get('fact')} → {res}")
+
+
 def think(text: str, face_mood: str | None = None) -> dict:
     user_msg = f"User said: {text}\nCamera face mood (hint): {face_mood or 'unknown'}"
     last_err = None
@@ -70,6 +106,7 @@ def think(text: str, face_mood: str | None = None) -> dict:
             try:
                 out = _call(model, user_msg)
                 out["model"] = model
+                _apply_memory(out)
                 if out.get("crisis"):
                     out["helpline"] = "Tele-MANAS: 14416 (free, 24x7)"
                 return out
@@ -89,6 +126,7 @@ def think(text: str, face_mood: str | None = None) -> dict:
         "language": "hinglish",
         "mood": face_mood or "neutral",
         "song_query": "lofi hindi chill songs",
+        "play_favourites": False,
         "crisis": False,
         "model": "fallback",
     }
