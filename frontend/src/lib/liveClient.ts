@@ -13,7 +13,7 @@ export type LiveEvent =
   | { type: "helpline"; text: string }
   | { type: "music_control"; action: string; level?: number }
   | { type: "speaking"; on: boolean }
-  | { type: "voice_note"; note: { id: number; from: string; occasion: string } }
+  | { type: "voice_note"; note: { id: number; from: string; occasion: string; ai?: boolean } }
   | { type: "call_suggest"; contact: { id: number; name: string; relation: string | null; phone: string } }
   | { type: "interrupted" }
   | { type: "turn_complete" }

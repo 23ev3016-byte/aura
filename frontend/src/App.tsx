@@ -166,7 +166,11 @@ function App() {
             borderRadius: 14, padding: 14, display: "flex", alignItems: "center", gap: 12,
           }}
         >
-          <span style={{ fontSize: 18 }}>🎙️ <b>{playingNote.from}</b> ka voice note baj raha hai 💜</span>
+          <span style={{ fontSize: 18 }}>{playingNote.ai ? (
+              <>🤖 <b>{playingNote.from}</b> jaisi AI aawaz baj rahi hai 💜</>
+            ) : (
+              <>🎙️ <b>{playingNote.from}</b> ka voice note baj raha hai 💜</>
+            )}</span>
           <button
             onClick={stopNote}
             style={{ marginLeft: "auto", padding: "8px 14px", borderRadius: 999, border: "none", background: "#333", color: "#eee", cursor: "pointer" }}

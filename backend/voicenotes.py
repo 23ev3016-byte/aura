@@ -1,7 +1,10 @@
 """🎙️ Home Mode B2: ghar walon ke voice notes — upload/record, Aura samjhe (transcript), sahi waqt par sunaye."""
+import io
+import json
 import re
 import time
 import uuid
+import zipfile
 from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -52,6 +55,8 @@ def init_voice() -> None:
             con.execute("ALTER TABLE voice_notes ADD COLUMN sent_at REAL")
         if "announced_at" not in cols:  # Aura ne "naya note aaya" bata diya?
             con.execute("ALTER TABLE voice_notes ADD COLUMN announced_at REAL")
+        if "is_ai" not in cols:  # 🤖 AI se bani aawaz (asli recording nahi)
+            con.execute("ALTER TABLE voice_notes ADD COLUMN is_ai INTEGER NOT NULL DEFAULT 0")
         con.execute("UPDATE voice_notes SET occasion='motivation' WHERE occasion='exam'")
 
 
@@ -91,14 +96,14 @@ def mark_played(nid: int) -> None:
 
 
 def public_note(n: dict) -> dict:
-    return {"id": n["id"], "from": n["from_name"], "occasion": n["occasion"]}
+    return {"id": n["id"], "from": n["from_name"], "occasion": n["occasion"], "ai": bool(n.get("is_ai"))}
 
 
 def new_notes() -> list[dict]:
     """Jo notes kabhi suna nahi gaya aur Aura ne abhi tak bataya bhi nahi."""
     with _conn() as con:
         rows = con.execute(
-            "SELECT * FROM voice_notes WHERE play_count = 0 AND announced_at IS NULL ORDER BY created_at"
+            "SELECT * FROM voice_notes WHERE play_count = 0 AND announced_at IS NULL AND is_ai = 0 ORDER BY created_at"
         ).fetchall()
     return [dict(r) for r in rows]
 
@@ -124,8 +129,10 @@ def voicenotes_context() -> str:
     notes = list_notes()
     if not notes:
         return ""
+    real = [n for n in notes if not n.get("is_ai")]
+    ai = [n for n in notes if n.get("is_ai")]
     lines = []
-    for n in notes[:20]:
+    for n in real[:20]:
         said = (n["transcript"] or "").strip()
         said = (said[:140] + "…") if len(said) > 140 else said
         played = f", played {n['play_count']}x" if n["play_count"] else ", NEW (never heard)"
@@ -137,6 +144,23 @@ def voicenotes_context() -> str:
         " needs a push → 'motivation', anxious → 'stress', missing home → 'homesick', happy → 'celebrate'), first ASK warmly, e.g. 'Mummy ne tumhare liye kuch kaha tha, sunoge?'. Only if they say yes,"
         " call play_voice_note with its id. Offer at most once per conversation unless the user asks. Never make up"
         " what a note says; you only know the transcript above."
+    ) + (_ai_context(ai) if ai else "")
+
+
+def _ai_context(ai: list[dict]) -> str:
+    by = {}
+    for n in ai:
+        by.setdefault((n["from_name"], n["occasion"]), []).append(n)
+    lines = []
+    for (who, occ), items in by.items():
+        sample = " | ".join(f'#{n["id"]}: "{(n["transcript"] or "")[:60]}"' for n in items[:6])
+        lines.append(f"  {who} — {OCCASIONS.get(occ, 'any time')}: {sample}")
+    return (
+        "\n\nAI VOICE CLIPS (generated with AI to sound like the user's family member, with their permission;"
+        " NOT real recordings):\n" + "\n".join(lines) +
+        "\nYou may sometimes play one that fits the mood, but ALWAYS say clearly it's the AI voice, e.g."
+        " 'Mummy ki AI aawaz mein tumhare liye ek baat...'. Never claim the person actually sent or said it."
+        " Use play_voice_note with its id. Don't overuse (at most once per conversation)."
     )
 
 
@@ -178,6 +202,44 @@ async def upload(audio: UploadFile = File(...), from_name: str = Form(...), occa
     return {"id": cur.lastrowid, "transcript": transcript}
 
 
+@router.post("/api/voice-notes/import-ai")
+async def import_ai(zipfile_: UploadFile = File(..., alias="zip"), from_name: str = Form(...)):
+    """🤖 Colab se bani AI aawaz ki zip (morning_01.wav ... + lines.json) → voice notes (is_ai=1)."""
+    data = await zipfile_.read()
+    if len(data) > 200 * 1024 * 1024:
+        raise HTTPException(413, "Zip 200 MB se badi hai")
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise HTTPException(400, "Ye zip file nahi hai")
+    texts: dict[str, str] = {}
+    if "lines.json" in z.namelist():
+        lines = json.loads(z.read("lines.json").decode("utf-8"))
+        for occ, arr in lines.items():
+            for i, t in enumerate(arr, 1):
+                texts[f"{occ}_{i:02d}"] = t
+    VOICE_DIR.mkdir(parents=True, exist_ok=True)
+    added = 0
+    now = time.time()
+    with _conn() as con:
+        for name in z.namelist():
+            stem, ext = Path(name).stem, Path(name).suffix.lower()
+            if ext != ".wav":
+                continue
+            occ = stem.rsplit("_", 1)[0]
+            occ = occ if occ in OCCASIONS else "anytime"
+            fname = f"ai_{uuid.uuid4().hex}.wav"
+            (VOICE_DIR / fname).write_bytes(z.read(name))
+            con.execute(
+                """INSERT INTO voice_notes (from_name, occasion, file, transcript, created_at, sent_at, is_ai)
+                   VALUES (?,?,?,?,?,?,1)""",
+                (from_name.strip() or "Mummy", occ, fname, texts.get(stem, ""), now, now),
+            )
+            added += 1
+    print(f"[voice] 🤖 {added} AI clips import ({from_name})")
+    return {"added": added}
+
+
 @router.get("/api/voice-notes")
 def api_list():
     return {"notes": [{k: v for k, v in n.items() if k != "file"} for n in list_notes()]}
@@ -196,6 +258,18 @@ def api_audio(nid: int):
 def api_played(nid: int):
     mark_played(nid)
     return {"ok": True}
+
+
+@router.delete("/api/voice-notes/ai")
+def api_delete_ai():
+    """🗑️ Ek click: saari AI aawaz wali clips (files + DB) hata do."""
+    with _conn() as con:
+        rows = con.execute("SELECT file FROM voice_notes WHERE is_ai = 1").fetchall()
+        for r in rows:
+            (VOICE_DIR / r[0]).unlink(missing_ok=True)
+        con.execute("DELETE FROM voice_notes WHERE is_ai = 1")
+    print(f"[voice] 🗑️ {len(rows)} AI clips delete")
+    return {"deleted": len(rows)}
 
 
 @router.delete("/api/voice-notes/{nid}")
