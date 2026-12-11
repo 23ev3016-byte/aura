@@ -36,6 +36,11 @@ function App() {
       speak(r.reply);
       return;
     }
+    if (!r.song) {
+      // Sirf baatcheet: jawab bolo, gaana wahi chalne do
+      speak(r.reply);
+      return;
+    }
     setRequest({ id: Date.now(), query: r.song_query, reply: r.reply, mood: r.mood, song: r.song, playId: r.play_id });
   }, []);
 

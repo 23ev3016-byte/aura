@@ -12,6 +12,7 @@ from google.genai import types
 
 from memory import CATEGORIES, add_fact, forget_fact, log_play, memory_context, song_history
 from music import MusicError, pick_song
+from recall import recent_sessions, save_session, search_sessions
 
 load_dotenv(Path(__file__).parent / ".env")
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options={"api_version": "v1beta"})
@@ -38,6 +39,9 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
   volume level ("volume 80", "60 percent"), use action set_volume with level 0-100.
 - Never say you did something (played, paused, skipped...) unless you actually called the tool for it.
 - Never claim abilities or knowledge you don't have.
+- Past conversations: you see short summaries of the last few below. If the user refers to something older
+  ("pichle hafte kya bataya tha", "yaad hai jab...") and it isn't in what you know, call search_memory with a
+  short query. Only say what it returns; if nothing is found, say honestly that you don't remember.
 - You are not a therapist. If the user talks about suicide, self-harm or wanting to die: call show_helpline,
   speak gently, encourage them to talk to someone they trust right now, and mention Tele-MANAS 14416
   (free, 24x7). Do not play music in that moment.
@@ -106,6 +110,15 @@ TOOLS = [
             ),
         ),
         types.FunctionDeclaration(
+            name="search_memory",
+            description="Search summaries of past conversations with the user.",
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={"query": types.Schema(type="STRING", description="What to look for, e.g. 'interview', 'exam stress'")},
+                required=["query"],
+            ),
+        ),
+        types.FunctionDeclaration(
             name="forget",
             description="Delete a saved memory by its #id (when it is wrong, outdated, or the user asks).",
             parameters=types.Schema(
@@ -132,7 +145,12 @@ def _tools_for(model: str) -> list:
 
 def make_config(model: str) -> types.LiveConnectConfig:
     # Har baar Aura jaagti hai → taazi yaadein prompt mein
-    system = SYSTEM + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context()
+    recent = recent_sessions(3)
+    system = (
+        SYSTEM
+        + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context()
+        + "\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent) or "(none yet)")
+    )
     return types.LiveConnectConfig(
         response_modalities=["AUDIO"],
         system_instruction=system,
@@ -160,9 +178,18 @@ async def _play_song(ws: WebSocket, args: dict, context: str) -> dict:
     return {"playing": song["title"], "channel": song.get("channel"), "history": history}
 
 
-async def _bridge(ws: WebSocket, session) -> None:
-    # Gaana bajte waqt user ne kya kaha tha (Music-Memory link ke liye)
-    heard = {"current": "", "last": ""}
+def _flush_turn(heard: dict) -> None:
+    """Ek turn poora → user aur Aura ki baat transcript (log) mein."""
+    if heard["current"].strip():
+        heard["last"] = heard["current"].strip()
+        heard["log"].append(("user", heard["last"]))
+    if heard["aura"].strip():
+        heard["log"].append(("aura", heard["aura"].strip()))
+    heard["current"], heard["aura"] = "", ""
+
+
+async def _bridge(ws: WebSocket, session, heard: dict) -> None:
+    # heard: gaana bajte waqt user ne kya kaha (Music-Memory) + poori baatcheet ka transcript (summary ke liye)
 
     async def browser_to_gemini():
         while True:
@@ -176,6 +203,7 @@ async def _bridge(ws: WebSocket, session) -> None:
             elif msg.get("text"):  # 💬 typed message
                 data = json.loads(msg["text"])
                 if data.get("type") == "text" and data.get("text"):
+                    _flush_turn(heard)
                     heard["current"] = data["text"]
                     await session.send_realtime_input(text=data["text"])
 
@@ -190,14 +218,14 @@ async def _bridge(ws: WebSocket, session) -> None:
                         heard["current"] += sc.input_transcription.text
                         await ws.send_json({"type": "user_text", "text": sc.input_transcription.text})
                     if sc.output_transcription and sc.output_transcription.text:
+                        heard["aura"] += sc.output_transcription.text
                         await ws.send_json({"type": "aura_text", "text": sc.output_transcription.text})
                     if sc.model_turn:
                         for p in sc.model_turn.parts:
                             if p.inline_data and p.inline_data.data:  # 🔊 24kHz PCM audio
                                 await ws.send_bytes(p.inline_data.data)
                     if sc.turn_complete:
-                        if heard["current"].strip():
-                            heard["last"], heard["current"] = heard["current"].strip(), ""
+                        _flush_turn(heard)
                         await ws.send_json({"type": "turn_complete"})
                 if r.tool_call:
                     responses = []
@@ -217,6 +245,10 @@ async def _bridge(ws: WebSocket, session) -> None:
                         elif fc.name == "remember":
                             result = add_fact(args.get("category", "other"), args.get("fact", ""))
                             print(f"[memory] + {args.get('fact')} → {result}")
+                        elif fc.name == "search_memory":
+                            found = await asyncio.to_thread(search_sessions, args.get("query", ""))
+                            print(f"[recall] 🔎 {args.get('query')} → {len(found)} mile")
+                            result = {"results": found or ["Nothing found in past conversations."]}
                         elif fc.name == "forget":
                             result = forget_fact(int(args.get("id", 0)))
                             print(f"[memory] - #{args.get('id')} → {result}")
@@ -232,9 +264,27 @@ async def _bridge(ws: WebSocket, session) -> None:
             raise t.exception()
 
 
+_bg_tasks: set = set()  # background summary tasks (garbage collect na ho jaayein)
+
+
 @router.websocket("/ws/live")
 async def live(ws: WebSocket):
     await ws.accept()
+    heard = {"current": "", "last": "", "aura": "", "log": []}
+    started_at = time.time()
+    try:
+        await _live(ws, heard)
+    finally:
+        # Aura so gayi / baatcheet khatam → background mein summary bana ke yaad rakho
+        _flush_turn(heard)
+        print(f"[live] baatcheet khatam: {len(heard['log'])} lines")
+        if heard["log"]:
+            t = asyncio.create_task(asyncio.to_thread(save_session, heard["log"], started_at, "live"))
+            _bg_tasks.add(t)
+            t.add_done_callback(_bg_tasks.discard)
+
+
+async def _live(ws: WebSocket, heard: dict) -> None:
     now = time.time()
     # Haal mein fail hue models peeche; sab fail hue hon toh bhi sab try karo
     order = sorted(LIVE_MODELS, key=lambda m: now - _failed_at.get(m, 0) < SKIP_FAILED_SEC)
@@ -245,7 +295,7 @@ async def live(ws: WebSocket):
                 started = True
                 _failed_at.pop(model, None)
                 await ws.send_json({"type": "ready", "model": model})
-                await _bridge(ws, session)
+                await _bridge(ws, session, heard)
             return
         except WebSocketDisconnect:
             return

@@ -12,6 +12,7 @@ from live import router as live_router
 from memory import log_play
 from memory import router as memory_router
 from music import MusicError, pick_song, search_songs
+from recall import delete_session, list_sessions
 from stt import transcribe_bytes
 from wake import router as wake_router
 
@@ -69,6 +70,8 @@ async def chat(body: ChatIn):
         raise HTTPException(502, f"Gemini error: {e.response.text[:300]}")
     if out.get("crisis"):
         return out  # mushkil waqt mein gaana nahi ❤️
+    if not (out.get("play_music") or out.get("play_favourites")):
+        return out  # sirf baatcheet → gaana mat badlo
     # Gaana backend chunta hai (Live jaisa) → tumhari baat ke saath database mein save
     try:
         song = await pick_song(out.get("song_query", ""), out.get("mood", "neutral"), bool(out.get("play_favourites")))
@@ -80,6 +83,19 @@ async def chat(body: ChatIn):
         out["play_id"] = log_play(song, out.get("mood"), out.get("song_query"), "chat", body.text)
         print(f"[music] ▶ (chat) {song['title']}")
     return out
+
+
+@app.get("/api/sessions")
+def sessions():
+    # Purani baatcheet ke summaries (Memory page ke liye)
+    return {"sessions": list_sessions()}
+
+
+@app.delete("/api/sessions/{sid}")
+def remove_session(sid: int):
+    if not delete_session(sid):
+        raise HTTPException(404, "Ye baatcheet nahi mili")
+    return {"ok": True}
 
 
 # 🎙️ Aura Live (WebSocket bridge) + 🗣️ wake word + 🧠 memory

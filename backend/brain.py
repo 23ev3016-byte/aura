@@ -1,6 +1,7 @@
 """💬 Type/mic wala chat (Live ke bina): Gemini se ek JSON jawab + memory."""
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -8,10 +9,12 @@ import httpx
 from dotenv import load_dotenv
 
 from memory import CATEGORIES, add_fact, forget_fact, memory_context
+from recall import chat_add, recent_sessions, save_session, search_sessions
 
 load_dotenv(Path(__file__).parent / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-MODELS = ["gemini-flash-latest", "gemini-2.5-flash", "gemini-flash-lite-latest"]
+# gemini-2.5-flash band ho chuka hai (404) → naye backup models
+MODELS = ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
 
 SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - Reply in the SAME language and script the user used (Hindi, Hinglish, English, Bhojpuri, Tamil...).
@@ -20,6 +23,8 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
 - song_query: a short YouTube search phrase for songs that fit what the user asked for or needs right now.
   Default to Hindi/Bollywood unless the user asks for something else.
+- play_music: true ONLY if the user asks for music / a song change, or their mood clearly needs a new song
+  right now. False when they are just chatting, sharing news or telling you something about themselves.
 - play_favourites: true if the user asks for their own favourite songs ("mere favourite gaane").
 - The app picks the exact song AFTER your reply, so never name a specific song as if it is playing.
   Describe the vibe instead ("kuch sukoon wala lagati hoon").
@@ -36,6 +41,8 @@ MEMORY (you remember the user across conversations):
 - forget_ids: #ids of saved facts that are wrong/outdated or that the user asks you to forget.
   If correcting, also put the corrected fact in remember.
 - If you remember or forget something, confirm it in a few words in your reply ("Yaad rakh liya!").
+- You also see short summaries of past conversations. Use them naturally when relevant
+  ("Kal tum interview ko lekar tense the, kaisa gaya?"). Never invent past events that aren't there.
 """
 
 SCHEMA = {
@@ -48,6 +55,7 @@ SCHEMA = {
             "enum": ["happy", "neutral", "sad", "surprise", "angry", "fear", "disgust", "contempt"],
         },
         "song_query": {"type": "STRING"},
+        "play_music": {"type": "BOOLEAN"},
         "play_favourites": {"type": "BOOLEAN"},
         "crisis": {"type": "BOOLEAN"},
         "remember": {
@@ -63,13 +71,27 @@ SCHEMA = {
         },
         "forget_ids": {"type": "ARRAY", "items": {"type": "INTEGER"}},
     },
-    "required": ["reply", "language", "mood", "song_query", "play_favourites", "crisis"],
+    "required": ["reply", "language", "mood", "song_query", "play_music", "play_favourites", "crisis"],
 }
 
 
-def _call(model: str, user_msg: str) -> dict:
+def _past_context(text: str) -> str:
+    """Haal ki 3 baatcheet + is message se judi 3 purani baatcheet (hybrid search)."""
+    recent = recent_sessions(3)
+    try:
+        related = [r for r in search_sessions(text, 3) if r not in recent]
+    except Exception as e:
+        print(f"[recall] search fail: {e}")
+        related = []
+    out = "\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent) or "(none yet)")
+    if related:
+        out += "\n\nOLDER CONVERSATIONS RELATED TO THIS MESSAGE:\n" + "\n".join(related)
+    return out
+
+
+def _call(model: str, user_msg: str, past: str) -> dict:
     # Har message par taazi yaadein
-    system = SYSTEM + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context()
+    system = SYSTEM + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context() + past
     r = httpx.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         headers={"x-goog-api-key": GEMINI_API_KEY},
@@ -98,15 +120,25 @@ def _apply_memory(out: dict) -> None:
         print(f"[memory] + {item.get('fact')} → {res}")
 
 
+def _remember_chat(text: str, reply: str) -> None:
+    """Chat box ki baatein jodo; pichli baatcheet poori ho gayi ho toh background mein summary."""
+    done = chat_add(text, reply)
+    if done:
+        lines, started = done
+        threading.Thread(target=save_session, args=(lines, started, "chat"), daemon=True).start()
+
+
 def think(text: str, face_mood: str | None = None) -> dict:
     user_msg = f"User said: {text}\nCamera face mood (hint): {face_mood or 'unknown'}"
+    past = _past_context(text)
     last_err = None
     for model in MODELS:
         for attempt in range(2):          # har model ko 2 mauke
             try:
-                out = _call(model, user_msg)
+                out = _call(model, user_msg, past)
                 out["model"] = model
                 _apply_memory(out)
+                _remember_chat(text, out.get("reply", ""))
                 if out.get("crisis"):
                     out["helpline"] = "Tele-MANAS: 14416 (free, 24x7)"
                 return out
@@ -126,6 +158,7 @@ def think(text: str, face_mood: str | None = None) -> dict:
         "language": "hinglish",
         "mood": face_mood or "neutral",
         "song_query": "lofi hindi chill songs",
+        "play_music": True,
         "play_favourites": False,
         "crisis": False,
         "model": "fallback",
