@@ -19,6 +19,8 @@ load_dotenv(Path(__file__).parent / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 # gemini-2.5-flash band ho chuka hai (404) → naye backup models
 MODELS = ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
+# ⚡ Chhote inputs (emoji / rang / gesture / doodle): tez model pehle
+FAST_MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
 
 SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - Reply in the SAME language and script the user used (Hindi, Hinglish, English, Bhojpuri, Tamil...).
@@ -171,9 +173,10 @@ def _remember_chat(text: str, reply: str) -> None:
         threading.Thread(target=save_session, args=(lines, started, "chat"), daemon=True).start()
 
 
-def think(text: str, face_mood: str | None = None) -> dict:
+def think(text: str, face_mood: str | None = None, fast: bool = False) -> dict:
     user_msg = f"User said: {text}\nCamera face mood (hint): {face_mood or 'unknown'}"
-    past = _past_context(text)
+    # ⚡ fast: purani baatcheet ka search (embedding call) skip, sirf haal ki 3
+    past = ("\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent_sessions(3)) or "(none yet)")) if fast else _past_context(text)
     due = due_checkins()
     quiet = quiet_hours()  # 🔕 raat 11–6: call / naye note ki baat subah briefing mein
     calls = [] if quiet else due_calls()
@@ -190,7 +193,7 @@ def think(text: str, face_mood: str | None = None) -> dict:
     if calls:
         checkins += "\n\n" + call_note(calls) + " Add it at the end of your reply only if it fits naturally."
     last_err = None
-    for model in MODELS:
+    for model in (FAST_MODELS if fast else MODELS):
         for attempt in range(2):          # har model ko 2 mauke
             try:
                 out = _call(model, user_msg, past, checkins)

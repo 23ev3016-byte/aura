@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 
 import httpx
@@ -9,6 +10,8 @@ from pydantic import BaseModel
 
 from brain import think
 from daily import router as daily_router
+from fun import router as fun_router
+from tts import router as tts_router
 from live import router as live_router
 from memory import log_play
 from memory import router as memory_router
@@ -60,6 +63,8 @@ async def transcribe(audio: UploadFile = File(...)):
 class ChatIn(BaseModel):
     text: str
     face_mood: str | None = None
+    fast: bool = False  # ⚡ emoji / rang / gesture jaise chhote inputs
+    no_music: bool = False  # gaana pehle hi shuru ho chuka (⚡ quick-song) → sirf jawab
 
 
 @app.post("/api/chat")
@@ -67,14 +72,20 @@ async def chat(body: ChatIn):
     if not body.text.strip():
         raise HTTPException(400, "Khaali text")
     try:
-        out = await run_in_threadpool(think, body.text, body.face_mood)
+        t0 = time.perf_counter()
+        out = await run_in_threadpool(think, body.text, body.face_mood, body.fast)
+        t_brain = time.perf_counter() - t0
     except httpx.HTTPStatusError as e:
         raise HTTPException(502, f"Gemini error: {e.response.text[:300]}")
     if out.get("crisis"):
         return out  # mushkil waqt mein gaana nahi ❤️
+    if body.no_music:
+        print(f"[chat] ⚡🧠 {t_brain:.1f}s ({out.get('model')}) · gaana pehle hi baj raha")
+        return out
     if out.get("call") or out.get("voice_note") or not (out.get("play_music") or out.get("play_favourites")):
         return out  # sirf baatcheet / call card → gaana mat badlo
     # Gaana backend chunta hai (Live jaisa) → tumhari baat ke saath database mein save
+    t1 = time.perf_counter()
     try:
         kind = out.get("play_kind") or "song"
         if kind in ("story", "podcast"):
@@ -88,6 +99,7 @@ async def chat(body: ChatIn):
         out["song"] = song
         out["play_id"] = log_play(song, out.get("mood"), out.get("song_query"), "chat", body.text)
         print(f"[music] ▶ (chat) {song['title']}")
+    print(f"[chat] {'⚡' if body.fast else ''}🧠 {t_brain:.1f}s ({out.get('model')}) · 🎵 {time.perf_counter() - t1:.1f}s")
     return out
 
 
@@ -110,3 +122,5 @@ app.include_router(wake_router)
 app.include_router(memory_router)
 app.include_router(voice_router)  # 🎙️ family voice notes
 app.include_router(daily_router)  # 🌅 morning / 🌙 night mode
+app.include_router(fun_router)  # 🎨 doodle / photo / air-writing + imported playlist
+app.include_router(tts_router)  # 🔊 Aura ki aawaz (Gemini TTS)

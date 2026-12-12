@@ -10,7 +10,8 @@ import type { VoiceNote } from "./VoiceNotes";
 export type LiveState = "off" | "idle" | "user" | "speaking";
 type Mode = "off" | "sleeping" | "waking" | "awake";
 // 🌅/🌙 Briefing ki request (App se): id badla → Aura turant jaag ke briefing degi
-export type BriefingReq = { id: number; kind: "morning" | "night"; lat?: number; lon?: number };
+// kind "wake" = bas jagao (✌️ gesture), koi briefing nahi
+export type BriefingReq = { id: number; kind: "morning" | "night" | "wake"; lat?: number; lon?: number };
 
 const BACK_TO_NORMAL_MS = 2500; // baatcheet khatam → itne der baad volume normal
 const USER_FALLBACK_MS = 6000; // tum bole par Aura ne jawab nahi diya → itne der baad normal
@@ -293,8 +294,8 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
 
   // ---------- 🌅/🌙 Briefing: jo bhi chal raha ho band karke seedha jaago ----------
   async function startBriefing(b: BriefingReq) {
-    const q = new URLSearchParams({ briefing: b.kind });
-    if (b.lat != null && b.lon != null) {
+    const q = new URLSearchParams(b.kind === "wake" ? {} : { briefing: b.kind });
+    if (b.kind !== "wake" && b.lat != null && b.lon != null) {
       q.set("lat", String(b.lat));
       q.set("lon", String(b.lon));
     }
@@ -306,7 +307,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     c?.stop();
     newTurnRef.current = { you: true, aura: true };
     setMode("sleeping"); // wakeUp sirf "sleeping" se jaagta hai
-    await wakeUp(undefined, "?" + q.toString());
+    await wakeUp(undefined, b.kind === "wake" ? "" : "?" + q.toString());
   }
 
   const briefingId = briefing?.id;

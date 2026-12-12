@@ -7,6 +7,9 @@ import type { ChatResult } from "./components/AuraChat";
 import LiveMode from "./components/LiveMode";
 import type { BriefingReq } from "./components/LiveMode";
 import DailyCard from "./components/DailyCard";
+import FunPanel from "./components/FunPanel";
+import GestureControl from "./components/GestureControl";
+import type { GestureAction } from "./components/GestureControl";
 import MemoryPage from "./components/MemoryPage";
 import HomePanel, { CallCard } from "./components/HomePanel";
 import type { Contact } from "./components/HomePanel";
@@ -14,7 +17,8 @@ import { noteUrl } from "./components/VoiceNotes";
 import type { VoiceNote } from "./components/VoiceNotes";
 import type { LiveState } from "./components/LiveMode";
 import type { Emotion } from "./lib/emotionModel";
-import { speak } from "./lib/djVoice";
+import { onTtsSpeaking, speak } from "./lib/djVoice";
+import type { Quick } from "./components/FunPanel";
 
 type Health = { status: string; message: string };
 
@@ -38,6 +42,8 @@ function App() {
   noteBusyRef.current = !!(pendingNote || playingNote);
   const [newNotes, setNewNotes] = useState(0); // 🔔 bina sune voice notes
   const [briefing, setBriefing] = useState<BriefingReq | null>(null); // 🌅/🌙
+  const [showFun, setShowFun] = useState(false); // 🎨 Fun inputs
+  const [gesturesOn, setGesturesOn] = useState(false); // ✋
 
   // Har 30 sec mein dekho: koi naya (bina suna) voice note?
   useEffect(() => {
@@ -132,10 +138,80 @@ function App() {
     setControl({ id: Date.now(), action, level });
   }, []);
 
+  // 🎨 Emoji / rang / doodle / photo / gesture → Aura (chat wala dimaag) → jawab + gaana
+  const moodRef = useRef(mood);
+  moodRef.current = mood;
+  const chatSend = useCallback(
+    async (text: string, quick?: Quick): Promise<ChatResult | null> => {
+      // ⚡ quick: gaana turant shuru, Aura ka jawab saath-saath (gaane ke upar, dheema karke bolegi)
+      if (quick) {
+        fetch("http://localhost:8000/api/fun/quick-song", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...quick, context: text }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => j && handleLiveSong(quick.query, quick.mood, j.song, j.play_id))
+          .catch(() => {});
+      }
+      try {
+        const res = await fetch("http://localhost:8000/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, face_mood: moodRef.current, fast: true, no_music: !!quick }), // ⚡ tez model
+        });
+        if (!res.ok) return null;
+        const r: ChatResult = await res.json();
+        handleChat(r);
+        return r;
+      } catch {
+        return null;
+      }
+    },
+    [handleChat, handleLiveSong],
+  );
+
+  // ✋ Haath ke ishare
+  const handleGesture = useCallback(
+    (a: GestureAction) => {
+      const ctrl: Partial<Record<GestureAction, string>> = {
+        toggle: "toggle", like: "like", next: "next", vol_up: "volume_up", vol_down: "volume_down",
+      };
+      if (ctrl[a]) {
+        setControl({ id: Date.now(), action: ctrl[a]! });
+        return;
+      }
+      if (a === "wake") {
+        setBriefing({ id: Date.now(), kind: "wake" }); // ✌️ = "Hey Aura"
+        return;
+      }
+      const vibe: Partial<Record<GestureAction, [string, Quick]>> = {
+        party: ["🤟 rock sign — party", { query: "bollywood party dance songs", mood: "happy" }],
+        calm: ["🙏 folded hands — calm / bhakti", { query: "peaceful bhajan songs", mood: "neutral" }],
+        romantic: ["🫶 heart with both hands — romantic", { query: "romantic love hindi songs", mood: "happy" }],
+        josh: ["✊ fist — motivation / gym", { query: "gym motivation hindi songs", mood: "happy" }],
+      };
+      const v = vibe[a];
+      if (v) chatSend(`(Hand gesture ${v[0]}. The song has already started; reply in one short line.)`, v[1]);
+    },
+    [chatSend],
+  );
+
+  // 📃 Meri list se gaana (Live jaisa: backend ne chun liya hai)
+  const handleListSong = useCallback(
+    (song: Song, playId: number, query: string) => handleLiveSong(query, "neutral", song, playId),
+    [handleLiveSong],
+  );
+
   // 🌅/🌙 Card/button dabaya → Aura Live jaag ke briefing degi
   const handleBriefing = useCallback((kind: "morning" | "night", lat?: number, lon?: number) => {
     setBriefing({ id: Date.now(), kind, lat, lon });
   }, []);
+
+  // 🔉 Chat/emoji wali aawaz (TTS) bol rahi hai → gaana dheema (Live band ho tab)
+  const [ttsSpeaking, setTtsSpeaking] = useState(false);
+  useEffect(() => onTtsSpeaking(setTtsSpeaking), []);
+  const musicDuck: DuckState = duck !== "off" ? duck : ttsSpeaking ? "speaking" : "off";
 
   // Live mode: off / idle / user / speaking → gaane ka volume
   const handleLiveState = useCallback((s: LiveState) => {
@@ -173,6 +249,18 @@ function App() {
         )}
       </button>
       <DailyCard onStart={handleBriefing} />
+      <button
+        onClick={() => setShowFun((v) => !v)}
+        style={{
+          padding: "8px 16px", borderRadius: 999, border: "1px solid #444", cursor: "pointer", marginTop: 8,
+          background: showFun ? "#a78bfa" : "#1e1e26", color: showFun ? "#111" : "#eee", fontWeight: 700,
+        }}
+      >
+        🎨 Fun inputs {showFun ? "band karo" : ""}
+        {gesturesOn && <span style={{ marginLeft: 6 }}>· ✋ on</span>}
+      </button>
+      {showFun && <FunPanel onChat={chatSend} onPlaySong={handleListSong} gesturesOn={gesturesOn} setGesturesOn={setGesturesOn} />}
+      {gesturesOn && <GestureControl onAction={handleGesture} />}
       {showMemory && <MemoryPage />}
       {showHome && <HomePanel />}
 
@@ -210,7 +298,7 @@ function App() {
         </div>
       )}
       <AuraChat faceMood={mood} onResult={handleChat} />
-      <MusicPlayer mood={mood} request={request} control={control} duck={duck} />
+      <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} />
     </main>
   );
 }

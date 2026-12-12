@@ -63,8 +63,11 @@ def init_db() -> None:
             )"""
         )
         con.execute("CREATE INDEX IF NOT EXISTS idx_plays_video ON plays(video_id)")
-        if "kind" not in {r["name"] for r in con.execute("PRAGMA table_info(plays)")}:
+        play_cols = {r["name"] for r in con.execute("PRAGMA table_info(plays)")}
+        if "kind" not in play_cols:
             con.execute("ALTER TABLE plays ADD COLUMN kind TEXT DEFAULT 'song'")  # song / story / podcast
+        if "liked" not in play_cols:
+            con.execute("ALTER TABLE plays ADD COLUMN liked INTEGER DEFAULT 0")  # 👍 gesture / button
         # 🏠 Apne log: phone number sirf yahan (laptop par), Gemini ko kabhi nahi jaata
         con.execute(
             """CREATE TABLE IF NOT EXISTS contacts (
@@ -341,19 +344,21 @@ def recent_video_ids(n: int) -> list[str]:
 
 
 def favourite_songs(n: int) -> list[dict]:
-    """Jo gaane sabse zyada baar POORE sune gaye (skip wale nahi)."""
+    """👍 Like kiye gaane + jo sabse zyada baar POORE sune gaye (skip wale nahi)."""
     with _conn() as con:
         rows = con.execute(
             """SELECT video_id, title, channel, thumbnail, duration,
-                      SUM(completed = 1) AS full_listens, MAX(started_at) AS last_at
+                      SUM(IFNULL(completed, 0) = 1) AS full_listens, MAX(IFNULL(liked, 0)) AS is_liked,
+                      MAX(started_at) AS last_at
                FROM plays WHERE IFNULL(kind, 'song') = 'song' GROUP BY video_id
-               HAVING full_listens >= 1
-               ORDER BY full_listens DESC, last_at DESC LIMIT ?""",
+               HAVING full_listens >= 1 OR is_liked = 1
+               ORDER BY is_liked DESC, full_listens DESC, last_at DESC LIMIT ?""",
             (n,),
         ).fetchall()
     return [
         {"videoId": r["video_id"], "title": r["title"], "channel": r["channel"],
-         "thumbnail": r["thumbnail"], "duration": r["duration"], "fullListens": r["full_listens"]}
+         "thumbnail": r["thumbnail"], "duration": r["duration"], "fullListens": r["full_listens"],
+         "liked": bool(r["is_liked"])}
         for r in rows
     ]
 
@@ -390,7 +395,7 @@ def music_context() -> str:
     lines = []
     if favs:
         lines.append("Favourite songs (listened fully most often):")
-        lines.extend(f"  - {f['title']} ({f['fullListens']}x)" for f in favs)
+        lines.extend(f"  - {f['title']} ({f['fullListens']}x" + (", 👍 liked" if f["liked"] else "") + ")" for f in favs)
     if recent:
         lines.append("Recently played:")
         lines.extend(f"  - {r['title']} ({r['mood'] or '-'}, {_when(r['started_at'])})" for r in recent)
@@ -499,6 +504,23 @@ def api_called(cid: int):
     if not mark_contacted(cid):
         raise HTTPException(404, "Contact nahi mila")
     return {"ok": True}
+
+
+def like_play(play_id: int) -> dict | None:
+    """👍 Ye gaana pasand aaya → favourites mein (title wapas, taaki screen par dikha sakein)."""
+    with _conn() as con:
+        con.execute("UPDATE plays SET liked=1 WHERE id=?", (play_id,))
+        r = con.execute("SELECT title FROM plays WHERE id=?", (play_id,)).fetchone()
+    return dict(r) if r else None
+
+
+@router.post("/api/plays/{play_id}/like")
+def api_like(play_id: int):
+    r = like_play(play_id)
+    if not r:
+        raise HTTPException(404, "Gaana nahi mila")
+    print(f"[music] 👍 liked: {r['title']}")
+    return {"ok": True, "title": r["title"]}
 
 
 @router.get("/api/plays/favourites")

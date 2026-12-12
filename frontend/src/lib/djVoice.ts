@@ -58,7 +58,35 @@ export function djLine(mood: Emotion, title: string) {
   return `${line} Ab sunte hain: ${shortTitle(title)}.`;
 }
 
-export function speak(text: string): Promise<void> {
+// 🔊 Aura ki asli aawaz (backend → Gemini TTS, Live wali voice). Fail ho toh browser ki aawaz.
+const TTS_URL = "http://localhost:8000/api/tts";
+let current: HTMLAudioElement | null = null;
+let currentUrl: string | null = null;
+let seq = 0; // naya speak() aaya → purana chup
+
+// 🔉 Aura bol rahi hai? → App gaana dheema karti hai (Live jaisa ducking)
+type SpeakListener = (on: boolean) => void;
+const listeners = new Set<SpeakListener>();
+let speakingNow = false;
+function setSpeaking(on: boolean) {
+  if (speakingNow === on) return;
+  speakingNow = on;
+  listeners.forEach((l) => l(on));
+}
+export function onTtsSpeaking(l: SpeakListener): () => void {
+  listeners.add(l);
+  return () => listeners.delete(l);
+}
+
+function stopCurrent() {
+  current?.pause();
+  current = null;
+  if (currentUrl) URL.revokeObjectURL(currentUrl);
+  currentUrl = null;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
+function browserSpeak(text: string): Promise<void> {
   return new Promise((resolve) => {
     if (!("speechSynthesis" in window)) return resolve();
     speechSynthesis.cancel();
@@ -67,9 +95,56 @@ export function speak(text: string): Promise<void> {
       u.voice = voice;
       u.lang = voice.lang;
     }
-    u.onend = () => resolve();
-    u.onerror = () => resolve();
+    const done = () => {
+      setSpeaking(false);
+      resolve();
+    };
+    u.onend = done;
+    u.onerror = done;
+    setSpeaking(true);
     speechSynthesis.speak(u);
-    setTimeout(resolve, 12000); // safety: atak gaya toh 12 sec baad aage badho
+    setTimeout(done, 12000); // safety: atak gaya toh 12 sec baad aage badho
   });
+}
+
+export async function speak(text: string): Promise<void> {
+  const my = ++seq;
+  stopCurrent();
+  setSpeaking(false);
+  if (!text.trim()) return;
+  try {
+    const ctrl = new AbortController();
+    const t = window.setTimeout(() => ctrl.abort(), 8000); // 8 sec mein na aaye toh browser wali aawaz
+    const r = await fetch(TTS_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal: ctrl.signal,
+    });
+    window.clearTimeout(t);
+    if (!r.ok) throw new Error(`TTS ${r.status}`);
+    const blob = await r.blob();
+    if (my !== seq) return; // beech mein naya speak() aa gaya
+    const url = URL.createObjectURL(blob);
+    const a = new Audio(url);
+    current = a;
+    currentUrl = url;
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        setSpeaking(false);
+        resolve();
+      };
+      a.onplaying = () => setSpeaking(true);
+      a.onended = done;
+      a.onerror = done;
+      a.onpause = done; // stopCurrent() ne roka
+      a.play().catch(done);
+      window.setTimeout(done, 60000); // safety
+    });
+    if (current === a) stopCurrent();
+  } catch (e) {
+    if (my !== seq) return;
+    console.warn("[tts] browser voice fallback:", e);
+    await browserSpeak(text);
+  }
 }

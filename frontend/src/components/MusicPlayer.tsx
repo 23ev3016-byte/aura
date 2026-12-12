@@ -81,6 +81,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
   const sleepTimersRef = useRef<number[]>([]);
   const [sleepAt, setSleepAt] = useState<number | null>(null);
   const [, setTick] = useState(0); // "23 min baaki" ko har 30 sec update karne ke liye
+  const [toast, setToast] = useState<string | null>(null); // 👍 "favourite mein" jaisa chhota sandesh
 
   // 🎵 Abhi baj raha gaana (database mein iska play id) → kitna suna, ye baad mein bhejenge
   const playRef = useRef<{ id: number; duration: number } | null>(null);
@@ -151,6 +152,12 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
   }, [sleepAt]);
 
   useEffect(() => () => sleepTimersRef.current.forEach((t) => window.clearTimeout(t)), []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [toast]);
 
   // Purana gaana kitna suna → backend ko batao (favourites isi se bante hain)
   function finishCurrent(ended = false) {
@@ -294,6 +301,23 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
       case "set_volume":
         if (typeof control.level === "number") changeVolume(control.level);
         break;
+      case "toggle": // ✋ gesture: chal raha → roko, ruka → chalao
+        if (p?.getPlayerState?.() === 1) p.pauseVideo?.();
+        else p?.playVideo?.();
+        break;
+      case "like": {
+        // 👍 gesture: abhi wala gaana favourite
+        const cur = playRef.current;
+        if (!cur) {
+          setToast("👍 Abhi koi gaana nahi baj raha");
+          break;
+        }
+        fetch(`${API}/api/plays/${cur.id}/like`, { method: "POST" })
+          .then((r) => r.json())
+          .then((j) => setToast(`❤️ "${j.title ?? "Ye gaana"}" favourites mein jud gaya`))
+          .catch(() => setToast("❌ Like save nahi hua"));
+        break;
+      }
       case "sleep_timer":
         setSleepTimer(typeof control.level === "number" ? control.level : 30);
         break;
@@ -378,6 +402,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
         )}
       </div>
 
+      {toast && <p style={{ margin: "10px 0 0", color: "#f9a8d4", fontWeight: 700 }}>{toast}</p>}
       {error && <p style={{ color: "tomato" }}>❌ {error}</p>}
 
       {song && (
