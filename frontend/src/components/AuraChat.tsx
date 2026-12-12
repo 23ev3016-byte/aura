@@ -105,11 +105,11 @@ export default function AuraChat({ faceMood, onResult }: Props) {
   }
 
   return (
-    <section style={{ maxWidth: 760, margin: "32px auto 0", textAlign: "left" }}>
+    <section style={{ maxWidth: 760, margin: "18px auto 0", textAlign: "left", background: "var(--card)", padding: 16 }}>
       <h3 style={{ margin: "0 0 12px" }}>💬 Aura se baat karo</h3>
 
       {helpline && (
-        <div style={{ background: "#3b1d2e", border: "1px solid #f472b6", borderRadius: 12, padding: 12, marginBottom: 12 }}>
+        <div style={{ background: "#3b1d2e", border: "1px solid var(--accent-2)", borderRadius: 12, padding: 12, marginBottom: 12 }}>
           ❤️ Tum akele nahi ho. Abhi kisi apne se baat karo, ya call karo: <b>{helpline}</b>
         </div>
       )}
@@ -120,8 +120,8 @@ export default function AuraChat({ faceMood, onResult }: Props) {
             key={i}
             style={{
               alignSelf: m.from === "you" ? "flex-end" : "flex-start",
-              background: m.from === "you" ? "#a78bfa" : "#2a2a35",
-              color: m.from === "you" ? "#111" : "#eee",
+              background: m.from === "you" ? "var(--accent)" : "var(--chip)",
+              color: m.from === "you" ? "#111" : "var(--text)",
               padding: "8px 12px", borderRadius: 14, maxWidth: "80%",
             }}
           >
@@ -143,16 +143,16 @@ export default function AuraChat({ faceMood, onResult }: Props) {
           onChange={(e) => setText(e.target.value)}
           placeholder="Kuch bhi likho... (jaise: aaj bahut thaka hua hoon)"
           disabled={busy}
-          style={{ flex: 1, padding: "10px 14px", borderRadius: 999, border: "1px solid #444", background: "#1e1e26", color: "#eee" }}
+          style={{ flex: 1, padding: "10px 14px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--card)", color: "var(--text)" }}
         />
-        <button type="submit" disabled={busy || !text.trim()} style={{ ...pill, background: "#a78bfa", color: "#111" }}>
+        <button type="submit" disabled={busy || !text.trim()} style={{ ...pill, background: "var(--accent)", color: "#111" }}>
           Bhejo
         </button>
         <button
           type="button"
           onClick={toggleMic}
           disabled={busy && !recording}
-          style={{ ...pill, background: recording ? "#ef4444" : "#333", color: "#fff" }}
+          style={{ ...pill, background: recording ? "#ef4444" : "var(--chip)", color: "#fff" }}
         >
           {recording ? "⏹ Bas" : "🎤 Bolo"}
         </button>

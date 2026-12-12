@@ -243,6 +243,36 @@ def api_status():
     }
 
 
+def user_name() -> str | None:
+    """Yaadon mein se naam: 'User's name is Manas' → Manas."""
+    import re
+    for f in list_facts():
+        if f["category"] != "profile":
+            continue
+        m = re.search(r"(?:name is|named|called|naam)\s+([A-Z][a-zA-Z]+)", f["content"])
+        if m:
+            return m.group(1)
+    return None
+
+
+@router.get("/api/daily/home")
+def api_home():
+    """🏠 Home dashboard: naam, aane wale events, aaj kitne gaane, favourites."""
+    from memory import favourite_songs
+    start = time.mktime(time.strptime(_day(), "%Y-%m-%d"))
+    with _conn() as con:
+        today_plays = con.execute("SELECT COUNT(*) FROM plays WHERE started_at >= ?", (start,)).fetchone()[0]
+    favs = favourite_songs(30)
+    return {
+        "name": user_name(),
+        "events": [{"content": e["content"], "date": e["due_date"]} for e in events_between(_day(), _day(7))],
+        "plays_today": today_plays,
+        "favourites": len(favs),
+        "top_favourite": favs[0]["title"] if favs else None,
+        "slot": current_slot(),
+    }
+
+
 @router.post("/api/daily/{kind}/skip")
 def api_skip(kind: str):
     """Card par 'Abhi nahi' → aaj dobara mat dikhao."""

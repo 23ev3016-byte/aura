@@ -42,9 +42,9 @@ type Props = {
 
 const btn: React.CSSProperties = {
   padding: "8px 14px", borderRadius: 999, border: "none", fontWeight: 700, cursor: "pointer",
-  background: "#2a2a35", color: "#eee",
+  background: "var(--chip)", color: "var(--text)",
 };
-const primary: React.CSSProperties = { ...btn, background: "linear-gradient(90deg,#a78bfa,#f472b6)", color: "#fff" };
+const primary: React.CSSProperties = { ...btn, background: "linear-gradient(90deg,var(--accent),var(--accent-2))", color: "#fff" };
 
 // ---------- Emoji: ek tap = mood ----------
 // [emoji, matlab, turant wala gaana (YouTube search), mood]
@@ -169,13 +169,13 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
   }
 
   return (
-    <section style={{ maxWidth: 760, margin: "16px auto 0", textAlign: "left", background: "#1e1e26", border: "1px solid #2f2f3a", borderRadius: 16, padding: 16 }}>
+    <section style={{ maxWidth: 760, margin: "16px auto 0", textAlign: "left", background: "var(--card)", border: "1px solid var(--line)", borderRadius: 16, padding: 16 }}>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {TABS.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            style={{ ...btn, padding: "6px 12px", fontSize: 13, background: tab === t.id ? "#a78bfa" : "#2a2a35", color: tab === t.id ? "#111" : "#eee" }}
+            style={{ ...btn, padding: "6px 12px", fontSize: 13, background: tab === t.id ? "var(--accent)" : "var(--chip)", color: tab === t.id ? "#111" : "var(--text)" }}
           >
             {t.label}
           </button>
@@ -195,7 +195,7 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
                   onClick={() =>
                     talk(`(I tapped the emoji ${e} — "${m}" — to show how I feel right now. A fitting song has already started; just respond to my mood in 1-2 short lines.)`, `${e} ${m}`, { query: q, mood: md })
                   }
-                  style={{ fontSize: 30, padding: 8, borderRadius: 12, border: "1px solid #333", background: "#14141a", cursor: "pointer" }}
+                  style={{ fontSize: 30, padding: 8, borderRadius: 12, border: "1px solid var(--line)", background: "var(--card-2)", cursor: "pointer" }}
                 >
                   {e}
                 </button>
@@ -212,7 +212,7 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
                 <button
                   key={c}
                   onClick={() => setColour(c)}
-                  style={{ width: 36, height: 36, borderRadius: 999, background: c, cursor: "pointer", border: colour === c ? "3px solid #fff" : "2px solid #333" }}
+                  style={{ width: 36, height: 36, borderRadius: 999, background: c, cursor: "pointer", border: colour === c ? "3px solid #fff" : "2px solid var(--line)" }}
                 />
               ))}
               <input type="color" value={colour} onChange={(e) => setColour(e.target.value)} style={{ width: 44, height: 40, border: "none", background: "none" }} />
@@ -263,7 +263,7 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
         {tab === "list" && <ImportedList onPlaySong={onPlaySong} />}
       </div>
 
-      {reply && <p style={{ margin: "14px 0 0", padding: 10, background: "#14141a", borderRadius: 10 }}>{reply}</p>}
+      {reply && <p style={{ margin: "14px 0 0", padding: 10, background: "var(--card-2)", borderRadius: 10 }}>{reply}</p>}
     </section>
   );
 }
@@ -284,7 +284,7 @@ function Doodle({ busy, onSend }: { busy: boolean; onSend: (img: string) => void
   function clear() {
     const c = ref.current!;
     const x = ctx();
-    x.fillStyle = "#14141a";
+    x.fillStyle = "var(--card-2)";
     x.fillRect(0, 0, c.width, c.height);
     undoRef.current = [];
   }
@@ -334,13 +334,13 @@ function Doodle({ busy, onSend }: { busy: boolean; onSend: (img: string) => void
         onPointerMove={move}
         onPointerUp={() => (drawing.current = false)}
         onPointerLeave={() => (drawing.current = false)}
-        style={{ width: "100%", borderRadius: 12, border: "1px solid #333", touchAction: "none", cursor: "crosshair" }}
+        style={{ width: "100%", borderRadius: 12, border: "1px solid var(--line)", touchAction: "none", cursor: "crosshair" }}
       />
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
         {INKS.map((c) => (
-          <button key={c} onClick={() => setInk(c)} style={{ width: 28, height: 28, borderRadius: 999, background: c, cursor: "pointer", border: ink === c ? "3px solid #a78bfa" : "2px solid #333" }} />
+          <button key={c} onClick={() => setInk(c)} style={{ width: 28, height: 28, borderRadius: 999, background: c, cursor: "pointer", border: ink === c ? "3px solid var(--accent)" : "2px solid var(--line)" }} />
         ))}
-        <input type="range" min={2} max={30} value={size} onChange={(e) => setSize(+e.target.value)} style={{ accentColor: "#a78bfa" }} />
+        <input type="range" min={2} max={30} value={size} onChange={(e) => setSize(+e.target.value)} style={{ accentColor: "var(--accent)" }} />
         <button onClick={undo} style={btn}>↩️ Undo</button>
         <button onClick={clear} style={btn}>🧹 Saaf</button>
         <button disabled={busy} onClick={() => onSend(ref.current!.toDataURL("image/png"))} style={primary}>
@@ -397,7 +397,7 @@ function Photo({ busy, onSend }: { busy: boolean; onSend: (img: string) => void 
         )}
       </div>
       {err && <p style={{ color: "tomato" }}>❌ {err}</p>}
-      {img && <img src={img} style={{ marginTop: 10, maxWidth: "100%", maxHeight: 360, borderRadius: 12, border: "1px solid #333" }} />}
+      {img && <img src={img} style={{ marginTop: 10, maxWidth: "100%", maxHeight: 360, borderRadius: 12, border: "1px solid var(--line)" }} />}
     </>
   );
 }
@@ -464,7 +464,7 @@ function AirWrite({ busy, onSend }: { busy: boolean; onSend: (img: string) => vo
           }
           if (writing !== down) setPen(writing);
           down = writing;
-          draw(c, strokesRef.current, "rgba(0,0,0,0)", "#f472b6", 6);
+          draw(c, strokesRef.current, "rgba(0,0,0,0)", "var(--accent-2)", 6);
         };
         raf = requestAnimationFrame(loop);
       } catch (e) {
@@ -604,7 +604,7 @@ function ImportedList({ onPlaySong }: { onPlaySong: (song: Song, playId: number,
       {msg && <p style={{ margin: "0 0 8px", fontSize: 13 }}>{msg}</p>}
       <div style={{ maxHeight: 320, overflowY: "auto" }}>
         {songs.map((s) => (
-          <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", borderTop: "1px solid #2a2a35" }}>
+          <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0", borderTop: "1px solid var(--line)" }}>
             <button onClick={() => play(s)} style={{ ...btn, padding: "4px 10px" }}>▶</button>
             <span style={{ flex: 1 }}>
               {s.title}

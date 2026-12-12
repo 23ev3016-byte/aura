@@ -92,8 +92,8 @@ export default function DailyCard({ onStart }: { onStart: (kind: Kind, lat?: num
   }
 
   const small: React.CSSProperties = {
-    padding: "6px 14px", borderRadius: 999, border: "1px solid #444", background: "#1e1e26",
-    color: "#eee", cursor: "pointer", fontWeight: 700, fontSize: 13,
+    padding: "6px 14px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--card)",
+    color: "var(--text)", cursor: "pointer", fontWeight: 700, fontSize: 13,
   };
   const s = status?.suggest;
 
@@ -104,7 +104,7 @@ export default function DailyCard({ onStart }: { onStart: (kind: Kind, lat?: num
         <div
           style={{
             maxWidth: 760, margin: "18px auto 0", padding: 18, borderRadius: 16, textAlign: "left",
-            background: COPY[s].bg, border: "1px solid #a78bfa66", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap",
+            background: COPY[s].bg, border: "1px solid var(--line)", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap",
           }}
         >
           <span style={{ fontSize: 40 }}>{COPY[s].icon}</span>
@@ -116,7 +116,7 @@ export default function DailyCard({ onStart }: { onStart: (kind: Kind, lat?: num
           <button
             onClick={() => start(s)}
             disabled={busy}
-            style={{ ...small, padding: "12px 20px", fontSize: 15, border: "none", background: "linear-gradient(90deg,#a78bfa,#f472b6)", color: "#fff" }}
+            style={{ ...small, padding: "12px 20px", fontSize: 15, border: "none", background: "linear-gradient(90deg,var(--accent),var(--accent-2))", color: "#fff" }}
           >
             {busy ? "📍 Location..." : COPY[s].btn}
           </button>

@@ -31,13 +31,13 @@ function when(ts: number) {
 }
 
 const card: React.CSSProperties = {
-  background: "#1e1e26", border: "1px solid #2f2f3a", borderRadius: 14, padding: 16, marginTop: 12,
+  background: "var(--card)", border: "1px solid var(--line)", borderRadius: 14, padding: 16, marginTop: 12,
 };
 const row: React.CSSProperties = {
-  display: "flex", alignItems: "flex-start", gap: 10, padding: "8px 0", borderTop: "1px solid #2a2a35",
+  display: "flex", alignItems: "flex-start", gap: 10, padding: "8px 0", borderTop: "1px solid var(--line)",
 };
 const delBtn: React.CSSProperties = {
-  marginLeft: "auto", background: "transparent", border: "1px solid #444", color: "#f87171",
+  marginLeft: "auto", background: "transparent", border: "1px solid var(--line)", color: "#f87171",
   borderRadius: 8, padding: "2px 8px", cursor: "pointer", flexShrink: 0,
 };
 

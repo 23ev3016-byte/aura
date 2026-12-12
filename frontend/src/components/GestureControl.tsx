@@ -95,7 +95,7 @@ export default function GestureControl({ onAction }: { onAction: (a: GestureActi
   return (
     <div
       style={{
-        position: "fixed", left: 16, bottom: 16, zIndex: 50, background: "#1e1e26ee", border: "1px solid #a78bfa66",
+        position: "fixed", left: 16, bottom: 120, zIndex: 50, background: "var(--card)", border: "1px solid var(--line)",
         borderRadius: 14, padding: 8, display: "flex", gap: 10, alignItems: "center", maxWidth: 360, textAlign: "left",
       }}
     >

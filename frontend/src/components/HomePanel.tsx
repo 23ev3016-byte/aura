@@ -59,7 +59,7 @@ export function CallCard({ contact, onClose }: { contact: Contact; onClose: () =
         {contact.relation ? <span style={{ opacity: 0.7 }}> ({contact.relation})</span> : null} ko call karein?
       </span>
       <CallButtons c={contact} />
-      <button onClick={onClose} style={{ ...btn, background: "#333", color: "#eee", marginLeft: "auto" }}>
+      <button onClick={onClose} style={{ ...btn, background: "var(--chip)", color: "var(--text)", marginLeft: "auto" }}>
         ✕
       </button>
     </div>
@@ -118,7 +118,7 @@ function ImportVcf({ existing, onDone }: { existing: string[]; onDone: () => voi
   const count = Object.keys(picked).length;
   return (
     <div style={{ marginTop: 12 }}>
-      <label style={{ ...btn, background: "#2a2a35", color: "#eee", display: "inline-block" }}>
+      <label style={{ ...btn, background: "var(--chip)", color: "var(--text)", display: "inline-block" }}>
         📥 Phone ke contacts se chuno (.vcf)
         <input type="file" accept=".vcf,text/vcard,text/x-vcard" onChange={onFile} style={{ display: "none" }} />
       </label>
@@ -128,7 +128,7 @@ function ImportVcf({ existing, onDone }: { existing: string[]; onDone: () => voi
       {msg && <p style={{ margin: "8px 0 0", opacity: 0.8 }}>{msg}</p>}
 
       {list && (
-        <div style={{ marginTop: 10, border: "1px solid #3a3a48", borderRadius: 12, padding: 12 }}>
+        <div style={{ marginTop: 10, border: "1px solid var(--line)", borderRadius: 12, padding: 12 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <b>{list.length} contacts mile</b>
             <span style={{ opacity: 0.6, fontSize: 12 }}>· sirf tick kiye hue save honge 🔒</span>
@@ -138,7 +138,7 @@ function ImportVcf({ existing, onDone }: { existing: string[]; onDone: () => voi
             {shown.map(({ c, i }) => {
               const on = i in picked;
               return (
-                <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 0", borderTop: "1px solid #2a2a35" }}>
+                <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 0", borderTop: "1px solid var(--line)" }}>
                   <input
                     type="checkbox"
                     checked={on}
@@ -167,10 +167,10 @@ function ImportVcf({ existing, onDone }: { existing: string[]; onDone: () => voi
             })}
           </div>
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-            <button onClick={save} disabled={!count || busy} style={{ ...btn, background: count ? "#a78bfa" : "#444", color: "#111" }}>
+            <button onClick={save} disabled={!count || busy} style={{ ...btn, background: count ? "var(--accent)" : "var(--chip)", color: "#111" }}>
               {busy ? "⏳ Jod rahe hain..." : `➕ ${count} log jodo`}
             </button>
-            <button onClick={() => setList(null)} style={{ ...btn, background: "#333", color: "#eee" }}>
+            <button onClick={() => setList(null)} style={{ ...btn, background: "var(--chip)", color: "var(--text)" }}>
               Cancel
             </button>
           </div>
@@ -181,7 +181,7 @@ function ImportVcf({ existing, onDone }: { existing: string[]; onDone: () => voi
 }
 
 const input: React.CSSProperties = {
-  padding: "8px 12px", borderRadius: 10, border: "1px solid #444", background: "#14141a", color: "#eee",
+  padding: "8px 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--card-2)", color: "var(--text)",
 };
 
 // 🏠 Apne log: jodo, call karo, hatao
@@ -239,12 +239,12 @@ export default function HomePanel() {
         🔒 Number sirf tumhare laptop par rehte hain. Aura ko sirf naam aur rishta pata hota hai.
       </p>
 
-      <div style={{ background: "#1e1e26", border: "1px solid #2f2f3a", borderRadius: 14, padding: 16, marginTop: 12 }}>
+      <div style={{ background: "var(--card)", border: "1px solid var(--line)", borderRadius: 14, padding: 16, marginTop: 12 }}>
         {!contacts.length && <p style={{ opacity: 0.6, margin: 0 }}>Abhi koi nahi. Neeche apne logon ko jodo 👇</p>}
         {contacts.map((c) => (
           <div
             key={c.id}
-            style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid #2a2a35", flexWrap: "wrap" }}
+            style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid var(--line)", flexWrap: "wrap" }}
           >
             <span>
               <b>{c.name}</b>
@@ -256,7 +256,7 @@ export default function HomePanel() {
             </span>
             <span style={{ marginLeft: "auto", display: "inline-flex", gap: 8 }}>
               <CallButtons c={c} />
-              <button onClick={() => remove(c)} style={{ ...btn, background: "transparent", border: "1px solid #444", color: "#f87171" }}>
+              <button onClick={() => remove(c)} style={{ ...btn, background: "transparent", border: "1px solid var(--line)", color: "#f87171" }}>
                 🗑️
               </button>
             </span>
@@ -272,7 +272,7 @@ export default function HomePanel() {
             <input type="number" min={1} max={60} value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ ...input, width: 56 }} />
             din
           </label>
-          <button type="submit" style={{ ...btn, background: "#a78bfa", color: "#111" }}>
+          <button type="submit" style={{ ...btn, background: "var(--accent)", color: "#111" }}>
             ➕ Jodo
           </button>
         </form>

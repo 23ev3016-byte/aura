@@ -108,7 +108,7 @@ export default function MoodCamera({ onMood }: Props) {
         ref={videoRef}
         muted
         playsInline
-        style={{ width: 480, maxWidth: "90vw", borderRadius: 16, transform: "scaleX(-1)", background: "#000" }}
+        style={{ width: 420, maxWidth: "100%", borderRadius: 16, transform: "scaleX(-1)", background: "#000" }}
       />
       <div style={{ minWidth: 240, textAlign: "left" }}>
         {top && <h2 style={{ fontSize: 40, margin: "0 0 12px" }}>{EMOJI[top]} {top}</h2>}
@@ -117,8 +117,8 @@ export default function MoodCamera({ onMood }: Props) {
           EMOTIONS.map((e) => (
             <div key={e} style={{ display: "flex", alignItems: "center", gap: 8, margin: "4px 0" }}>
               <span style={{ width: 100 }}>{EMOJI[e]} {e}</span>
-              <div style={{ flex: 1, height: 8, background: "#333", borderRadius: 4 }}>
-                <div style={{ width: `${scores[e] * 100}%`, height: "100%", background: "#a78bfa", borderRadius: 4 }} />
+              <div style={{ flex: 1, height: 8, background: "var(--chip)", borderRadius: 4 }}>
+                <div style={{ width: `${scores[e] * 100}%`, height: "100%", background: "var(--accent)", borderRadius: 4 }} />
               </div>
               <span style={{ width: 40, textAlign: "right" }}>{Math.round(scores[e] * 100)}%</span>
             </div>

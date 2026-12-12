@@ -8,7 +8,7 @@ import type { VoiceNote } from "./VoiceNotes";
 
 // off = Live band | idle = koi nahi bol raha | user = tum bol rahe ho | speaking = Aura bol rahi hai
 export type LiveState = "off" | "idle" | "user" | "speaking";
-type Mode = "off" | "sleeping" | "waking" | "awake";
+export type Mode = "off" | "sleeping" | "waking" | "awake";
 // 🌅/🌙 Briefing ki request (App se): id badla → Aura turant jaag ke briefing degi
 // kind "wake" = bas jagao (✌️ gesture), koi briefing nahi
 export type BriefingReq = { id: number; kind: "morning" | "night" | "wake"; lat?: number; lon?: number };
@@ -24,6 +24,7 @@ type Props = {
   onCallSuggest: (c: Contact) => void;
   onVoiceNote: (n: VoiceNote) => void;
   briefing?: BriefingReq | null;
+  onModeChange?: (m: Mode) => void; // 🔮 orb ke liye
 };
 type Line = { from: "you" | "aura"; text: string };
 
@@ -57,7 +58,9 @@ function playDing() {
   }
 }
 
-export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing }: Props) {
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange }: Props) {
+  const onModeRef = useRef(onModeChange);
+  onModeRef.current = onModeChange;
   const liveRef = useRef<LiveClient | null>(null);
   const wakeRef = useRef<WakeClient | null>(null);
   const onPlayRef = useRef(onPlaySong);
@@ -88,6 +91,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   function setMode(m: Mode) {
     modeRef.current = m;
     setModeUI(m);
+    onModeRef.current?.(m);
   }
 
   // Volume state badlo (same state dobara nahi bhejna)
@@ -332,21 +336,21 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   };
 
   return (
-    <section style={{ maxWidth: 760, margin: "32px auto 0", textAlign: "left" }}>
+    <section style={{ maxWidth: 760, margin: "12px auto 0", textAlign: "left" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <button
           onClick={toggle}
-          style={{ ...pill, background: mode === "off" ? "linear-gradient(90deg,#a78bfa,#f472b6)" : "#ef4444" }}
+          style={{ ...pill, background: mode === "off" ? "linear-gradient(90deg,var(--accent),var(--accent-2))" : "#ef4444" }}
         >
           {mode === "off" ? "🎙️ Aura Live chalu karo" : "⏹ Aura band karo"}
         </button>
         {mode === "sleeping" && (
-          <button onClick={() => wakeUp()} style={{ ...pill, background: "#333", fontSize: 14, padding: "10px 18px" }}>
+          <button onClick={() => wakeUp()} style={{ ...pill, background: "var(--chip)", fontSize: 14, padding: "10px 18px" }}>
             ⚡ Abhi jagao
           </button>
         )}
         {mode === "awake" && (
-          <button onClick={() => goToSleep()} style={{ ...pill, background: "#333", fontSize: 14, padding: "10px 18px" }}>
+          <button onClick={() => goToSleep()} style={{ ...pill, background: "var(--chip)", fontSize: 14, padding: "10px 18px" }}>
             💤 Sula do
           </button>
         )}
@@ -357,21 +361,21 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
       {mode === "sleeping" && (
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12, fontSize: 12, opacity: 0.8 }}>
           <span>🗣️ "{wakeNameRef.current}" score</span>
-          <div style={{ position: "relative", width: 200, height: 8, background: "#333", borderRadius: 4 }}>
+          <div style={{ position: "relative", width: 200, height: 8, background: "var(--chip)", borderRadius: 4 }}>
             <div
               style={{
                 width: `${Math.min(100, level * 100)}%`, height: "100%", borderRadius: 4,
-                background: level >= 0.5 ? "#22c55e" : "#a78bfa",
+                background: level >= 0.5 ? "#22c55e" : "var(--accent)",
               }}
             />
-            <div style={{ position: "absolute", left: "50%", top: -3, width: 2, height: 14, background: "#f472b6" }} />
+            <div style={{ position: "absolute", left: "50%", top: -3, width: 2, height: 14, background: "var(--accent-2)" }} />
           </div>
           <span>{Math.round(level * 100)}%</span>
         </div>
       )}
 
       {helpline && (
-        <div style={{ background: "#3b1d2e", border: "1px solid #f472b6", borderRadius: 12, padding: 12, marginTop: 12 }}>
+        <div style={{ background: "#3b1d2e", border: "1px solid var(--accent-2)", borderRadius: 12, padding: 12, marginTop: 12 }}>
           ❤️ Tum akele nahi ho. Abhi kisi apne se baat karo, ya call karo: <b>{helpline}</b>
         </div>
       )}
@@ -383,8 +387,8 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
               key={i}
               style={{
                 alignSelf: l.from === "you" ? "flex-end" : "flex-start",
-                background: l.from === "you" ? "#a78bfa" : "#2a2a35",
-                color: l.from === "you" ? "#111" : "#eee",
+                background: l.from === "you" ? "var(--accent)" : "var(--chip)",
+                color: l.from === "you" ? "#111" : "var(--text)",
                 padding: "8px 12px", borderRadius: 14, maxWidth: "80%",
               }}
             >
@@ -400,9 +404,9 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Ya yahan type karo..."
-            style={{ flex: 1, padding: "10px 14px", borderRadius: 999, border: "1px solid #444", background: "#1e1e26", color: "#eee" }}
+            style={{ flex: 1, padding: "10px 14px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--card)", color: "var(--text)" }}
           />
-          <button type="submit" style={{ padding: "10px 16px", borderRadius: 999, border: "none", background: "#a78bfa", fontWeight: 700 }}>
+          <button type="submit" style={{ padding: "10px 16px", borderRadius: 999, border: "none", background: "var(--accent)", fontWeight: 700 }}>
             Bhejo
           </button>
         </form>

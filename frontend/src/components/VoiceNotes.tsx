@@ -39,7 +39,7 @@ const btn: React.CSSProperties = {
   padding: "8px 14px", borderRadius: 999, fontWeight: 700, border: "none", cursor: "pointer",
 };
 const input: React.CSSProperties = {
-  padding: "8px 12px", borderRadius: 10, border: "1px solid #444", background: "#14141a", color: "#eee",
+  padding: "8px 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--card-2)", color: "var(--text)",
 };
 
 // 🎙️ Ghar walon ke voice notes: upload (WhatsApp wale) ya yahin record
@@ -169,7 +169,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
 
   function row(n: FullNote) {
     return (
-      <div key={n.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid #2a2a35", flexWrap: "wrap" }}>
+      <div key={n.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid var(--line)", flexWrap: "wrap" }}>
         <span style={{ flex: 1, minWidth: 220 }}>
           {n.is_ai ? (
             <span style={{ background: "#6366f1", color: "#fff", borderRadius: 6, padding: "1px 6px", fontSize: 11, marginRight: 6 }}>
@@ -200,7 +200,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
             if (!n.play_count) fetch(`${API}/api/voice-notes/${n.id}/played`, { method: "POST" }).then(load);
           }}
         />
-        <button onClick={() => remove(n)} style={{ ...btn, background: "transparent", border: "1px solid #444", color: "#f87171" }}>
+        <button onClick={() => remove(n)} style={{ ...btn, background: "transparent", border: "1px solid var(--line)", color: "#f87171" }}>
           🗑️
         </button>
       </div>
@@ -208,7 +208,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
   }
 
   return (
-    <div style={{ background: "#1e1e26", border: "1px solid #2f2f3a", borderRadius: 14, padding: 16, marginTop: 12 }}>
+    <div style={{ background: "var(--card)", border: "1px solid var(--line)", borderRadius: 14, padding: 16, marginTop: 12 }}>
       <b>🎙️ Apno ke voice notes</b>
       <span style={{ opacity: 0.6, fontSize: 12 }}> · Aura sahi waqt par poochh ke sunayegi</span>
 
@@ -228,14 +228,14 @@ export default function VoiceNotes({ people }: { people: string[] }) {
             </option>
           ))}
         </select>
-        <label style={{ ...btn, background: "#2a2a35", color: "#eee" }}>
+        <label style={{ ...btn, background: "var(--chip)", color: "var(--text)" }}>
           📎 File chuno
           <input ref={fileInputRef} type="file" accept="audio/*,.ogg,.opus,.m4a,.mp3,.webm,.wav" onChange={onFile} style={{ display: "none" }} />
         </label>
-        <button type="button" onClick={toggleRecord} style={{ ...btn, background: recording ? "#ef4444" : "#2a2a35", color: "#eee" }}>
+        <button type="button" onClick={toggleRecord} style={{ ...btn, background: recording ? "#ef4444" : "var(--chip)", color: "var(--text)" }}>
           {recording ? "⏹ Roko" : "🎙️ Record"}
         </button>
-        <button type="submit" disabled={!file || busy} style={{ ...btn, background: file ? "#a78bfa" : "#444", color: "#111" }}>
+        <button type="submit" disabled={!file || busy} style={{ ...btn, background: file ? "var(--accent)" : "var(--chip)", color: "#111" }}>
           {busy ? "⏳..." : "⬆ Save"}
         </button>
       </form>
@@ -249,7 +249,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
         <span style={{ opacity: 0.6, fontSize: 12 }}> · AI se bani, asli recording nahi · sirf tumhare liye</span>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
           {aiNotes.length > 0 && (
-            <button onClick={() => setShowAi(!showAi)} style={{ ...btn, background: "#2a2a35", color: "#eee" }}>
+            <button onClick={() => setShowAi(!showAi)} style={{ ...btn, background: "var(--chip)", color: "var(--text)" }}>
               {showAi ? "▲ Chhupao" : `▼ ${aiNotes.length} clips dekho`}
             </button>
           )}

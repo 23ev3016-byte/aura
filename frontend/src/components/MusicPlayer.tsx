@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Emotion } from "../lib/emotionModel";
 import { djLine, speak } from "../lib/djVoice";
+import { confetti } from "../lib/confetti";
 
 // kind: song (gaana) / story (📖 kahani) / podcast (🎧)
 export type Song = { videoId: string; title: string; channel: string; thumbnail: string; duration?: number; kind?: string };
@@ -51,11 +52,6 @@ function loadYouTubeAPI(): Promise<any> {
   });
 }
 
-const btn: React.CSSProperties = {
-  padding: "10px 18px", borderRadius: 999, border: "none",
-  background: "#a78bfa", color: "#111", fontWeight: 700, cursor: "pointer",
-};
-
 type Props = {
   mood: Emotion | null;
   request: ChatRequest | null;
@@ -82,6 +78,11 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
   const [sleepAt, setSleepAt] = useState<number | null>(null);
   const [, setTick] = useState(0); // "23 min baaki" ko har 30 sec update karne ke liye
   const [toast, setToast] = useState<string | null>(null); // 👍 "favourite mein" jaisa chhota sandesh
+  const [playing, setPlaying] = useState(false); // ▶/⏸ button ke liye
+  const [showVideo, setShowVideo] = useState(false); // 📺 video dikhao / chhupao
+  const [showSleep, setShowSleep] = useState(false); // 😴 timer ke options
+  const [full, setFull] = useState(false); // 🖼️ Now Playing poori screen
+  const [liked, setLiked] = useState<string | null>(null); // kis gaane ko ❤️ kiya (videoId)
 
   // 🎵 Abhi baj raha gaana (database mein iska play id) → kitna suna, ye baad mein bhejenge
   const playRef = useRef<{ id: number; duration: number } | null>(null);
@@ -222,7 +223,8 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
       setSong(next);
       kindRef.current = next.kind ?? "song";
       const kindTag = KIND_ICON[kindRef.current];
-      setLabel(kindTag ? `${kindTag}: ${next.title}` : q ? `"${q}"` : `${m} mood`);
+      // Title neeche alag dikhta hai → yahan sirf "kis liye" (pehle "Podcast: <title>" do baar aata tha)
+      setLabel(kindTag ?? (q ? `"${q}"` : `${m} mood`));
 
       // 3) DJ bole (Live mode mein chup, kyunki Aura khud bol rahi hai)
       playerRef.current?.pauseVideo?.();
@@ -244,6 +246,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
           events: {
             onReady: () => applyVolume(),
             onStateChange: (e: { data: number }) => {
+              setPlaying(e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.BUFFERING);
               if (e.data === YT.PlayerState.ENDED) {
                 finishCurrent(true); // poora suna ✅
                 // Kahani / podcast khatam → chup (apne aap agla gaana nahi)
@@ -305,19 +308,9 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
         if (p?.getPlayerState?.() === 1) p.pauseVideo?.();
         else p?.playVideo?.();
         break;
-      case "like": {
-        // 👍 gesture: abhi wala gaana favourite
-        const cur = playRef.current;
-        if (!cur) {
-          setToast("👍 Abhi koi gaana nahi baj raha");
-          break;
-        }
-        fetch(`${API}/api/plays/${cur.id}/like`, { method: "POST" })
-          .then((r) => r.json())
-          .then((j) => setToast(`❤️ "${j.title ?? "Ye gaana"}" favourites mein jud gaya`))
-          .catch(() => setToast("❌ Like save nahi hua"));
+      case "like": // 👍 gesture: abhi wala gaana favourite
+        doLike();
         break;
-      }
       case "sleep_timer":
         setSleepTimer(typeof control.level === "number" ? control.level : 30);
         break;
@@ -339,87 +332,150 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [duck]);
 
+  // ❤️ Abhi wala gaana favourite + confetti
+  function doLike(from?: { x: number; y: number }) {
+    const cur = playRef.current;
+    if (!cur || !song) {
+      setToast("👍 Abhi koi gaana nahi baj raha");
+      return;
+    }
+    const vid = song.videoId;
+    confetti(from?.x, from?.y);
+    setLiked(vid);
+    fetch(`${API}/api/plays/${cur.id}/like`, { method: "POST" })
+      .then((r) => r.json())
+      .then((j) => setToast(`❤️ "${(j.title ?? "Ye gaana").slice(0, 40)}" favourites mein`))
+      .catch(() => {
+        setLiked(null);
+        setToast("❌ Like save nahi hua");
+      });
+  }
+  const likeAt = (e: React.MouseEvent) => doLike({ x: e.clientX, y: e.clientY });
+
+  // Esc dabao → poori screen band
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFull(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [full]);
+  const isLiked = !!song && liked === song.videoId;
+  const bigArt = song ? `https://i.ytimg.com/vi/${song.videoId}/hqdefault.jpg` : "";
+
+  function togglePlay() {
+    const p = playerRef.current;
+    if (!song) return playNext();
+    if (p?.getPlayerState?.() === 1) p.pauseVideo?.();
+    else p?.playVideo?.();
+  }
+
+  const sleepLeft = sleepAt ? Math.max(1, Math.ceil((sleepAt - Date.now()) / 60000)) : 0;
+
   return (
-    <section style={{ maxWidth: 760, margin: "32px auto 0", textAlign: "left" }}>
-      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-        <button onClick={() => playNext()} disabled={loading} style={btn}>
-          {loading ? "⏳ ..." : song ? "⏭ Next song" : "▶ Start Aura"}
-        </button>
-        <button
-          onClick={() => setDjOn((v) => !v)}
-          style={{ ...btn, background: djOn ? "#a78bfa" : "#444", color: djOn ? "#111" : "#eee" }}
-        >
-          🎙️ DJ {djOn ? "on" : "off"}
-        </button>
-        {chatMode && (
-          <button
-            onClick={() => {
-              queryRef.current = null;
-              setChatMode(false);
-            }}
-            style={{ ...btn, background: "#333", color: "#eee" }}
-          >
-            😀 Face mood par wapas
-          </button>
-        )}
-        {label && <span>🎧 Playing for <b>{label}</b></span>}
+    <>
+      {/* 📺 YouTube video: chhupa ho tab bhi poore size ka (warna YouTube band ho jaata hai) */}
+      <div className={`dock-video ${showVideo && song ? "open" : ""}`}>
+        <div ref={holderRef} />
       </div>
 
-      {/* 🔊 Volume slider */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 12 }}>
-        <span>{volume === 0 ? "🔇" : volume < 50 ? "🔉" : "🔊"}</span>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={5}
-          value={volume}
-          onChange={(e) => changeVolume(Number(e.target.value))}
-          style={{ width: 200, accentColor: "#a78bfa" }}
-        />
-        <span style={{ width: 40 }}>{volume}%</span>
-        {DUCK_LABEL[duck] && <span style={{ opacity: 0.6, fontSize: 12 }}>{DUCK_LABEL[duck]}</span>}
-      </div>
-
-      {/* 😴 Sleep timer */}
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap", fontSize: 14 }}>
-        {sleepAt ? (
-          <>
-            <span>😴 Gaana {Math.max(1, Math.ceil((sleepAt - Date.now()) / 60000))} min mein apne aap band hoga</span>
-            <button onClick={() => setSleepTimer(0)} style={{ ...btn, padding: "6px 12px", background: "#333", color: "#eee" }}>
-              ✕ Timer hatao
+      <section className="dock glass">
+        <div className="dock-bar">
+          {song?.thumbnail ? (
+            <img className={`dock-art ${playing ? "spinning" : ""}`} src={song.thumbnail} alt="" onClick={() => setFull(true)} title="🖼️ Poori screen" />
+          ) : (
+            <button className="dock-art" onClick={() => playNext()} title="Shuru karo">🎵</button>
+          )}
+          <div className="dock-info" onClick={() => song && setFull(true)} style={{ cursor: song ? "pointer" : "default" }}>
+            <div className="dock-title">{song ? song.title : "Aura — tumhara mood, tumhare gaane"}</div>
+            <div className="dock-sub">
+              {song ? song.channel : "▶ dabao ya Aura se baat karo"}
+              {label && <> · 🎧 {label}</>}
+            </div>
+          </div>
+          <div className="dock-ctrl">
+            <button className="icon-btn big" onClick={togglePlay} disabled={loading} title={playing ? "Roko" : "Chalao"}>
+              {loading ? "⏳" : playing ? "⏸" : "▶"}
             </button>
-          </>
-        ) : (
-          <>
-            <span style={{ opacity: 0.7 }}>😴 Sleep timer:</span>
-            {[15, 30, 60].map((m) => (
-              <button key={m} onClick={() => setSleepTimer(m)} style={{ ...btn, padding: "6px 12px", background: "#2a2a35", color: "#eee" }}>
-                {m} min
-              </button>
+            <button className="icon-btn" onClick={() => playNext()} disabled={loading} title="Agla gaana">⏭</button>
+            <button className={`icon-btn ${isLiked ? "liked" : ""}`} onClick={likeAt} disabled={!song} title="Pasand aaya (favourite)">
+              {isLiked ? "❤️" : "🤍"}
+            </button>
+            <button className={`icon-btn ${djOn ? "on" : ""}`} onClick={() => setDjOn((v) => !v)} title={`DJ ${djOn ? "on" : "off"}`}>🎙️</button>
+            <button className={`icon-btn ${showVideo ? "on" : ""}`} onClick={() => setShowVideo((v) => !v)} disabled={!song} title="Video">📺</button>
+            <button className={`icon-btn ${sleepAt ? "on" : ""}`} onClick={() => setShowSleep((v) => !v)} title="Sleep timer">😴</button>
+          </div>
+          <div className="dock-vol">
+            <span>{volume === 0 ? "🔇" : volume < 50 ? "🔉" : "🔊"}</span>
+            <input type="range" min={0} max={100} step={5} value={volume} onChange={(e) => changeVolume(Number(e.target.value))} />
+            <span style={{ width: 34 }}>{volume}%</span>
+          </div>
+        </div>
+
+        <div className="dock-extra">
+          {showSleep &&
+            (sleepAt ? (
+              <>
+                <span>😴 {sleepLeft} min mein apne aap band</span>
+                <button className="chip" onClick={() => setSleepTimer(0)}>✕ Timer hatao</button>
+              </>
+            ) : (
+              <>
+                <span>😴 Band karo:</span>
+                {[15, 30, 60].map((m) => (
+                  <button key={m} className="chip" onClick={() => { setSleepTimer(m); setShowSleep(false); }}>{m} min</button>
+                ))}
+              </>
             ))}
-          </>
-        )}
-      </div>
+          {!showSleep && sleepAt && <span>😴 {sleepLeft} min</span>}
+          {chatMode && (
+            <button
+              className="chip"
+              onClick={() => {
+                queryRef.current = null;
+                setChatMode(false);
+              }}
+            >
+              😀 Face mood par wapas
+            </button>
+          )}
+          {DUCK_LABEL[duck] && <span>{DUCK_LABEL[duck]}</span>}
+          {toast && <span style={{ color: "var(--accent-2)", fontWeight: 700 }}>{toast}</span>}
+          {error && <span style={{ color: "tomato" }}>❌ {error}</span>}
+        </div>
+      </section>
 
-      {toast && <p style={{ margin: "10px 0 0", color: "#f9a8d4", fontWeight: 700 }}>{toast}</p>}
-      {error && <p style={{ color: "tomato" }}>❌ {error}</p>}
-
-      {song && (
-        <p style={{ margin: "12px 0 8px" }}>
-          <b>{song.title}</b>
-          <br />
-          <span style={{ opacity: 0.7 }}>{song.channel}</span>
-        </p>
+      {/* 🖼️ Now Playing — poori screen */}
+      {full && song && (
+        <div className="np" onClick={(e) => e.target === e.currentTarget && setFull(false)}>
+          <div className="np-bg" style={{ backgroundImage: `url(${bigArt})` }} />
+          <button className="np-close icon-btn" onClick={() => setFull(false)} title="Band karo">✕</button>
+          <div className={`vinyl ${playing ? "spin" : ""}`}>
+            <img src={bigArt} alt="" />
+          </div>
+          <div className="np-title">{song.title}</div>
+          <div className="np-sub">
+            {song.channel}
+            {label && <> · 🎧 {label}</>}
+          </div>
+          <div className={`bars ${playing ? "on" : ""}`}>
+            {Array.from({ length: 24 }, (_, i) => (
+              <i key={i} style={{ animationDelay: `${(i * 137) % 900}ms`, animationDuration: `${600 + ((i * 89) % 500)}ms` }} />
+            ))}
+          </div>
+          <div className="np-ctrl">
+            <button className={`icon-btn ${isLiked ? "liked" : ""}`} onClick={likeAt} title="Pasand aaya">{isLiked ? "❤️" : "🤍"}</button>
+            <button className="icon-btn big xl" onClick={togglePlay} disabled={loading}>{loading ? "⏳" : playing ? "⏸" : "▶"}</button>
+            <button className="icon-btn" onClick={() => playNext()} disabled={loading} title="Agla">⏭</button>
+            <button className={`icon-btn ${showVideo ? "on" : ""}`} onClick={() => { setShowVideo((v) => !v); setFull(false); }} title="Video">📺</button>
+          </div>
+          <div className="np-vol">
+            <span>{volume === 0 ? "🔇" : volume < 50 ? "🔉" : "🔊"}</span>
+            <input type="range" min={0} max={100} step={5} value={volume} onChange={(e) => changeVolume(Number(e.target.value))} />
+            <span>{volume}%</span>
+          </div>
+          {toast && <div className="np-toast">{toast}</div>}
+        </div>
       )}
-
-      <div
-        ref={holderRef}
-        style={{
-          aspectRatio: "16 / 9", width: "100%", borderRadius: 16,
-          overflow: "hidden", background: song ? "#000" : "transparent",
-        }}
-      />
-    </section>
+    </>
   );
 }
