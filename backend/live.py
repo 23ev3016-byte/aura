@@ -13,6 +13,7 @@ from google.genai import types
 from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_context, due_calls, due_checkins,
                     find_contact, forget_fact, log_play, mark_checked_in, mark_contacted, mark_reminded,
                     memory_context, now_text, public_contact, song_history)
+from daily import briefing_note, mark_done, quiet_hours
 from music import MusicError, pick_media, pick_song
 from recall import recent_sessions, save_session, search_sessions
 from voicenotes import get_note, mark_announced, mark_played, new_notes, new_notes_note, public_note, voicenotes_context
@@ -49,6 +50,8 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
   Only mention what the history actually says.
 - To pause, resume, skip, stop or change volume of the music, call music_control. If the user names a
   volume level ("volume 80", "60 percent"), use action set_volume with level 0-100.
+- If the user wants the music to stop by itself later ("30 minute baad band kar dena", sleep timer), call
+  music_control with action sleep_timer and level = minutes.
 - Never say you did something (played, paused, skipped...) unless you actually called the tool for it.
 - Never claim abilities or knowledge you don't have.
 - Calling family/friends: you cannot place calls yourself. When the user wants to call someone (or agrees to
@@ -100,15 +103,15 @@ TOOLS = [
         ),
         types.FunctionDeclaration(
             name="music_control",
-            description="Control the music player: pause, resume, next song, stop, or change volume.",
+            description="Control the music player: pause, resume, next song, stop, change volume, or set a sleep timer.",
             parameters=types.Schema(
                 type="OBJECT",
                 properties={
                     "action": types.Schema(
                         type="STRING",
-                        enum=["pause", "resume", "next", "stop", "volume_up", "volume_down", "set_volume"],
+                        enum=["pause", "resume", "next", "stop", "volume_up", "volume_down", "set_volume", "sleep_timer"],
                     ),
-                    "level": types.Schema(type="INTEGER", description="Volume 0-100, only for set_volume"),
+                    "level": types.Schema(type="INTEGER", description="set_volume: volume 0-100. sleep_timer: minutes until the music stops (0 = cancel)"),
                 },
                 required=["action"],
             ),
@@ -203,10 +206,11 @@ def make_config(model: str) -> types.LiveConnectConfig:
     # Har baar Aura jaagti hai → taazi yaadein prompt mein
     recent = recent_sessions(3)
     due = due_checkins()
-    calls = due_calls()
+    quiet = quiet_hours()  # 🔕 raat 11–6: call / naye note ki baat subah
+    calls = [] if quiet else due_calls()
     people = contacts_context()
     notes = voicenotes_context()
-    fresh = new_notes()
+    fresh = [] if quiet else new_notes()
     system = (
         SYSTEM
         + f"\nNOW: {now_text()} (use this to turn 'kal', 'parso' etc. into real dates)"
@@ -250,6 +254,7 @@ def _flush_turn(heard: dict) -> None:
     if heard["current"].strip():
         heard["last"] = heard["current"].strip()
         heard["log"].append(("user", heard["last"]))
+        heard["user_turns"] = heard.get("user_turns", 0) + 1
     if heard["aura"].strip():
         heard["log"].append(("aura", heard["aura"].strip()))
     heard["current"], heard["aura"] = "", ""
@@ -270,6 +275,16 @@ async def _play_audio(ws: WebSocket, args: dict, context: str) -> dict:
     await ws.send_json({"type": "play_song", "query": query, "mood": "neutral", "song": item, "play_id": play_id})
     print(f"[media] ▶ {kind}: {item['title']}")
     return {"playing": item["title"], "kind": kind}
+
+
+BRIEFING_WAIT_SEC = 12  # briefing: itni der chuppi → agla hissa
+
+
+async def _send_next(session, heard: dict, why: str) -> None:
+    nxt = heard.pop("next", None)
+    if nxt:
+        print(f"[daily] ➡️ briefing part 2 ({why})")
+        await session.send_realtime_input(text=nxt["note"])
 
 
 async def _bridge(ws: WebSocket, session, heard: dict) -> None:
@@ -305,12 +320,19 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                         heard["aura"] += sc.output_transcription.text
                         await ws.send_json({"type": "aura_text", "text": sc.output_transcription.text})
                     if sc.model_turn:
+                        heard["aura_busy"] = True
                         for p in sc.model_turn.parts:
                             if p.inline_data and p.inline_data.data:  # 🔊 24kHz PCM audio
                                 await ws.send_bytes(p.inline_data.data)
                     if sc.turn_complete:
                         _flush_turn(heard)
+                        heard["aura_busy"] = False
+                        heard["aura_done_at"] = time.time()
                         await ws.send_json({"type": "turn_complete"})
+                        # 🌅/🌙 user jawab de chuka → briefing ka agla hissa (clip / gaana / kal ka plan)
+                        nxt = heard.get("next")
+                        if nxt and heard.get("user_turns", 0) >= nxt["need"]:
+                            await _send_next(session, heard, "user replied")
                 if r.tool_call:
                     responses = []
                     for fc in r.tool_call.function_calls:
@@ -324,7 +346,8 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                         elif fc.name == "music_control":
                             msg = {"type": "music_control", "action": args.get("action", "pause")}
                             if args.get("level") is not None:
-                                msg["level"] = max(0, min(100, int(args["level"])))
+                                top = 240 if msg["action"] == "sleep_timer" else 100  # sleep timer = minute
+                                msg["level"] = max(0, min(top, int(args["level"])))
                             await ws.send_json(msg)
                         elif fc.name == "remember":
                             result = add_fact(args.get("category", "other"), args.get("fact", ""), args.get("date"))
@@ -360,7 +383,18 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                         responses.append(types.FunctionResponse(id=fc.id, name=fc.name, response=result))
                     await session.send_tool_response(function_responses=responses)
 
-    tasks = [asyncio.create_task(browser_to_gemini()), asyncio.create_task(gemini_to_browser())]
+    async def briefing_fallback():
+        # User chup hai (Aura ka sawaal khatam hue 12 sec) → agla hissa khud bhejo, warna Aura so jaayegi
+        while True:
+            await asyncio.sleep(1)
+            nxt = heard.get("next")
+            done_at = heard.get("aura_done_at")
+            if (nxt and done_at and not heard.get("aura_busy") and not heard["current"].strip()
+                    and time.time() - done_at > BRIEFING_WAIT_SEC):
+                await _send_next(session, heard, "user silent")
+
+    tasks = [asyncio.create_task(browser_to_gemini()), asyncio.create_task(gemini_to_browser()),
+             asyncio.create_task(briefing_fallback())]
     done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
     for t in pending:
         t.cancel()
@@ -377,8 +411,17 @@ async def live(ws: WebSocket):
     await ws.accept()
     heard = {"current": "", "last": "", "aura": "", "log": []}
     started_at = time.time()
+    # 🌅/🌙 ?briefing=morning&lat=..&lon=.. → jaagte hi briefing
+    q = ws.query_params
+    briefing = q.get("briefing") if q.get("briefing") in ("morning", "night") else None
+
+    def _num(k: str) -> float | None:
+        try:
+            return float(q[k]) if q.get(k) else None
+        except ValueError:
+            return None
     try:
-        await _live(ws, heard)
+        await _live(ws, heard, (briefing, _num("lat"), _num("lon")) if briefing else None)
     finally:
         # Aura so gayi / baatcheet khatam → background mein summary bana ke yaad rakho
         _flush_turn(heard)
@@ -389,7 +432,7 @@ async def live(ws: WebSocket):
             t.add_done_callback(_bg_tasks.discard)
 
 
-async def _live(ws: WebSocket, heard: dict) -> None:
+async def _live(ws: WebSocket, heard: dict, briefing: tuple | None = None) -> None:
     now = time.time()
     # Haal mein fail hue models peeche; sab fail hue hon toh bhi sab try karo
     order = sorted(LIVE_MODELS, key=lambda m: now - _failed_at.get(m, 0) < SKIP_FAILED_SEC)
@@ -400,8 +443,25 @@ async def _live(ws: WebSocket, heard: dict) -> None:
                 started = True
                 _failed_at.pop(model, None)
                 await ws.send_json({"type": "ready", "model": model})
+                if briefing:
+                    # 🌅/🌙 Briefing: mausam + plan + khabrein / recap → Aura ek script ke hisaab se bolegi
+                    kind, lat, lon = briefing
+                    b = await briefing_note(kind, lat, lon)
+                    mark_checked_in(b["marks"]["checkins"])
+                    mark_reminded(b["marks"]["calls"])
+                    mark_announced(b["marks"]["notes"])
+                    mark_done(kind)
+                    # Do hisse: pehle sirf baat; clip/gaana tab jab user bol le (ya chup rahe)
+                    heard["next"] = {"note": b["note2"], "need": b["after_turns"]}
+                    heard["user_turns"] = 0
+                    print(f"[daily] {'🌅' if kind == 'morning' else '🌙'} {kind} briefing part 1")
+                    await session.send_realtime_input(text=b["note1"])
+                    await _bridge(ws, session, heard)
+                    return
                 # 💬 Proactive: koi event ho chuka hai ("kaisa gaya?") ya kisi apne se kaafi din baat nahi hui
-                due, calls, fresh = due_checkins(), due_calls(), new_notes()
+                quiet = quiet_hours()  # 🔕 raat mein sirf "kaisa gaya", call/note subah
+                due = due_checkins()
+                calls, fresh = ([], []) if quiet else (due_calls(), new_notes())
                 if due or calls or fresh:
                     mark_checked_in([c["id"] for c in due])
                     mark_reminded([c["id"] for c in calls])

@@ -9,6 +9,8 @@ import type { VoiceNote } from "./VoiceNotes";
 // off = Live band | idle = koi nahi bol raha | user = tum bol rahe ho | speaking = Aura bol rahi hai
 export type LiveState = "off" | "idle" | "user" | "speaking";
 type Mode = "off" | "sleeping" | "waking" | "awake";
+// 🌅/🌙 Briefing ki request (App se): id badla → Aura turant jaag ke briefing degi
+export type BriefingReq = { id: number; kind: "morning" | "night"; lat?: number; lon?: number };
 
 const BACK_TO_NORMAL_MS = 2500; // baatcheet khatam → itne der baad volume normal
 const USER_FALLBACK_MS = 6000; // tum bole par Aura ne jawab nahi diya → itne der baad normal
@@ -20,6 +22,7 @@ type Props = {
   onStateChange: (s: LiveState) => void;
   onCallSuggest: (c: Contact) => void;
   onVoiceNote: (n: VoiceNote) => void;
+  briefing?: BriefingReq | null;
 };
 type Line = { from: "you" | "aura"; text: string };
 
@@ -53,7 +56,7 @@ function playDing() {
   }
 }
 
-export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote }: Props) {
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing }: Props) {
   const liveRef = useRef<LiveClient | null>(null);
   const wakeRef = useRef<WakeClient | null>(null);
   const onPlayRef = useRef(onPlaySong);
@@ -167,19 +170,22 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   }
 
   // ---------- 🔔 Jaagna: Gemini Live connect ----------
-  async function wakeUp(score?: number) {
+  async function wakeUp(score?: number, query = "") {
     if (modeRef.current !== "sleeping") return;
     setMode("waking");
     stopWake();
     playDing();
-    setStatus(score ? `🔔 Suna! (score ${score.toFixed(2)}) · jaag rahi hoon...` : "⏳ Jaag rahi hoon...");
+    setStatus(
+      query ? "⏳ Briefing taiyaar ho rahi hai (mausam, khabrein, plan)..."
+        : score ? `🔔 Suna! (score ${score.toFixed(2)}) · jaag rahi hoon...` : "⏳ Jaag rahi hoon...",
+    );
     setLiveState("user"); // tum bolne wale ho → gaana dheema
     try {
       const c: LiveClient = new LiveClient((e) => {
         if (liveRef.current === c) handle(e); // purane client ke events ignore
       });
       liveRef.current = c;
-      await c.start();
+      await c.start(query);
     } catch (err) {
       setStatus("❌ " + (err instanceof Error ? err.message : String(err)));
       liveRef.current = null;
@@ -284,6 +290,30 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     setText("");
     resetSleepTimer();
   }
+
+  // ---------- 🌅/🌙 Briefing: jo bhi chal raha ho band karke seedha jaago ----------
+  async function startBriefing(b: BriefingReq) {
+    const q = new URLSearchParams({ briefing: b.kind });
+    if (b.lat != null && b.lon != null) {
+      q.set("lat", String(b.lat));
+      q.set("lon", String(b.lon));
+    }
+    window.clearTimeout(sleepRef.current);
+    window.clearTimeout(timerRef.current);
+    stopWake();
+    const c = liveRef.current;
+    liveRef.current = null;
+    c?.stop();
+    newTurnRef.current = { you: true, aura: true };
+    setMode("sleeping"); // wakeUp sirf "sleeping" se jaagta hai
+    await wakeUp(undefined, "?" + q.toString());
+  }
+
+  const briefingId = briefing?.id;
+  useEffect(() => {
+    if (briefing) startBriefing(briefing);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [briefingId]);
 
   // Page band ho toh sab saaf
   useEffect(() => {

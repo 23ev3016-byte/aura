@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from brain import think
+from daily import router as daily_router
 from live import router as live_router
 from memory import log_play
 from memory import router as memory_router
@@ -108,3 +109,4 @@ app.include_router(live_router)
 app.include_router(wake_router)
 app.include_router(memory_router)
 app.include_router(voice_router)  # 🎙️ family voice notes
+app.include_router(daily_router)  # 🌅 morning / 🌙 night mode

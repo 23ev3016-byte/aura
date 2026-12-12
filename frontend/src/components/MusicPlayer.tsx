@@ -76,6 +76,12 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
   duckRef.current = duck;
   const [volume, setVolume] = useState(100); // slider ke liye
 
+  // 😴 Sleep timer: itne baje gaana dheere-dheere band (fade = aakhri 30 sec mein volume 1 → 0)
+  const fadeRef = useRef(1);
+  const sleepTimersRef = useRef<number[]>([]);
+  const [sleepAt, setSleepAt] = useState<number | null>(null);
+  const [, setTick] = useState(0); // "23 min baaki" ko har 30 sec update karne ke liye
+
   // 🎵 Abhi baj raha gaana (database mein iska play id) → kitna suna, ye baad mein bhejenge
   const playRef = useRef<{ id: number; duration: number } | null>(null);
   const kindRef = useRef("song"); // abhi kya baj raha hai
@@ -92,7 +98,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
 
   // Asli volume = user volume × ducking
   function applyVolume() {
-    const v = Math.round(baseVolRef.current * DUCK_FACTOR[duckRef.current]);
+    const v = Math.round(baseVolRef.current * DUCK_FACTOR[duckRef.current] * fadeRef.current);
     playerRef.current?.setVolume?.(v);
   }
 
@@ -103,6 +109,48 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
     setVolume(clamped);
     applyVolume();
   }
+
+  // 😴 Sleep timer: minutes = 0 → band karo
+  function setSleepTimer(minutes: number) {
+    sleepTimersRef.current.forEach((t) => window.clearTimeout(t));
+    sleepTimersRef.current = [];
+    fadeRef.current = 1;
+    applyVolume();
+    if (minutes <= 0) {
+      setSleepAt(null);
+      return;
+    }
+    const ms = minutes * 60000;
+    const FADE_MS = 30000;
+    setSleepAt(Date.now() + ms);
+    const steps = 15;
+    for (let i = 1; i <= steps; i++) {
+      // aakhri 30 sec mein 15 kadmon mein dheema
+      const t = window.setTimeout(() => {
+        fadeRef.current = 1 - i / steps;
+        applyVolume();
+      }, Math.max(0, ms - FADE_MS) + (FADE_MS * i) / steps);
+      sleepTimersRef.current.push(t);
+    }
+    sleepTimersRef.current.push(
+      window.setTimeout(() => {
+        finishCurrent();
+        playerRef.current?.pauseVideo?.();
+        fadeRef.current = 1; // agli baar normal volume
+        applyVolume();
+        setSleepAt(null);
+        sleepTimersRef.current = [];
+      }, ms + 500),
+    );
+  }
+
+  useEffect(() => {
+    if (!sleepAt) return;
+    const t = window.setInterval(() => setTick((x) => x + 1), 30000);
+    return () => window.clearInterval(t);
+  }, [sleepAt]);
+
+  useEffect(() => () => sleepTimersRef.current.forEach((t) => window.clearTimeout(t)), []);
 
   // Purana gaana kitna suna → backend ko batao (favourites isi se bante hain)
   function finishCurrent(ended = false) {
@@ -246,6 +294,9 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
       case "set_volume":
         if (typeof control.level === "number") changeVolume(control.level);
         break;
+      case "sleep_timer":
+        setSleepTimer(typeof control.level === "number" ? control.level : 30);
+        break;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctrlId]);
@@ -304,6 +355,27 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
         />
         <span style={{ width: 40 }}>{volume}%</span>
         {DUCK_LABEL[duck] && <span style={{ opacity: 0.6, fontSize: 12 }}>{DUCK_LABEL[duck]}</span>}
+      </div>
+
+      {/* 😴 Sleep timer */}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap", fontSize: 14 }}>
+        {sleepAt ? (
+          <>
+            <span>😴 Gaana {Math.max(1, Math.ceil((sleepAt - Date.now()) / 60000))} min mein apne aap band hoga</span>
+            <button onClick={() => setSleepTimer(0)} style={{ ...btn, padding: "6px 12px", background: "#333", color: "#eee" }}>
+              ✕ Timer hatao
+            </button>
+          </>
+        ) : (
+          <>
+            <span style={{ opacity: 0.7 }}>😴 Sleep timer:</span>
+            {[15, 30, 60].map((m) => (
+              <button key={m} onClick={() => setSleepTimer(m)} style={{ ...btn, padding: "6px 12px", background: "#2a2a35", color: "#eee" }}>
+                {m} min
+              </button>
+            ))}
+          </>
+        )}
       </div>
 
       {error && <p style={{ color: "tomato" }}>❌ {error}</p>}

@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_context, due_calls, due_checkins,
                     find_contact, forget_fact, mark_checked_in, mark_contacted, mark_reminded, memory_context,
                     now_text, public_contact)
+from daily import quiet_hours
 from recall import chat_add, recent_sessions, save_session, search_sessions
 from voicenotes import get_note, mark_announced, mark_played, new_notes, new_notes_note, public_note, voicenotes_context
 
@@ -174,13 +175,14 @@ def think(text: str, face_mood: str | None = None) -> dict:
     user_msg = f"User said: {text}\nCamera face mood (hint): {face_mood or 'unknown'}"
     past = _past_context(text)
     due = due_checkins()
-    calls = due_calls()
+    quiet = quiet_hours()  # 🔕 raat 11–6: call / naye note ki baat subah briefing mein
+    calls = [] if quiet else due_calls()
     people = contacts_context()
     notes = voicenotes_context()
     checkins = ("\n\n" + people) if people else ""
     if notes:
         checkins += "\n\n" + notes
-    fresh = new_notes()
+    fresh = [] if quiet else new_notes()
     if fresh:
         checkins += "\n\n" + new_notes_note(fresh) + " Mention it at the end of your reply."
     if due:

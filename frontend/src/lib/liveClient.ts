@@ -37,7 +37,8 @@ export class LiveClient {
     this.onEvent = onEvent;
   }
 
-  async start() {
+  // query = "?briefing=morning&lat=..&lon=.." (🌅/🌙 briefing) ya khaali
+  async start(query = "") {
     // 🔊 Aura ki aawaaz 24kHz, 🎤 mic 16kHz
     this.playCtx = new AudioContext({ sampleRate: 24000 });
     this.micCtx = new AudioContext({ sampleRate: 16000 });
@@ -50,7 +51,7 @@ export class LiveClient {
     this.node = new AudioWorkletNode(this.micCtx, "pcm-recorder");
     src.connect(this.node);
 
-    this.ws = new WebSocket(WS_URL);
+    this.ws = new WebSocket(WS_URL + query);
     this.ws.binaryType = "arraybuffer";
     this.ws.onmessage = (m) => {
       if (m.data instanceof ArrayBuffer) {

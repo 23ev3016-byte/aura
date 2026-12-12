@@ -5,6 +5,8 @@ import type { ChatRequest, ControlCmd, DuckState, Song } from "./components/Musi
 import AuraChat from "./components/AuraChat";
 import type { ChatResult } from "./components/AuraChat";
 import LiveMode from "./components/LiveMode";
+import type { BriefingReq } from "./components/LiveMode";
+import DailyCard from "./components/DailyCard";
 import MemoryPage from "./components/MemoryPage";
 import HomePanel, { CallCard } from "./components/HomePanel";
 import type { Contact } from "./components/HomePanel";
@@ -29,14 +31,23 @@ function App() {
   const [pendingNote, setPendingNote] = useState<VoiceNote | null>(null);
   const [playingNote, setPlayingNote] = useState<VoiceNote | null>(null);
   const noteAudioRef = useRef<HTMLAudioElement | null>(null);
+  // Note baj raha / bajne wala ho tab aaya gaana → line mein, note khatam hote hi bajega
+  // (loading gaane ko pause karne se YouTube player atak jaata tha — black screen)
+  const noteBusyRef = useRef(false);
+  const queuedSongRef = useRef<ChatRequest | null>(null);
+  noteBusyRef.current = !!(pendingNote || playingNote);
   const [newNotes, setNewNotes] = useState(0); // 🔔 bina sune voice notes
+  const [briefing, setBriefing] = useState<BriefingReq | null>(null); // 🌅/🌙
 
   // Har 30 sec mein dekho: koi naya (bina suna) voice note?
   useEffect(() => {
     const check = () =>
       fetch("http://localhost:8000/api/voice-notes")
         .then((r) => r.json())
-        .then((j: { notes?: { play_count: number }[] }) => setNewNotes((j.notes ?? []).filter((n) => !n.play_count).length))
+        // 🤖 AI clips "naye" nahi ginte — sirf apno ke asli, bina sune notes
+        .then((j: { notes?: { play_count: number; is_ai?: number }[] }) =>
+          setNewNotes((j.notes ?? []).filter((n) => !n.play_count && !n.is_ai).length),
+        )
         .catch(() => {});
     check();
     const t = window.setInterval(check, 30000);
@@ -79,8 +90,12 @@ function App() {
   function stopNote() {
     noteAudioRef.current?.pause();
     noteAudioRef.current = null;
+    noteBusyRef.current = false;
     setPlayingNote(null);
-    setControl({ id: Date.now(), action: "resume" }); // gaana wapas
+    const queued = queuedSongRef.current;
+    queuedSongRef.current = null;
+    if (queued) setRequest({ ...queued, id: Date.now() }); // 🎵 line wala gaana ab
+    else setControl({ id: Date.now(), action: "resume" }); // purana gaana wapas
   }
 
   // Aura ki baat khatam (duck != speaking) → voice note bajao, gaana tab tak ruka rahe
@@ -104,12 +119,22 @@ function App() {
   // Live mode: Aura ne play_song bola → gaana turant, browser DJ chup
   // (song + playId: backend ne gaana chun liya hai → wahi bajao, Aura usi ke baare mein bolegi)
   const handleLiveSong = useCallback((query: string, mood: string, song?: Song, playId?: number) => {
-    setRequest({ id: Date.now(), query, reply: "", mood: mood as Emotion, silent: true, song, playId });
+    const req: ChatRequest = { id: Date.now(), query, reply: "", mood: mood as Emotion, silent: true, song, playId };
+    if (noteBusyRef.current) {
+      queuedSongRef.current = req; // 🎙️ pehle apno ki aawaz, phir gaana
+      return;
+    }
+    setRequest(req);
   }, []);
 
   // Live mode: pause/resume/next/volume (level = "volume 80 kar do" wala number)
   const handleMusicControl = useCallback((action: string, level?: number) => {
     setControl({ id: Date.now(), action, level });
+  }, []);
+
+  // 🌅/🌙 Card/button dabaya → Aura Live jaag ke briefing degi
+  const handleBriefing = useCallback((kind: "morning" | "night", lat?: number, lon?: number) => {
+    setBriefing({ id: Date.now(), kind, lat, lon });
   }, []);
 
   // Live mode: off / idle / user / speaking → gaane ka volume
@@ -147,6 +172,7 @@ function App() {
           </span>
         )}
       </button>
+      <DailyCard onStart={handleBriefing} />
       {showMemory && <MemoryPage />}
       {showHome && <HomePanel />}
 
@@ -156,7 +182,11 @@ function App() {
         onMusicControl={handleMusicControl}
         onStateChange={handleLiveState}
         onCallSuggest={setCallCard}
-        onVoiceNote={setPendingNote}
+        onVoiceNote={(n) => {
+          noteBusyRef.current = true; // isi turn mein aane wala gaana line mein ruke
+          setPendingNote(n);
+        }}
+        briefing={briefing}
       />
       {callCard && <CallCard contact={callCard} onClose={() => setCallCard(null)} />}
       {playingNote && (
