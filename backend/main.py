@@ -33,6 +33,7 @@ from recall import delete_session, flush_idle_chats, list_sessions
 from stt import transcribe_bytes
 from voicenotes import router as voice_router
 from wake import router as wake_router
+from wake_voice import router as wake_voice_router
 
 # .env se secret keys padho (GitHub par nahi jaati)
 load_dotenv(Path(__file__).parent / ".env")
@@ -160,6 +161,7 @@ def remove_session(sid: int):
 # 🎙️ Aura Live (WebSocket bridge) + 🗣️ wake word + 🧠 memory
 app.include_router(live_router)
 app.include_router(wake_router)
+app.include_router(wake_voice_router)  # 🎯 "Hey Aura" apni aawaz mein
 app.include_router(memory_router)
 app.include_router(voice_router)  # 🎙️ family voice notes
 app.include_router(daily_router)  # 🌅 morning / 🌙 night mode

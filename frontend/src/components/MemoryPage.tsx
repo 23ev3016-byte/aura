@@ -280,6 +280,7 @@ export default function MemoryPage() {
           <li>Yaadein, baatcheet ki summaries, gaane, contacts aur voice notes Aura ke server par save hain, sirf tumhare account mein.</li>
           <li>Jawab dene ke liye Aura tumhari baat aur kuch yaadein <b>Google Gemini</b> ko bhejti hai. Mic wali aawaz text banane ke liye <b>Groq</b> ko jaati hai.</li>
           <li>Contacts ke phone number kabhi Gemini ko nahi bheje jaate.</li>
+          <li>"Hey Aura" wala wake word Aura ke apne server par sunta hai (bahar nahi jaata). Apni aawaz sikhane par sirf ek chhota model (numbers) save hota hai, recordings nahi — Aura Live tab mein 🎯 se hatao.</li>
         </ul>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="chip" onClick={download}>⬇️ Apna data download karo</button>

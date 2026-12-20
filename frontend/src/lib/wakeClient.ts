@@ -1,7 +1,7 @@
 import { WS_API, withToken } from "./api";
 
 type WakeMsg =
-  | { type: "ready"; model: string }
+  | { type: "ready"; model: string; personal?: boolean }
   | { type: "wake"; score: number }
   | { type: "level"; score: number }
   | { type: "error"; message: string };
@@ -12,7 +12,7 @@ const WAKE_URL = `${WS_API}/ws/wake`;
 export class WakeClient {
   private onWake: (score: number) => void;
   private onLevel: (score: number) => void;
-  private onReady: (model: string) => void;
+  private onReady: (model: string, personal: boolean) => void;
   private onClose: (message?: string) => void;
   private error: string | undefined; // backend ne band karne se pehle wajah batayi
   private ws: WebSocket | null = null;
@@ -24,7 +24,7 @@ export class WakeClient {
   constructor(
     onWake: (score: number) => void,
     onLevel: (score: number) => void,
-    onReady: (model: string) => void,
+    onReady: (model: string, personal: boolean) => void,
     onClose: (message?: string) => void,
   ) {
     this.onWake = onWake;
@@ -51,7 +51,7 @@ export class WakeClient {
     this.ws.binaryType = "arraybuffer";
     this.ws.onmessage = (m) => {
       const d = JSON.parse(m.data) as WakeMsg;
-      if (d.type === "ready") this.onReady(d.model);
+      if (d.type === "ready") this.onReady(d.model, !!d.personal);
       else if (d.type === "wake") this.onWake(d.score);
       else if (d.type === "level") this.onLevel(d.score);
       else if (d.type === "error") this.error = d.message;

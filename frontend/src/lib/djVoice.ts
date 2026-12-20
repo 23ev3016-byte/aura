@@ -87,14 +87,37 @@ function stopCurrent() {
   if ("speechSynthesis" in window) speechSynthesis.cancel();
 }
 
+// 🌍 Browser wali (backup) aawaz: text ki lipi (script) se bhasha → usi bhasha ki aawaz
+// (pehle hamesha en-IN thi → Tamil / Bangla text English aawaz mein atak-atak ke padha jaata)
+const SCRIPTS: [RegExp, string][] = [
+  [/[\u0B80-\u0BFF]/, "ta-IN"], [/[\u0C00-\u0C7F]/, "te-IN"], [/[\u0C80-\u0CFF]/, "kn-IN"], [/[\u0D00-\u0D7F]/, "ml-IN"],
+  [/[\u0980-\u09FF]/, "bn-IN"], [/[\u0A00-\u0A7F]/, "pa-IN"], [/[\u0A80-\u0AFF]/, "gu-IN"], [/[\u0B00-\u0B7F]/, "or-IN"],
+  [/[\u0600-\u06FF]/, "ur-IN"], [/[\u0900-\u097F]/, "hi-IN"], [/[\u3040-\u30FF]/, "ja-JP"], [/[\uAC00-\uD7AF]/, "ko-KR"],
+  [/[\u4E00-\u9FFF]/, "zh-CN"], [/[\u0400-\u04FF]/, "ru-RU"], [/[\u0E00-\u0E7F]/, "th-TH"],
+];
+export function detectLang(text: string): string | null {
+  for (const [re, lang] of SCRIPTS) if (re.test(text)) return lang;
+  return null; // Roman lipi (English / Hinglish) → default aawaz
+}
+
+export function voiceFor(lang: string | null, vs: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  if (!lang) return voice;
+  const base = lang.split("-")[0];
+  return vs.find((v) => v.lang === lang) ?? vs.find((v) => v.lang.split(/[-_]/)[0] === base) ?? null;
+}
+
 function browserSpeak(text: string): Promise<void> {
   return new Promise((resolve) => {
     if (!("speechSynthesis" in window)) return resolve();
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    if (voice) {
-      u.voice = voice;
-      u.lang = voice.lang;
+    const lang = detectLang(text);
+    const v = voiceFor(lang, speechSynthesis.getVoices());
+    if (v) {
+      u.voice = v;
+      u.lang = v.lang;
+    } else if (lang) {
+      u.lang = lang; // us bhasha ki aawaz install nahi → browser khud koshish kare
     }
     const done = () => {
       setSpeaking(false);

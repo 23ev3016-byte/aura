@@ -14,11 +14,15 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+from gemini import hedged
+
 load_dotenv(Path(__file__).parent / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 # Live API ki default aawaz "Puck" hai → wahi yahan, taaki har jagah ek hi Aura lage (.env mein AURA_VOICE se badlo)
 VOICE = os.getenv("AURA_VOICE", "Puck")
-STYLE = "warm, natural and friendly, like a close friend talking in Hinglish; not like a news reader"
+# 🌍 Kisi bhi bhasha mein: jo text hai usi bhasha/lehje mein (pehle "Hinglish" fix tha → Tamil bhi Hinglish lehje mein)
+STYLE = ("warm, natural and friendly, like a close friend; speak in the same language and natural accent as the text "
+         "(Hinglish stays Hinglish); not like a news reader")
 # 3.8 Flash-Lite TTS: baatcheet ke liye tez; baaki backup
 MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview"]
 MAX_CHARS = 1200
@@ -60,29 +64,31 @@ def synth(text: str) -> bytes:
     if key in _cache:
         _cache.move_to_end(key)
         return _cache[key]
-    last = None
-    for model in MODELS:
-        try:
-            r = httpx.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": GEMINI_API_KEY},
-                json=_body(model, text),
-                timeout=30,
-            )
-            r.raise_for_status()
-            part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
-            raw = b64decode(part["data"])
-            # 3.8 seedha WAV deta hai; purana model bina header ka PCM → WAV banao
-            audio = raw if raw[:4] == b"RIFF" else _wav(raw)
-            _cache[key] = audio
-            if len(_cache) > CACHE_SIZE:
-                _cache.popitem(last=False)
-            return audio
-        except Exception as e:
-            last = e
-            detail = getattr(getattr(e, "response", None), "text", "")[:200]
-            print(f"[tts] {model} fail: {type(e).__name__}: {detail or e}")
-    raise HTTPException(502, f"TTS abhi nahi chala: {last}")
+
+    def call(model: str) -> bytes:
+        r = httpx.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            headers={"x-goog-api-key": GEMINI_API_KEY},
+            json=_body(model, text),
+            timeout=15,
+        )
+        r.raise_for_status()
+        part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
+        raw = b64decode(part["data"])
+        # 3.8 seedha WAV deta hai; purana model bina header ka PCM → WAV banao
+        return raw if raw[:4] == b"RIFF" else _wav(raw)
+
+    try:
+        # ⚡ 4 sec mein na aaye toh backup model bhi saath mein (browser 8 sec baad apni aawaz par chala jaata hai)
+        audio, _ = hedged(call, MODELS, hedge_after=4.0, deadline=16)
+    except Exception as e:
+        detail = getattr(getattr(e, "response", None), "text", "")[:200]
+        print(f"[tts] fail: {type(e).__name__}: {detail or e}")
+        raise HTTPException(502, f"TTS abhi nahi chala: {type(e).__name__}")
+    _cache[key] = audio
+    if len(_cache) > CACHE_SIZE:
+        _cache.popitem(last=False)
+    return audio
 
 
 class TtsIn(BaseModel):

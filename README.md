@@ -66,6 +66,7 @@ npm test
 | Where | Try this |
 |---|---|
 | 🎙️ Aura Live | Tap **Aura Live chalu karo**, then say "Hey Aura" (or tap **⚡ Abhi jagao**), and talk in any language. |
+| 🎙️ Aura Live → 🎯 | **"Hey Aura" ko apni aawaz sikhao:** record 8× "Hey Aura" and 4 normal lines; a small personal model is made on the backend (recordings are not kept). Switch it off or delete it any time. |
 | 🎙️ Aura Live → chat box | **Backup voice and text:** type, or tap 🎤 to speak. This uses Groq Whisper and Gemini chat, so it works even when Live is down. |
 | 🏠 Home | Mood camera, the daily plan, and the 🌅 Good morning / 🌙 Good night briefings. |
 | 🏡 Home Mode | For when you miss home. Tap the **🏡 Home Mode** tile, show the 🤙 "call me" hand sign (gestures on), air-write **ghar / home / maa**, or just tell Aura "ghar ki yaad aa rahi hai". Inside: 🎙️ a family voice note, 📖 a new story read aloud, 💪 one hausla line, 🌍 something new from "on this day" on Wikipedia (with the source link), 📞 one-tap call home, 🎵 songs. |
@@ -94,6 +95,13 @@ If a message sounds like a crisis (self-harm, danger), Aura does not play music.
 - [ ] Remove `GEMINI_API_KEY` (so Live fails), then tap 🌅 Good morning. The 🛟 fallback speaks the briefing, then the family clip plays, then a song.
 - [ ] 🌙 fallback: the speech is followed by the clip, then sleep music, with the 😴 timer at 30 min.
 - [ ] DND hours in ⚙️ Routine change when the 🔕 label and the dim night theme appear.
+
+### Voice polish (Step 6)
+- [ ] Chat box: send 3 messages; replies come in a few seconds (backend log shows `[brain] 🧠 <model> <secs>`), even when a model is busy (log shows a 503 and another model answers).
+- [ ] Turn off the internet / remove `GEMINI_API_KEY`, type "I want to kill myself": the helpline card shows and no music plays.
+- [ ] Ask Aura something in Tamil or Bengali in the chat box with TTS failing (remove `GEMINI_API_KEY` after the reply): the browser voice reads it in that language if the device has the voice.
+- [ ] Live tab → 🎯 → record 8 + 4 → ✨ Model banao: a result line appears, Live (sleeping) shows "🎯 tumhari aawaz", and saying "Hey Aura" wakes it. While recording, saying "Hey Aura" does not wake Aura.
+- [ ] 🎯 switch ⚪ Band → the "🎯" label goes away; 🗑️ deletes the model (file gone from `backend/data/wake/`).
 
 ### Fun inputs (Step 5)
 - [ ] Fun → 📷 Photo → 📸 Camera se padho: on a phone the rear camera opens; hold a lyrics page, tap 📸 Photo lo, then ✨ Aura ko dikhao.

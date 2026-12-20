@@ -13,16 +13,21 @@ from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_cont
                     now_text, public_contact)
 from daily import quiet_hours
 from db import uid
-from safety import HELPLINE
+from safety import CRISIS_REPLY, HELPLINE, looks_like_crisis
 from recall import chat_add, flush_chat, recent_sessions, search_sessions
+from gemini import hedged
 from voicenotes import mark_announced, mark_played, new_notes, new_notes_note, public_note, usable_note, voicenotes_context
 
 load_dotenv(Path(__file__).parent / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-# gemini-2.5-flash band ho chuka hai (404) → naye backup models
-MODELS = ["gemini-flash-latest", "gemini-3.6-flash", "gemini-3.5-flash-lite"]
+# ⚡ Speed (20 Dec 2026 naapa): flash-latest ~5s (kabhi busy 503), 3.5-flash-lite ~1.5s, 3.6-flash ~12-15s
+# Hedged: pehla model 4 sec mein na bole toh agla saath mein; jo pehle aaye (gemini.hedged)
+MODELS = ["gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-3.6-flash"]
+HEDGE_SEC = 4.0
 # ⚡ Chhote inputs (emoji / rang / gesture / doodle): tez model pehle
 FAST_MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
+FAST_HEDGE_SEC = 3.0
+CALL_TIMEOUT = 20
 
 SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - Reply in the SAME language and script the user used (Hindi, Hinglish, English, Bhojpuri, Tamil...).
@@ -136,7 +141,7 @@ def _call(model: str, user_msg: str, past: str, checkins: str) -> dict:
                 "temperature": 0.8,
             },
         },
-        timeout=30,
+        timeout=CALL_TIMEOUT,
     )
     r.raise_for_status()
     return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
@@ -201,35 +206,33 @@ def think(text: str, face_mood: str | None = None, fast: bool = False) -> dict:
         checkins += "\n\n" + checkin_note(due) + " Add the question at the end of your reply if it fits."
     if calls:
         checkins += "\n\n" + call_note(calls) + " Add it at the end of your reply only if it fits naturally."
-    last_err = None
-    for model in (FAST_MODELS if fast else MODELS):
-        for attempt in range(2):          # har model ko 2 mauke
-            try:
-                out = _call(model, user_msg, past, checkins)
-                out["model"] = model
-                if due:
-                    mark_checked_in([c["id"] for c in due])
-                if calls:
-                    mark_reminded([c["id"] for c in calls])
-                if fresh:
-                    mark_announced([n["id"] for n in fresh])
-                _apply_memory(out)
-                _apply_contacts(out)
-                _remember_chat(text, out.get("reply", ""))
-                if out.get("crisis"):
-                    out["helpline"] = HELPLINE
-                return out
-            except httpx.HTTPStatusError as e:
-                last_err = e
-                if e.response.status_code in (429, 500, 503):   # busy → thoda ruko, phir try
-                    time.sleep(1.5 * (attempt + 1))
-                    continue
-                break                                          # baaki error → agla model
-            except Exception as e:
-                last_err = e
-                break
-    # Sab fail: DJ chup nahi rahega
+    t0 = time.perf_counter()
+    try:
+        out, model = hedged(lambda m: _call(m, user_msg, past, checkins), FAST_MODELS if fast else MODELS,
+                            hedge_after=FAST_HEDGE_SEC if fast else HEDGE_SEC, deadline=CALL_TIMEOUT + 5)
+    except Exception as e:
+        out, model = None, None
+        last_err = e
+    if out is not None:
+        out["model"] = model
+        print(f"[brain] 🧠 {model} {time.perf_counter() - t0:.1f}s")
+        if due:
+            mark_checked_in([c["id"] for c in due])
+        if calls:
+            mark_reminded([c["id"] for c in calls])
+        if fresh:
+            mark_announced([n["id"] for n in fresh])
+        _apply_memory(out)
+        _apply_contacts(out)
+        _remember_chat(text, out.get("reply", ""))
+        if out.get("crisis"):
+            out["helpline"] = HELPLINE
+        return out
+    # Sab fail: DJ chup nahi rahega — par mushkil waqt ki baat ho toh gaana nahi, helpline (Hard Rule 5)
     print(f"[brain] Gemini fail: {last_err}")
+    if looks_like_crisis(text):
+        return {"reply": CRISIS_REPLY, "language": "hinglish", "mood": "sad", "song_query": "", "play_music": False,
+                "play_favourites": False, "crisis": True, "helpline": HELPLINE, "model": "fallback"}
     return {
         "reply": "Network thoda slow hai, par main yahin hoon. Tab tak ek gaana sunte hain.",
         "language": "hinglish",

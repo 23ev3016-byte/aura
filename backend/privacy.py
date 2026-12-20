@@ -24,6 +24,7 @@ EXPORT = {
     "daily_runs": "day, kind, at",
     "voice_consent": "person, given_by, method, note, given_at, enabled, revoked_at",
     "user_settings": "*",
+    "wake_voice": "trained_at, positives, negatives, pos_pass, base_pass, neg_false, enabled",
 }
 
 

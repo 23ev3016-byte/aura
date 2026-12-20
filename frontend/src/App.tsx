@@ -11,6 +11,7 @@ import AuraOrb from "./components/AuraOrb";
 import AuroraBg from "./components/AuroraBg";
 import HomeDashboard from "./components/HomeDashboard";
 import HomeMode from "./components/HomeMode";
+import WakeTrainer from "./components/WakeTrainer";
 import type { OrbState } from "./components/AuraOrb";
 import DailyCard from "./components/DailyCard";
 import FunPanel from "./components/FunPanel";
@@ -484,6 +485,7 @@ function App({ account, onLogout }: AppProps) {
         />
         {/* 💬 Backup: Live na chale (ya mic/wake word fail) tab bhi type/mic se baat (Hard Rule 1) */}
         <AuraChat faceMood={mood} onResult={handleChat} />
+        <WakeTrainer />
       </section>
 
       {tab === "fun" && (

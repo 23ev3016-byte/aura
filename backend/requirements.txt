@@ -26,3 +26,5 @@ google-genai==3.6.1
 openwakeword==0.6.0
 onnxruntime==1.32.0
 tzdata==2026.6
+scikit-learn==1.9.1  # 🎯 wake word: apni aawaz wala verifier
+scipy==1.18.1

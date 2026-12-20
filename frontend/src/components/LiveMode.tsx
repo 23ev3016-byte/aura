@@ -95,6 +95,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   const timerRef = useRef<number | undefined>(undefined); // volume normal timer
   const sleepRef = useRef<number | undefined>(undefined); // auto-sleep timer
   const wakeNameRef = useRef("wake word");
+  const micBusyRef = useRef(false); // 🎯 wake training chal rahi → "Hey Aura" sunke jaagna nahi
 
   const [mode, setModeUI] = useState<Mode>("off");
   const [status, setStatus] = useState("");
@@ -151,12 +152,12 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   async function startWake() {
     const w = new WakeClient(
       (score) => {
-        if (modeRef.current === "sleeping") wakeUp(score);
+        if (modeRef.current === "sleeping" && !micBusyRef.current) wakeUp(score);
       },
       (s) => setLevel(s),
-      (model) => {
+      (model, personal) => {
         wakeNameRef.current = prettyName(model);
-        setStatus(`😴 So rahi hoon · "${wakeNameRef.current}" bolo jagane ke liye`);
+        setStatus(`😴 So rahi hoon · "${wakeNameRef.current}" bolo jagane ke liye${personal ? " · 🎯 tumhari aawaz" : ""}`);
       },
       (message) => {
         if (modeRef.current !== "sleeping") return;
@@ -173,6 +174,25 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     wakeRef.current = null;
     setLevel(0);
   }
+
+  // 🎯 Wake training: record ke dauraan wake band; naya personal model bana → wake listener dobara (naya model load ho)
+  useEffect(() => {
+    const busy = (e: Event) => {
+      micBusyRef.current = !!(e as CustomEvent<boolean>).detail;
+    };
+    const reload = () => {
+      if (modeRef.current !== "sleeping") return;
+      stopWake();
+      startWake().catch((err) => setStatus("❌ " + (err instanceof Error ? err.message : String(err))));
+    };
+    window.addEventListener("aura-mic-busy", busy);
+    window.addEventListener("aura-wake-reload", reload);
+    return () => {
+      window.removeEventListener("aura-mic-busy", busy);
+      window.removeEventListener("aura-wake-reload", reload);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function goToSleep() {
     window.clearTimeout(sleepRef.current);

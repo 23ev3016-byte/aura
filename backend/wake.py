@@ -46,7 +46,12 @@ async def wake(ws: WebSocket):
         await ws.close()
         return
     name = list(model.models.keys())[0]
-    await ws.send_json({"type": "ready", "model": name})
+    # 🎯 User ne apni aawaz sikhayi hai (aur chalu hai) → base model + uski "personal parchi" dono
+    from db import uid
+    from wake_voice import Decider, load_personal
+    personal = load_personal(uid())
+    decider = Decider(THRESHOLD, personal)
+    await ws.send_json({"type": "ready", "model": name, "personal": personal is not None})
 
     buf = np.zeros(0, dtype=np.int16)
     cooldown = 0
@@ -58,7 +63,9 @@ async def wake(ws: WebSocket):
             buf = np.concatenate([buf, np.frombuffer(data, dtype=np.int16)])
             while len(buf) >= CHUNK:
                 frame, buf = buf[:CHUNK], buf[CHUNK:]
-                score = float(model.predict(frame)[name])
+                base = float(model.predict(frame)[name])
+                feats = model.preprocessor.get_features(model.model_inputs[name])[0] if personal is not None else None
+                woke, score = decider.step(base, feats)
                 level = max(level, score)
                 frames += 1
                 if frames % LEVEL_EVERY == 0:
@@ -67,9 +74,10 @@ async def wake(ws: WebSocket):
                 if cooldown > 0:
                     cooldown -= 1
                     continue
-                if score >= THRESHOLD:
+                if woke:
                     await ws.send_json({"type": "wake", "score": round(score, 3)})
                     cooldown = COOLDOWN_FRAMES
                     model.reset()
+                    decider.reset()
     except WebSocketDisconnect:
         pass
