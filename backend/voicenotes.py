@@ -8,6 +8,7 @@ import zipfile
 from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
@@ -59,6 +60,84 @@ def init_voice() -> None:
             con.execute("ALTER TABLE voice_notes ADD COLUMN is_ai INTEGER NOT NULL DEFAULT 0")
         con.execute("UPDATE voice_notes SET occasion='motivation' WHERE occasion='exam'")
         add_user_col(con, "voice_notes")  # 👤 har note kisi ek user ke liye
+        # 🤝 Hard Rule 3: kisi ki AI aawaz sirf uski ijaazat ke record ke saath, aur user kabhi bhi band kar sake
+        con.execute(
+            """CREATE TABLE IF NOT EXISTS voice_consent (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                person TEXT NOT NULL,
+                person_key TEXT NOT NULL,
+                given_by TEXT NOT NULL,
+                method TEXT NOT NULL,
+                note TEXT,
+                given_at REAL NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                revoked_at REAL
+            )"""
+        )
+        con.execute("CREATE INDEX IF NOT EXISTS idx_voice_consent_user ON voice_consent(user_id, person_key)")
+
+
+# ---------- 🤝 AI aawaz ki ijaazat (consent) ----------
+CONSENT_METHODS = {
+    "in_person": "said yes in person",
+    "phone": "said yes on a call",
+    "message": "said yes by message / WhatsApp",
+    "recorded": "recorded their own consent",
+}
+
+
+def person_key(name: str) -> str:
+    return " ".join((name or "").lower().split())
+
+
+def active_consent(person: str) -> dict | None:
+    """Is insaan ki abhi chalu ijaazat (wapas nahi li gayi). enabled=0 ho sakti hai (user ne switch band kiya)."""
+    with _conn() as con:
+        r = con.execute(
+            "SELECT * FROM voice_consent WHERE user_id=? AND person_key=? AND revoked_at IS NULL ORDER BY id DESC LIMIT 1",
+            (uid(), person_key(person))).fetchone()
+    return dict(r) if r else None
+
+
+def ai_allowed(person: str) -> bool:
+    c = active_consent(person)
+    return bool(c and c["enabled"])
+
+
+def usable(n: dict | None) -> bool:
+    """Asli note hamesha; AI clip sirf ijaazat + switch on ho tab."""
+    return bool(n) and (not n.get("is_ai") or ai_allowed(n["from_name"]))
+
+
+def usable_note(nid: int) -> dict | None:
+    n = get_note(nid)
+    return n if usable(n) else None
+
+
+def usable_notes() -> list[dict]:
+    notes = list_notes()
+    ok = {p: ai_allowed(p) for p in {n["from_name"] for n in notes if n.get("is_ai")}}
+    return [n for n in notes if not n.get("is_ai") or ok[n["from_name"]]]
+
+
+def consent_overview() -> list[dict]:
+    """Har insaan jiski AI clips hain ya ijaazat record hai: kitni clips, ijaazat kisne/kaise/kab, switch."""
+    with _conn() as con:
+        clips = con.execute("SELECT from_name, COUNT(*) FROM voice_notes WHERE user_id=? AND is_ai=1 GROUP BY from_name",
+                            (uid(),)).fetchall()
+        cons = con.execute("SELECT * FROM voice_consent WHERE user_id=? AND revoked_at IS NULL ORDER BY id",
+                           (uid(),)).fetchall()
+    people: dict[str, dict] = {}
+    for name, count in clips:
+        people.setdefault(person_key(name), {"person": name, "clips": 0, "consent": None})["clips"] += count
+    for c in cons:
+        p = people.setdefault(c["person_key"], {"person": c["person"], "clips": 0, "consent": None})
+        p["consent"] = {"given_by": c["given_by"], "method": c["method"], "note": c["note"] or "",
+                        "given_at": c["given_at"], "enabled": bool(c["enabled"])}
+    for p in people.values():
+        p["in_use"] = bool(p["consent"] and p["consent"]["enabled"])
+    return sorted(people.values(), key=lambda p: p["person"].lower())
 
 
 def sent_time_from_name(filename: str) -> float | None:
@@ -130,7 +209,7 @@ def new_notes_note(items: list[dict]) -> str:
 
 def voicenotes_context() -> str:
     """Aura ke prompt ke liye: kiska note, kab ke liye, kya kehta hai."""
-    notes = list_notes()
+    notes = usable_notes()
     if not notes:
         return ""
     real = [n for n in notes if not n.get("is_ai")]
@@ -160,8 +239,8 @@ def _ai_context(ai: list[dict]) -> str:
         sample = " | ".join(f'#{n["id"]}: "{(n["transcript"] or "")[:60]}"' for n in items[:6])
         lines.append(f"  {who} — {OCCASIONS.get(occ, 'any time')}: {sample}")
     return (
-        "\n\nAI VOICE CLIPS (generated with AI to sound like the user's family member, with their permission;"
-        " NOT real recordings):\n" + "\n".join(lines) +
+        "\n\nAI VOICE CLIPS (generated with AI to sound like the user's family member; that person's consent is"
+        " recorded in the app; NOT real recordings):\n" + "\n".join(lines) +
         "\nYou may sometimes play one that fits the mood, but ALWAYS say clearly it's the AI voice, e.g."
         " 'Mummy ki AI aawaz mein tumhare liye ek baat...'. Never claim the person actually sent or said it."
         " Use play_voice_note with its id. Don't overuse (at most once per conversation)."
@@ -209,7 +288,11 @@ async def upload(audio: UploadFile = File(...), from_name: str = Form(...), occa
 
 @router.post("/api/voice-notes/import-ai")
 async def import_ai(zipfile_: UploadFile = File(..., alias="zip"), from_name: str = Form(...)):
-    """🤖 Colab se bani AI aawaz ki zip (morning_01.wav ... + lines.json) → voice notes (is_ai=1)."""
+    """🤖 Colab se bani AI aawaz ki zip (morning_01.wav ... + lines.json) → voice notes (is_ai=1).
+    Hard Rule 3: us insaan ki ijaazat pehle record honi chahiye."""
+    who = from_name.strip() or "Mummy"
+    if not active_consent(who):
+        raise HTTPException(403, f"Pehle {who} ki ijaazat record karo (🤝 Ijaazat), phir AI aawaz import hogi.")
     data = await zipfile_.read()
     if len(data) > 200 * 1024 * 1024:
         raise HTTPException(413, "Zip 200 MB se badi hai")
@@ -238,7 +321,7 @@ async def import_ai(zipfile_: UploadFile = File(..., alias="zip"), from_name: st
             con.execute(
                 """INSERT INTO voice_notes (from_name, occasion, file, transcript, created_at, sent_at, is_ai, user_id)
                    VALUES (?,?,?,?,?,?,1,?)""",
-                (from_name.strip() or "Mummy", occ, fname, texts.get(stem, ""), now, now, uid()),
+                (who, occ, fname, texts.get(stem, ""), now, now, uid()),
             )
             added += 1
     print(f"[voice] 🤖 {added} AI clips import ({from_name})")
@@ -255,6 +338,8 @@ def api_audio(nid: int):
     n = get_note(nid)
     if not n or not (VOICE_DIR / n["file"]).exists():
         raise HTTPException(404, "Note nahi mila")
+    if not usable(n):
+        raise HTTPException(403, f"{n['from_name']} ki AI aawaz band hai (ijaazat nahi / switch off)")
     path = VOICE_DIR / n["file"]
     return FileResponse(path, media_type=MIME.get(path.suffix, "audio/ogg"))
 
@@ -263,6 +348,69 @@ def api_audio(nid: int):
 def api_played(nid: int):
     mark_played(nid)
     return {"ok": True}
+
+
+class ConsentIn(BaseModel):
+    person: str
+    given_by: str
+    method: str
+    note: str = ""
+    confirm: bool = False
+
+
+class ConsentSwitch(BaseModel):
+    enabled: bool
+
+
+@router.get("/api/voice-consent")
+def api_consent_list():
+    return {"people": consent_overview(), "methods": CONSENT_METHODS}
+
+
+@router.post("/api/voice-consent")
+def api_consent_add(body: ConsentIn):
+    person, given_by = body.person.strip(), body.given_by.strip()
+    if not body.confirm:
+        raise HTTPException(400, "Confirm karo ki is insaan ne sach mein haan kaha hai")
+    if not person or not given_by or len(person) > 60 or len(given_by) > 60:
+        raise HTTPException(400, "Naam aur 'kisne ijaazat di' dono chahiye")
+    if body.method not in CONSENT_METHODS:
+        raise HTTPException(400, "Ijaazat ka tareeka chuno")
+    if active_consent(person):
+        raise HTTPException(409, f"{person} ki ijaazat pehle se record hai")
+    with _conn() as con:
+        con.execute(
+            "INSERT INTO voice_consent (user_id, person, person_key, given_by, method, note, given_at) VALUES (?,?,?,?,?,?,?)",
+            (uid(), person, person_key(person), given_by, body.method, body.note.strip()[:300], time.time()))
+    print(f"[voice] 🤝 consent: {person} (by {given_by}, {body.method})")
+    return {"ok": True}
+
+
+@router.patch("/api/voice-consent/{person}")
+def api_consent_switch(person: str, body: ConsentSwitch):
+    """On/off switch: band karne par clips bachi rehti hain par Aura unhe kahin use nahi karti."""
+    c = active_consent(person)
+    if not c:
+        raise HTTPException(404, "Is naam ki ijaazat record nahi hai")
+    with _conn() as con:
+        con.execute("UPDATE voice_consent SET enabled=? WHERE id=? AND user_id=?", (int(body.enabled), c["id"], uid()))
+    return {"ok": True, "enabled": body.enabled}
+
+
+@router.delete("/api/voice-consent/{person}")
+def api_consent_revoke(person: str):
+    """Ijaazat wapas: record 'revoked' + us insaan ki saari AI clips (files + DB) delete."""
+    key = person_key(person)
+    with _conn() as con:
+        con.execute("UPDATE voice_consent SET revoked_at=?, enabled=0 WHERE user_id=? AND person_key=? AND revoked_at IS NULL",
+                    (time.time(), uid(), key))
+        rows = [r for r in con.execute("SELECT id, from_name, file FROM voice_notes WHERE user_id=? AND is_ai=1",
+                                       (uid(),)).fetchall() if person_key(r["from_name"]) == key]
+        for r in rows:
+            (VOICE_DIR / r["file"]).unlink(missing_ok=True)
+            con.execute("DELETE FROM voice_notes WHERE id=? AND user_id=?", (r["id"], uid()))
+    print(f"[voice] 🚫 consent revoked: {person}, {len(rows)} AI clips delete")
+    return {"ok": True, "deleted": len(rows)}
 
 
 @router.delete("/api/voice-notes/ai")

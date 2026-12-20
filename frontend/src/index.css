@@ -651,7 +651,7 @@ html[data-theme="neon"] {
 }
 .tiles {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 12px;
 }
 .tile {
@@ -878,4 +878,127 @@ button:not(:disabled):active {
   -webkit-text-fill-color: initial;
   color: initial;
   background: none;
+}
+
+/* =====================================================================
+   🏠 Home Mode (poori screen, shaant)
+   ===================================================================== */
+.home-mode {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow-y: auto;
+  background: radial-gradient(circle at 20% 10%, var(--glow1), transparent 55%),
+    radial-gradient(circle at 80% 90%, var(--glow2), transparent 55%), rgba(8, 8, 16, 0.94);
+  backdrop-filter: blur(6px);
+  padding: 20px 14px 140px;
+  animation: home-in 0.35s ease;
+}
+@keyframes home-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+.home-mode-inner {
+  max-width: 820px;
+  margin: 0 auto;
+  text-align: left;
+}
+.home-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.home-title {
+  font-size: 28px;
+  font-weight: 800;
+}
+.home-dim {
+  opacity: 0.7;
+  font-size: 13px;
+}
+.home-moods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.home-moods .chip,
+.home-actions .chip,
+.home-head .chip {
+  padding: 8px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.chip.active {
+  background: var(--accent);
+  color: #111;
+}
+.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.home-tiles .tile:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.t-know { background: linear-gradient(135deg, #0ea5e9, #6366f1); }
+.t-song { background: linear-gradient(135deg, #f472b6, #fb923c); }
+.home-card {
+  margin-top: 16px;
+  padding: 16px 18px;
+  line-height: 1.6;
+}
+.home-card h3 {
+  margin: 0 0 8px;
+}
+.home-story {
+  white-space: pre-line;
+}
+.home-quote {
+  font-size: 20px;
+  font-weight: 700;
+}
+.home-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.home-contact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.home-contact b {
+  margin-right: auto;
+}
+.home-foot {
+  margin-top: 22px;
+  text-align: center;
+}
+.home-foot a {
+  color: var(--accent);
+}
+.t-home { background: linear-gradient(135deg, #fb7185, #f59e0b); }
+@media (max-width: 720px) {
+  .home-tiles {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .home-title {
+    font-size: 22px;
+  }
+}
+/* Home Mode khula ho tab bhi helpline / call card / voice note upar dikhe */
+.aura-toasts.on-top {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  z-index: 90;
 }

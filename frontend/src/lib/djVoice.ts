@@ -149,3 +149,30 @@ export async function speak(text: string): Promise<void> {
     await browserSpeak(text);
   }
 }
+
+// ⏹ Jo bhi bol rahi hai, roko (Home Mode ka "Roko" button)
+export function stopSpeaking() {
+  seq++;
+  stopCurrent();
+  setSpeaking(false);
+}
+
+// 📖 Lambi kahani: TTS ek baar mein ~1200 akshar hi leta hai → vaakya ke hisaab se tukde, ek ke baad ek
+export async function speakLong(text: string, maxChars = 900): Promise<void> {
+  const parts = text.match(/[^.!?।\n]+[.!?।]*\s*/g) ?? [text];
+  const chunks: string[] = [];
+  let cur = "";
+  for (const p of parts) {
+    if (cur && (cur + p).length > maxChars) {
+      chunks.push(cur.trim());
+      cur = "";
+    }
+    cur += p;
+  }
+  if (cur.trim()) chunks.push(cur.trim());
+  for (const c of chunks) {
+    const before = seq;
+    await speak(c);
+    if (seq !== before + 1) return; // beech mein Roko / naya speak() → ruk jao
+  }
+}

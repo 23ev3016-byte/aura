@@ -3,7 +3,7 @@ import { GESTURE_EMOJI, classify, getRecognizer, openCamera } from "../lib/hands
 import type { HandGesture } from "../lib/hands";
 
 export type GestureAction =
-  | "toggle" | "like" | "next" | "vol_up" | "vol_down" | "wake" | "party" | "calm" | "romantic" | "josh";
+  | "toggle" | "like" | "next" | "vol_up" | "vol_down" | "wake" | "party" | "calm" | "romantic" | "josh" | "home";
 
 // Kaunsa ishara → kya kaam (legend Fun panel mein bhi dikhta hai)
 export const GESTURE_MAP: { g: Exclude<HandGesture, null>; action: GestureAction; label: string }[] = [
@@ -17,6 +17,7 @@ export const GESTURE_MAP: { g: Exclude<HandGesture, null>; action: GestureAction
   { g: "prayer", action: "calm", label: "Bhakti / shaant gaane (dono haath jodo)" },
   { g: "heart", action: "romantic", label: "Romantic gaane (dono haathon se dil)" },
   { g: "fist", action: "josh", label: "Josh / motivation gaane" },
+  { g: "call_me", action: "home", label: "Home Mode kholo (angootha + chhoti ungli, 'call me')" },
 ];
 
 const HOLD_MS = 600; // itni der same ishara → tabhi maano (galti se na chale)

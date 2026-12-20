@@ -61,8 +61,9 @@ The tests use their own temporary database and never call Gemini, YouTube or Gro
 | 🎙️ Aura Live | Tap **Aura Live chalu karo**, then say "Hey Aura" (or tap **⚡ Abhi jagao**), and talk in any language. |
 | 🎙️ Aura Live → chat box | **Backup voice and text:** type, or tap 🎤 to speak. This uses Groq Whisper and Gemini chat, so it works even when Live is down. |
 | 🏠 Home | Mood camera, the daily plan, and the 🌅 Good morning / 🌙 Good night briefings. |
+| 🏡 Home Mode | For when you miss home. Tap the **🏡 Home Mode** tile, show the 🤙 "call me" hand sign (gestures on), air-write **ghar / home / maa**, or just tell Aura "ghar ki yaad aa rahi hai". Inside: 🎙️ a family voice note, 📖 a new story read aloud, 💪 one hausla line, 🌍 something new from "on this day" on Wikipedia (with the source link), 📞 one-tap call home, 🎵 songs. |
 | 🎨 Fun | Emoji, colours, doodles, photo OCR (lyrics or playlists), air-writing, hand gestures. |
-| 👨‍👩‍👦 Apne log | Contacts (.vcf import), call or WhatsApp card, family voice notes, AI voice clips (labelled). |
+| 👨‍👩‍👦 Apne log | Contacts (.vcf import), call or WhatsApp card, family voice notes, AI voice clips (labelled). AI clips need a recorded **🤝 Ijaazat (consent)** from that person first; a switch turns them off any time, and **🚫 Ijaazat wapas** deletes them. |
 | 🧠 Yaadein | What Aura remembers. Add, edit or delete facts, download all your data as JSON, or tap **Sab bhool jao** to wipe memories and history. |
 
 ## Safety
@@ -86,6 +87,18 @@ If a message sounds like a crisis (self-harm, danger), Aura does not play music.
 - [ ] Remove `GEMINI_API_KEY` (so Live fails), then tap 🌅 Good morning. The 🛟 fallback speaks the briefing, then the family clip plays, then a song.
 - [ ] 🌙 fallback: the speech is followed by the clip, then sleep music, with the 😴 timer at 30 min.
 - [ ] DND hours in ⚙️ Routine change when the 🔕 label and the dim night theme appear.
+
+### Home Mode (Step 4)
+- [ ] Home → 🏡 Home Mode opens a full screen; ✕ or Esc closes it and stops any speech.
+- [ ] 📖 Kahani: a story appears and is read aloud in parts; ⏹ Bolna roko stops it.
+- [ ] 💪 Hausla and 🌍 Kuch naya jaano are read aloud; the fact shows a Wikipedia link. With the internet off, an offline fact or story appears instead of an error.
+- [ ] 🎙️ Apno ki aawaz plays a real note first; 🔁 Koi aur gives another. With no notes it says how to add one.
+- [ ] 📞 Ghar call karo lists contacts with Call / WhatsApp buttons (on a phone, Call opens the dialer).
+- [ ] Fun → ✋ gestures on → 🤙 (thumb + little finger out, others folded) for 1 sec opens Home Mode. 🤟 still means party.
+- [ ] Fun → ✍️ air-write "ghar" opens Home Mode.
+- [ ] Chat box or Live: "ghar ki yaad aa rahi hai, home mode khol do" opens it.
+- [ ] Apne log → AI aawaz: without consent, AI clips show "⏸ Band" and Aura never plays them; importing a zip is refused. Record consent → they play; switch ⚪ Band → they stop again; 🚫 Ijaazat wapas deletes that person's AI clips only.
+- [ ] While Home Mode is open, a helpline or call card still shows on top.
 
 ### Memory Engine (Step 2)
 - [ ] Send a chat, wait more than 10 minutes without typing, then open 🧠 Yaadein → Purani baatcheet. A summary appears (the backend log shows `[recall] 💾`).

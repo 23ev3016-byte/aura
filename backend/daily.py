@@ -4,30 +4,23 @@ Waqt hamesha user ke apne shehar ka (clock.py) — subah/raat ka time, auto-star
 Live na chale toh /fallback: wahi briefing likh ke (Gemini, warna bina AI ka template) → browser bolta hai.
 """
 import asyncio
-import json
-import os
 import random
 import re
 import time
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
 import httpx
-from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 import clock
 from db import _conn, uid
+from gemini import generate_json
 from memory import (call_note, checkin_note, due_calls, due_checkins, list_facts, mark_checked_in,
                     mark_reminded)
 from users import account_name
-from voicenotes import mark_announced, mark_played, new_notes, new_notes_note, public_note
-
-load_dotenv(Path(__file__).parent / ".env")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
+from voicenotes import mark_announced, mark_played, usable, new_notes, new_notes_note, public_note
 
 router = APIRouter()
 
@@ -191,6 +184,7 @@ def pick_clip(occasion: str) -> dict | None:
     with _conn() as con:
         rows = [dict(r) for r in con.execute(
             "SELECT * FROM voice_notes WHERE user_id=? AND occasion=? ORDER BY is_ai, play_count", (uid(), occasion)).fetchall()]
+    rows = [r for r in rows if usable(r)]  # 🤝 AI clip sirf ijaazat + switch on ho tab
     if not rows:
         return None
     least = min(r["play_count"] for r in rows if r["is_ai"] == rows[0]["is_ai"])
@@ -342,23 +336,8 @@ def _ai_script(d: dict) -> dict | None:
         + ("fresh upbeat Hindi morning songs." if d["kind"] == "morning" else "soft Hindi sleep / lofi songs.")
         + "\n\nFACTS:\n" + _facts_for_prompt(d)
     )
-    for model in FALLBACK_MODELS:
-        try:
-            r = httpx.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": GEMINI_API_KEY},
-                json={"contents": [{"role": "user", "parts": [{"text": prompt}]}],
-                      "generationConfig": {"responseMimeType": "application/json", "responseSchema": SAY_SCHEMA,
-                                           "temperature": 0.7}},
-                timeout=20,
-            )
-            r.raise_for_status()
-            out = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
-            if out.get("say", "").strip():
-                return out
-        except Exception as e:
-            print(f"[daily] fallback {model} fail: {type(e).__name__}: {str(e)[:120]}")
-    return None
+    out = generate_json(prompt, SAY_SCHEMA, timeout=20)
+    return out if out and out.get("say", "").strip() else None
 
 
 def template_script(d: dict) -> dict:

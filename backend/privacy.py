@@ -22,6 +22,8 @@ EXPORT = {
     "voice_notes": "id, from_name, occasion, transcript, is_ai, sent_at, created_at, play_count",
     "imported_songs": "title, artist, added_at, play_count",
     "daily_runs": "day, kind, at",
+    "voice_consent": "person, given_by, method, note, given_at, enabled, revoked_at",
+    "user_settings": "*",
 }
 
 

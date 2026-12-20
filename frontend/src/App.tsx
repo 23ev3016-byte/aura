@@ -10,6 +10,7 @@ import type { BriefingReq, Mode as LiveModeState } from "./components/LiveMode";
 import AuraOrb from "./components/AuraOrb";
 import AuroraBg from "./components/AuroraBg";
 import HomeDashboard from "./components/HomeDashboard";
+import HomeMode from "./components/HomeMode";
 import type { OrbState } from "./components/AuraOrb";
 import DailyCard from "./components/DailyCard";
 import FunPanel from "./components/FunPanel";
@@ -100,6 +101,9 @@ function App({ account, onLogout }: AppProps) {
   const [newNotes, setNewNotes] = useState(0); // 🔔 bina sune voice notes
   const [briefing, setBriefing] = useState<BriefingReq | null>(null); // 🌅/🌙
   const [gesturesOn, setGesturesOn] = useState(false); // ✋
+  const [homeOpen, setHomeOpen] = useState(false); // 🏠 Home Mode (tile / 🤙 / hawa mein "ghar" / voice)
+  const openHome = useCallback(() => setHomeOpen(true), []);
+  const closeHome = useCallback(() => setHomeOpen(false), []);
 
   // Har 30 sec mein dekho: koi naya (bina suna) voice note?
   useEffect(() => {
@@ -136,6 +140,7 @@ function App({ account, onLogout }: AppProps) {
       return;
     }
     if (r.call) setCallCard(r.call); // 📞 call card
+    if (r.open_home) setHomeOpen(true); // 🏠 "ghar ki yaad aa rahi hai" → Home Mode
     if (r.voice_note) {
       // Pehle Aura ka jawab, phir apno ki aawaz
       const note = r.voice_note;
@@ -236,6 +241,10 @@ function App({ account, onLogout }: AppProps) {
       };
       if (ctrl[a]) {
         setControl({ id: Date.now(), action: ctrl[a]! });
+        return;
+      }
+      if (a === "home") {
+        setHomeOpen(true); // 🤙 = Home Mode
         return;
       }
       if (a === "wake") {
@@ -382,7 +391,7 @@ function App({ account, onLogout }: AppProps) {
       </nav>
 
       {/* Har tab par dikhne wali cheezein: call card, voice note */}
-      <div className="aura-toasts">
+      <div className={`aura-toasts ${homeOpen ? "on-top" : ""}`}>
         {helpline && <HelplineCard onClose={() => setHelpline(false)} />}
         {briefingNote && (
           <div className="glass" style={{ maxWidth: 760, margin: "0 auto 14px", padding: 14, display: "flex", gap: 10, alignItems: "flex-start", textAlign: "left" }}>
@@ -415,7 +424,7 @@ function App({ account, onLogout }: AppProps) {
 
       {/* 🏠 Home: subah/raat card + camera mood (camera hamesha chalta rahe, isliye hidden) */}
       <section className="aura-pane" hidden={tab !== "home"}>
-        <HomeDashboard mood={mood} newNotes={newNotes} onGoto={setTab} onPlayFavourites={playFavourites} />
+        <HomeDashboard mood={mood} newNotes={newNotes} onGoto={setTab} onPlayFavourites={playFavourites} onOpenHome={openHome} />
         <DailyCard onStart={handleBriefing} liveBusy={liveMode === "awake" || liveMode === "waking"} />
         <div className="glass" style={{ margin: "18px 0 0", padding: 16 }}>
           <div style={{ fontWeight: 700, marginBottom: 10, color: "var(--text-dim)" }}>📷 Mood camera</div>
@@ -440,6 +449,7 @@ function App({ account, onLogout }: AppProps) {
           briefing={briefing}
           onModeChange={setLiveMode}
           onBriefingFailed={runFallbackBriefing}
+          onOpenHome={openHome}
         />
         {/* 💬 Backup: Live na chale (ya mic/wake word fail) tab bhi type/mic se baat (Hard Rule 1) */}
         <AuraChat faceMood={mood} onResult={handleChat} />
@@ -447,7 +457,7 @@ function App({ account, onLogout }: AppProps) {
 
       {tab === "fun" && (
         <section className="aura-pane">
-          <FunPanel onChat={chatSend} onPlaySong={handleListSong} gesturesOn={gesturesOn} setGesturesOn={setGesturesOn} />
+          <FunPanel onChat={chatSend} onPlaySong={handleListSong} gesturesOn={gesturesOn} setGesturesOn={setGesturesOn} onOpenHome={openHome} />
         </section>
       )}
       {tab === "log" && (
@@ -461,6 +471,16 @@ function App({ account, onLogout }: AppProps) {
         </section>
       )}
 
+      {homeOpen && (
+        <HomeMode
+          onClose={closeHome}
+          onPlayNote={(n) => {
+            noteBusyRef.current = true;
+            setPendingNote(n);
+          }}
+          onPlaySong={(q, m) => handleLiveSong(q, m)}
+        />
+      )}
       {gesturesOn && <GestureControl onAction={handleGesture} />}
       <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} />
     </main>

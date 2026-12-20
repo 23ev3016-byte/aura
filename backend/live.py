@@ -18,7 +18,7 @@ from db import uid
 from music import MusicError, pick_media, pick_song
 from safety import HELPLINE
 from recall import recent_sessions, save_session, search_sessions
-from voicenotes import get_note, mark_announced, mark_played, new_notes, new_notes_note, public_note, voicenotes_context
+from voicenotes import mark_announced, mark_played, new_notes, new_notes_note, public_note, usable_note, voicenotes_context
 
 load_dotenv(Path(__file__).parent / ".env")
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options={"api_version": "v1beta"})
@@ -60,6 +60,10 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
   your suggestion), call call_contact with their name or relation ("Mummy", "Puneet"). A card with Call and
   WhatsApp buttons appears on screen; tell them to tap it. If the user says they already talked to someone,
   call log_contact.
+- Home Mode: a calm screen for when the user misses home or feels alone in a new city (family voice notes,
+  a story, a hausla line, something new to learn, one-tap call home). If they say they miss home / feel
+  lonely / ask for Home Mode ("ghar ki yaad aa rahi hai", "home mode kholo"), offer it, and if they say yes
+  (or asked directly) call open_home_mode. Say one warm line; the screen opens on their device.
 - Past conversations: you see short summaries of the last few below. If the user refers to something older
   ("pichle hafte kya bataya tha", "yaad hai jab...") and it isn't in what you know, call search_memory with a
   short query. Only say what it returns; if nothing is found, say honestly that you don't remember.
@@ -161,6 +165,11 @@ TOOLS = [
                 properties={"id": types.Schema(type="INTEGER", description="The note #id")},
                 required=["id"],
             ),
+        ),
+        types.FunctionDeclaration(
+            name="open_home_mode",
+            description="Open Home Mode on the user's screen (family voices, story, motivation, learn something, call home).",
+            parameters=types.Schema(type="OBJECT", properties={"reason": types.Schema(type="STRING")}),
         ),
         types.FunctionDeclaration(
             name="log_contact",
@@ -365,14 +374,17 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                             else:
                                 result = {"error": "No saved contact with that name. Ask the user to add them in the 'Apne log' section."}
                         elif fc.name == "play_voice_note":
-                            n = get_note(int(args.get("id", 0)))
+                            n = usable_note(int(args.get("id", 0)))
                             if n:
                                 mark_played(n["id"])
                                 await ws.send_json({"type": "voice_note", "note": public_note(n)})
                                 result = {"playing": True, "from": n["from_name"],
                                           "note": "It starts right after you finish speaking. Say just one short line."}
                             else:
-                                result = {"error": "No voice note with that id."}
+                                result = {"error": "No usable voice note with that id (AI voices need consent and must be switched on)."}
+                        elif fc.name == "open_home_mode":
+                            await ws.send_json({"type": "open_home"})
+                            result = {"opened": True}
                         elif fc.name == "log_contact":
                             c = find_contact(args.get("name", ""))
                             result = {"ok": bool(c and mark_contacted(c["id"]))}

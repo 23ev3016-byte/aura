@@ -46,9 +46,18 @@ export function onlyIndexOut(h: P[]) {
   return fingerOut(h, 8, 6) && !fingerOut(h, 12, 10) && !fingerOut(h, 16, 14) && !fingerOut(h, 20, 18);
 }
 
+// Angootha bahar: nok kalai se door aur tarjani ki jad (5) se bhi door
+function thumbOut(h: P[]) {
+  return dist(h[4], h[5]) > dist(h[0], h[5]) * 0.55 && dist(h[0], h[4]) > dist(h[0], h[3]) * 1.05;
+}
+
+export function callMe(h: P[]) {
+  return thumbOut(h) && fingerOut(h, 20, 18) && !fingerOut(h, 8, 6) && !fingerOut(h, 12, 10) && !fingerOut(h, 16, 14);
+}
+
 export type HandGesture =
   | "palm" | "thumb_up" | "thumb_down" | "point_up" | "point_down" | "victory" | "rock" | "fist"
-  | "prayer" | "heart" | null;
+  | "prayer" | "heart" | "call_me" | null;
 
 // MediaPipe ke naam → hamare naam (+ 👇, 🙏, ❤️ jo MediaPipe khud nahi pehchanta)
 const CANNED: Record<string, HandGesture> = {
@@ -67,6 +76,8 @@ export function classify(hands: P[][], names: string[]): HandGesture {
   }
   if (hands.length < 1) return null;
   const h = hands[0];
+  // 🤙 "call me": sirf angootha + chhoti ungli khuli (🤟 mein tarjani bhi khuli hoti hai → woh party)
+  if (callMe(h)) return "call_me";
   // 👇 tarjani neeche ki taraf (MediaPipe sirf ☝️ jaanta hai)
   if (onlyIndexOut(h) && h[8].y > h[5].y + 0.08) return "point_down";
   return CANNED[names[0]] ?? null;
@@ -74,5 +85,5 @@ export function classify(hands: P[][], names: string[]): HandGesture {
 
 export const GESTURE_EMOJI: Record<Exclude<HandGesture, null>, string> = {
   palm: "✋", thumb_up: "👍", thumb_down: "👎", point_up: "☝️", point_down: "👇", victory: "✌️",
-  rock: "🤟", fist: "✊", prayer: "🙏", heart: "🫶",
+  rock: "🤟", fist: "✊", prayer: "🙏", heart: "🫶", call_me: "🤙",
 };

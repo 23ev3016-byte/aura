@@ -38,7 +38,14 @@ type Props = {
   onPlaySong: (song: Song, playId: number, query: string) => void;
   gesturesOn: boolean;
   setGesturesOn: (on: boolean) => void;
+  onOpenHome: () => void;
 };
+
+// ✍️ Hawa mein ye shabd likho → Home Mode khule
+const HOME_WORDS = /^(home|ghar|ghr|maa|ma|mom|mummy|mumma|mama|papa|family|घर|माँ|मां|मम्मी)$/i;
+function isHomeWord(text: string | undefined) {
+  return !!text && HOME_WORDS.test(text.trim().replace(/[^\p{L}\p{M}]/gu, ""));
+}
 
 const btn: React.CSSProperties = {
   padding: "8px 14px", borderRadius: 999, border: "none", fontWeight: 700, cursor: "pointer",
@@ -124,7 +131,7 @@ async function vision(image: string, mode: "doodle" | "photo" | "airwrite"): Pro
   return j;
 }
 
-export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn }: Props) {
+export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn, onOpenHome }: Props) {
   const [tab, setTab] = useState<Tab>("emoji");
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<string | null>(null);
@@ -148,6 +155,11 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
     try {
       const o = await vision(image, mode);
       read?.(o);
+      if (mode === "airwrite" && isHomeWord(o.text)) {
+        setReply(`🏠 Tumne "${o.text}" likha — Home Mode khol rahi hoon 💜`);
+        onOpenHome();
+        return;
+      }
       if (o.kind === "playlist") {
         setReply(`📃 ${o.added ?? 0} naye gaane "Meri list" mein jud gaye`);
         setTab("list");

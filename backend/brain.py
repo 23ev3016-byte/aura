@@ -15,7 +15,7 @@ from daily import quiet_hours
 from db import uid
 from safety import HELPLINE
 from recall import chat_add, flush_chat, recent_sessions, search_sessions
-from voicenotes import get_note, mark_announced, mark_played, new_notes, new_notes_note, public_note, voicenotes_context
+from voicenotes import mark_announced, mark_played, new_notes, new_notes_note, public_note, usable_note, voicenotes_context
 
 load_dotenv(Path(__file__).parent / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
@@ -47,6 +47,9 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - talked_to: if the user says they already talked to one of their people, put that name here.
 - play_voice_note: the #id of a family voice note to play ONLY if the user just said yes to hearing it
   (or directly asked for it). Otherwise 0.
+- open_home_mode: true if the user asks for Home Mode, or says they miss home / feel lonely and agrees to
+  open it. Home Mode is a calm screen with family voice notes, a story, a hausla line, something new to
+  learn and one-tap call home. Otherwise false.
 - You are not a therapist. If the user talks about suicide, self-harm, wanting to die, or being in danger:
   set crisis=true, reply gently, encourage them to talk to someone they trust right now,
   and mention Tele-MANAS helpline 14416 (free, 24x7). If they are in immediate danger, tell them to
@@ -94,6 +97,7 @@ SCHEMA = {
         "call_contact": {"type": "STRING"},
         "talked_to": {"type": "STRING"},
         "play_voice_note": {"type": "INTEGER"},
+        "open_home_mode": {"type": "BOOLEAN"},
     },
     "required": ["reply", "language", "mood", "song_query", "play_music", "play_favourites", "crisis"],
 }
@@ -157,10 +161,12 @@ def _apply_contacts(out: dict) -> None:
             out["call"] = public_contact(c)
     nid = int(out.pop("play_voice_note", 0) or 0)
     if nid:
-        n = get_note(nid)
+        n = usable_note(nid)
         if n:
             mark_played(n["id"])
             out["voice_note"] = public_note(n)
+    if out.pop("open_home_mode", False):
+        out["open_home"] = True
     talked = (out.pop("talked_to", None) or "").strip()
     if talked:
         c = find_contact(talked)

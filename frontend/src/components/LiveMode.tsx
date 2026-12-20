@@ -27,6 +27,7 @@ type Props = {
   briefing?: BriefingReq | null;
   onModeChange?: (m: Mode) => void; // 🔮 orb ke liye
   onBriefingFailed?: (b: BriefingReq) => void; // 🛟 Live na chala → App bina Live ke briefing sunaye
+  onOpenHome?: () => void; // 🏠 Aura ne Home Mode khola
 };
 type Line = { from: "you" | "aura"; text: string };
 
@@ -60,7 +61,7 @@ function playDing() {
   }
 }
 
-export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed }: Props) {
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome }: Props) {
   const onFailRef = useRef(onBriefingFailed);
   onFailRef.current = onBriefingFailed;
   const pendingBriefingRef = useRef<BriefingReq | null>(null); // briefing shuru hui par Live abhi juda nahi
@@ -85,6 +86,8 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   onCallRef.current = onCallSuggest;
   const onNoteRef = useRef(onVoiceNote);
   onNoteRef.current = onVoiceNote;
+  const onHomeRef = useRef(onOpenHome);
+  onHomeRef.current = onOpenHome;
   const newTurnRef = useRef({ you: true, aura: true });
 
   const modeRef = useRef<Mode>("off");
@@ -267,6 +270,10 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         break;
       case "helpline":
         setHelpline(true);
+        break;
+      case "open_home":
+        onHomeRef.current?.(); // 🏠
+        resetSleepTimer();
         break;
       case "error":
         setStatus("❌ " + e.message);

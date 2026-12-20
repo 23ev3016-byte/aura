@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { API, apiFetch, withToken } from "../lib/api";
+import VoiceConsent from "./VoiceConsent";
+import type { ConsentPerson } from "./VoiceConsent";
 
 
 export type VoiceNote = { id: number; from: string; occasion: string; ai?: boolean };
@@ -60,6 +62,10 @@ export default function VoiceNotes({ people }: { people: string[] }) {
   const [showAi, setShowAi] = useState(false);
   const realNotes = notes.filter((n) => !n.is_ai);
   const aiNotes = notes.filter((n) => n.is_ai);
+  const [consent, setConsent] = useState<ConsentPerson[]>([]);
+  const [consentKey, setConsentKey] = useState(0);
+  const key = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean).join(" ");
+  const aiInUse = (n: FullNote) => consent.some((p) => key(p.person) === key(n.from_name) && p.in_use);
 
   async function load() {
     try {
@@ -152,6 +158,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
       setMsg(`✅ ${j.added} AI clips aa gayi (🤖 label ke saath)`);
       setShowAi(true);
       load();
+      setConsentKey((k) => k + 1);
     } catch (err) {
       setMsg("❌ " + (err instanceof Error ? err.message : String(err)));
     } finally {
@@ -165,6 +172,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
     await apiFetch(`${API}/api/voice-notes/ai`, { method: "DELETE" });
     setMsg("🗑️ AI aawaz ki saari clips hata di");
     load();
+    setConsentKey((k) => k + 1);
   }
 
   function row(n: FullNote) {
@@ -190,6 +198,9 @@ export default function VoiceNotes({ people }: { people: string[] }) {
           <br />
           <span style={{ opacity: 0.75, fontSize: 13 }}>{n.transcript ? `"${n.transcript}"` : "(text nahi bana)"}</span>
         </span>
+        {n.is_ai && !aiInUse(n) ? (
+          <span style={{ fontSize: 12, opacity: 0.7 }}>⏸ Band (ijaazat nahi / switch off)</span>
+        ) : (
         <audio
           controls
           src={noteUrl(n.id)}
@@ -200,6 +211,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
             if (!n.play_count) apiFetch(`${API}/api/voice-notes/${n.id}/played`, { method: "POST" }).then(load);
           }}
         />
+        )}
         <button onClick={() => remove(n)} style={{ ...btn, background: "transparent", border: "1px solid var(--line)", color: "#f87171" }}>
           🗑️
         </button>
@@ -247,6 +259,11 @@ export default function VoiceNotes({ people }: { people: string[] }) {
       <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px dashed #3a3a48" }}>
         <b>🤖 AI aawaz (apno jaisi)</b>
         <span style={{ opacity: 0.6, fontSize: 12 }}> · AI se bani, asli recording nahi · sirf tumhare liye</span>
+        <VoiceConsent onChange={setConsent} reloadKey={consentKey} />
+        <div style={{ fontSize: 12, opacity: 0.6, marginTop: 8 }}>
+          Ye pehle se bani clips hain (Colab / IndicF5). Aura ki live aawaz ko inki aawaz mein badalna abhi possible nahi
+          (uske liye GPU wali voice service chahiye).
+        </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
           {aiNotes.length > 0 && (
             <button onClick={() => setShowAi(!showAi)} style={{ ...btn, background: "var(--chip)", color: "var(--text)" }}>

@@ -18,6 +18,7 @@ export type ChatResult = {
   play_id?: number;
   call?: Contact; // "Mummy ko call karo" → call card
   voice_note?: VoiceNote; // "haan sunao" → family voice note
+  open_home?: boolean; // 🏠 Home Mode kholo
 };
 
 type Msg = { from: "you" | "aura"; text: string };
