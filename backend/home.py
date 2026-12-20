@@ -20,6 +20,7 @@ from daily import user_name
 from db import uid
 from users import account_name
 from gemini import generate_json
+from safety import DARK
 from voicenotes import public_note, usable_notes
 
 router = APIRouter()
@@ -30,14 +31,7 @@ MOODS = {"homesick", "sad", "lonely", "stressed", "tired", "okay", "happy"}
 WIKI_UA = f"AuraHomeMode/1.0 ({os.getenv('WIKI_CONTACT') or 'self-hosted; +https://www.mediawiki.org/wiki/API:Etiquette'})"
 WIKI_CACHE_SEC = 6 * 3600
 _wiki_cache: dict[str, tuple[float, list[dict]]] = {}
-# 💛 Home Mode udaas / akele user ke liye hai → maut, hinsa, jung, haadse wali ghatnaayein nahi
-DARK = re.compile(
-    r"\b(kill\w*|murder\w*|dead|death\w*|died|dies|die|massacre\w*|bomb\w*|attack\w*|war|wars|warfare|"
-    r"terror\w*|assassin\w*|suicide\w*|execut\w*|genocide|shot|shoot\w*|crash\w*|disaster\w*|earthquake\w*|"
-    r"tsunami|flood\w*|famine|disappear\w*|abduct\w*|kidnap\w*|rape\w*|abuse\w*|hostage\w*|explosion\w*|"
-    r"fatal\w*|casualt\w*|victim\w*|invasion|invade\w*|coup|riot\w*|hanged|lynch\w*|slave\w*|holocaust|"
-    r"nazi\w*|battle\w*|military|troops|sank|sinking|wreck\w*|fire|burn\w*|plague|epidemic|pandemic|"
-    r"prison\w*|convict\w*|sentenced|arrest\w*|stolen|steal\w*|crime\w*|criminal\w*)\b", re.I)
+# 💛 Home Mode udaas / akele user ke liye hai → maut, hinsa, jung, haadse wali ghatnaayein nahi (DARK: safety.py)
 
 
 def gentle(ev: dict) -> bool:

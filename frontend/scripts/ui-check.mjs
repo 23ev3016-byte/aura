@@ -51,6 +51,12 @@ for (const tab of ["home", "live", "fun", "log", "yaadein"]) {
       if (el.closest(".aurora")) continue; // background ke gole aur raat ke taare: jaan-boojh ke bahar, page pe asar nahi
       const r = el.getBoundingClientRect();
       if (!r.width || r.right <= W + 1 || getComputedStyle(el).position === "fixed") continue;
+      // side-scroll wali line (overflow-x: auto/scroll) ke andar: jaan-boojh ke, page chauda nahi hota
+      let a = el.parentElement, inScroller = false;
+      for (; a && a !== document.body; a = a.parentElement) {
+        if (/(auto|scroll)/.test(getComputedStyle(a).overflowX) && a.getBoundingClientRect().right <= W + 1) { inScroller = true; break; }
+      }
+      if (inScroller) continue;
       const p = el.parentElement?.getBoundingClientRect();
       if (p && p.right > W + 1) continue; // sirf sabse upar wala dosh
       out.push(`${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className ?? "").slice(0, 40)} right=${Math.round(r.right)}`);

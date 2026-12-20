@@ -1283,3 +1283,17 @@ textarea:focus-visible {
 .mood-table th, .mood-table td { padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: right; white-space: nowrap; }
 .mood-table th:first-child, .mood-table td:first-child { text-align: left; }
 .mood-table th { color: var(--text-dim); font-weight: 600; }
+
+/* 📰 Khabrein */
+.news-panel { margin: 18px 0 0; padding: 16px; text-align: left; }
+.news-card { max-width: 760px; margin: 0 auto 14px; padding: 14px; text-align: left; }
+.news-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.news-head b { margin-right: auto; }
+.news-topics { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 6px; scrollbar-width: thin; }
+.news-topics .chip { flex: 0 0 auto; }
+.news-list { margin: 4px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; }
+.news-list li { line-height: 1.35; }
+.news-list a { color: var(--text); text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
+.news-list a:hover, .news-list a:focus-visible { text-decoration: underline; }
+.news-meta { display: block; font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+.news-foot { font-size: 11.5px; color: var(--text-dim); margin: 8px 0 0; }

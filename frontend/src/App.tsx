@@ -10,6 +10,8 @@ import type { BriefingReq, Mode as LiveModeState } from "./components/LiveMode";
 import AuraOrb from "./components/AuraOrb";
 import AuroraBg from "./components/AuroraBg";
 import HomeDashboard from "./components/HomeDashboard";
+import NewsPanel, { NewsCard } from "./components/NewsPanel";
+import type { NewsResult } from "./components/NewsPanel";
 import HomeMode from "./components/HomeMode";
 import WakeTrainer from "./components/WakeTrainer";
 import type { OrbState } from "./components/AuraOrb";
@@ -108,6 +110,7 @@ function App({ account, onLogout }: AppProps) {
     }
   }, [theme]);
   const [callCard, setCallCard] = useState<Contact | null>(null);
+  const [newsCard, setNewsCard] = useState<NewsResult | null>(null); // 📰 chat / Live ki khabrein
   const [helpline, setHelpline] = useState(false); // ❤️ crisis: har tab par dikhe
   // 🎙️ Family voice note: pehle "pending" (Aura bol rahi ho toh ruko), phir "playing"
   const [pendingNote, setPendingNote] = useState<VoiceNote | null>(null);
@@ -207,6 +210,7 @@ function App({ account, onLogout }: AppProps) {
     }
     if (r.call) setCallCard(r.call); // 📞 call card
     if (r.open_home) setHomeOpen(true); // 🏠 "ghar ki yaad aa rahi hai" → Home Mode
+    if (r.news) setNewsCard(r.news); // 📰 headlines + links screen par
     if (r.voice_note) {
       // Pehle Aura ka jawab, phir apno ki aawaz
       const note = r.voice_note;
@@ -476,6 +480,7 @@ function App({ account, onLogout }: AppProps) {
           </div>
         )}
         {callCard && <CallCard contact={callCard} onClose={() => setCallCard(null)} />}
+        {newsCard && <NewsCard news={newsCard} onClose={() => setNewsCard(null)} />}
         {/* 🔔 Naya family message: ▶ Suno / 📖 Padho */}
         <NewNoteBanner refresh={newNotes} onPlay={setPendingNote} />
         {tourOpen && <FirstRunTour onDone={finishTour} onGoto={(t) => setTab(t as Tab)} />}
@@ -505,6 +510,7 @@ function App({ account, onLogout }: AppProps) {
       <section className="aura-pane" hidden={tab !== "home"}>
         <HomeDashboard mood={mood} newNotes={newNotes} onGoto={setTab} onPlayFavourites={playFavourites} onOpenHome={openHome} />
         <DailyCard onStart={handleBriefing} liveBusy={liveMode === "awake" || liveMode === "waking"} />
+        <NewsPanel gentle={mood === "sad" || mood === "angry" || mood === "fear"} />
         <div className="glass" style={{ margin: "18px 0 0", padding: 16 }}>
           <div style={{ fontWeight: 700, marginBottom: 10, color: "var(--text-dim)" }}>📷 Mood camera</div>
           <MoodCamera onMood={handleMood} />
@@ -529,6 +535,7 @@ function App({ account, onLogout }: AppProps) {
           onModeChange={setLiveMode}
           onBriefingFailed={runFallbackBriefing}
           onOpenHome={openHome}
+          onNews={setNewsCard}
         />
         {/* 💬 Backup: Live na chale (ya mic/wake word fail) tab bhi type/mic se baat (Hard Rule 1) */}
         <AuraChat faceMood={mood} onResult={handleChat} />

@@ -19,6 +19,7 @@ export type LiveEvent =
   | { type: "call_suggest"; contact: { id: number; name: string; relation: string | null; phone: string }; auto?: boolean }
   | { type: "note_text"; from: string; text: string }
   | { type: "open_home" }
+  | { type: "news"; label: string; items: { title: string; source: string; link: string; published: string | null }[] }
   | { type: "interrupted" }
   | { type: "turn_complete" }
   | { type: "error"; message: string }

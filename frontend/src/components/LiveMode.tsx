@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { NewsResult } from "./NewsPanel";
 import { LiveClient } from "../lib/liveClient";
 import type { LiveEvent } from "../lib/liveClient";
 import { WakeClient } from "../lib/wakeClient";
@@ -28,6 +29,7 @@ type Props = {
   onModeChange?: (m: Mode) => void; // 🔮 orb ke liye
   onBriefingFailed?: (b: BriefingReq) => void; // 🛟 Live na chala → App bina Live ke briefing sunaye
   onOpenHome?: () => void; // 🏠 Aura ne Home Mode khola
+  onNews?: (n: NewsResult) => void; // 📰 asli headlines screen par
 };
 type Line = { from: "you" | "aura"; text: string };
 
@@ -61,7 +63,7 @@ function playDing() {
   }
 }
 
-export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome }: Props) {
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews }: Props) {
   const onFailRef = useRef(onBriefingFailed);
   onFailRef.current = onBriefingFailed;
   const pendingBriefingRef = useRef<BriefingReq | null>(null); // briefing shuru hui par Live abhi juda nahi
@@ -88,6 +90,8 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   onNoteRef.current = onVoiceNote;
   const onHomeRef = useRef(onOpenHome);
   onHomeRef.current = onOpenHome;
+  const onNewsRef = useRef(onNews);
+  onNewsRef.current = onNews;
   const newTurnRef = useRef({ you: true, aura: true });
 
   const modeRef = useRef<Mode>("off");
@@ -299,6 +303,10 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         break;
       case "helpline":
         setHelpline(true);
+        break;
+      case "news":
+        onNewsRef.current?.({ label: e.label, items: e.items }); // 📰
+        resetSleepTimer();
         break;
       case "open_home":
         onHomeRef.current?.(); // 🏠

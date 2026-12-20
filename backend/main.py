@@ -28,6 +28,8 @@ from live import router as live_router
 from memory import log_play
 from memory import router as memory_router
 from moodlog import router as mood_router
+import news
+from news import router as news_router
 from music import MusicError, pick_media, pick_song, search_songs
 import quota
 from privacy import router as privacy_router
@@ -131,6 +133,15 @@ async def chat(body: ChatIn):
         raise HTTPException(502, f"Gemini error: {e.response.text[:300]}")
     if out.get("crisis"):
         return out  # mushkil waqt mein gaana nahi ❤️
+    topic = (out.pop("news_topic", None) or "").strip()
+    if topic:
+        # 📰 Asli headlines, Gemini ki apni nahi. Bhaari mood → dukh wali khabrein hata do
+        lang = "en" if (out.get("language") or "").lower().startswith("en") else "hi"
+        items = await news.headlines(topic, lang, 6, gentle=(out.get("mood") or body.face_mood) in news.HEAVY)
+        out["reply"] = news.spoken(items, topic)
+        out["news"] = {"label": news.label(topic), "items": items}
+        out["play_music"] = out["play_favourites"] = False
+        return out
     if body.no_music:
         print(f"[chat] ⚡🧠 {t_brain:.1f}s ({out.get('model')}) · gaana pehle hi baj raha")
         return out
@@ -174,6 +185,7 @@ app.include_router(wake_router)
 app.include_router(wake_voice_router)  # 🎯 "Hey Aura" apni aawaz mein
 app.include_router(memory_router)
 app.include_router(mood_router)  # 📈 mood history graph
+app.include_router(news_router)  # 📰 khabrein (Google News RSS)
 app.include_router(voice_router)  # 🎙️ family voice notes
 app.include_router(daily_router)  # 🌅 morning / 🌙 night mode
 app.include_router(home_router)  # 🏠 Home Mode: kahani / hausla / kuch naya jaano

@@ -60,6 +60,10 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - read_voice_note: the #id of a family voice note whose words the user wants READ to them ("padho",
   "padh ke sunao", "kya likha hai"). The app puts the exact words into your reply, so just write one short
   intro line. Otherwise 0.
+- news_topic: if the user asks for news / khabar / headlines, put the topic here: "top" for general news, or
+  india, world, sports, tech, business, entertainment, science, health, or a search word ("cricket").
+  The app fetches the REAL headlines and puts them in your reply, so never invent news yourself; write
+  nothing about the news in reply. Otherwise leave it empty.
 - open_home_mode: true if the user asks for Home Mode, or says they miss home / feel lonely and agrees to
   open it. Home Mode is a calm screen with family voice notes, a story, a hausla line, something new to
   learn and one-tap call home. Otherwise false.
@@ -112,6 +116,7 @@ SCHEMA = {
         "play_voice_note": {"type": "INTEGER"},
         "read_voice_note": {"type": "INTEGER"},
         "open_home_mode": {"type": "BOOLEAN"},
+        "news_topic": {"type": "STRING"},
     },
     "required": ["reply", "language", "mood", "song_query", "play_music", "play_favourites", "crisis"],
 }

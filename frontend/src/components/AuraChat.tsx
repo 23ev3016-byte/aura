@@ -3,6 +3,7 @@ import type { Emotion } from "../lib/emotionModel";
 import type { Song } from "./MusicPlayer";
 import type { Contact } from "./HomePanel";
 import type { VoiceNote } from "./VoiceNotes";
+import type { NewsResult } from "./NewsPanel";
 import { API, apiFetch, errorText } from "../lib/api";
 
 
@@ -19,6 +20,7 @@ export type ChatResult = {
   call?: Contact; // "Mummy ko call karo" → call card
   voice_note?: VoiceNote; // "haan sunao" → family voice note
   open_home?: boolean; // 🏠 Home Mode kholo
+  news?: NewsResult; // 📰 asli headlines
 };
 
 type Msg = { from: "you" | "aura"; text: string };

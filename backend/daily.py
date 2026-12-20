@@ -15,6 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 import clock
+import news
 from db import _conn, uid
 from gemini import generate_json
 from memory import (call_note, checkin_note, due_calls, due_checkins, list_facts, mark_checked_in,
@@ -27,12 +28,8 @@ router = APIRouter()
 MORNING_WINDOW_MIN = 4 * 60   # subah ka time + 4 ghante tak "subah" (card dikhega)
 NIGHT_UNTIL = "03:00"         # raat ka time se 3 AM tak "raat" (12 ke baad bhi pichli raat hi ginegi)
 AUTO_START_MIN = 60           # apne aap shuru sirf pehle 1 ghante mein (11 baje app khola toh card, dhamaka nahi)
-NEWS_URL = "https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi"   # Google News, Hindi, India
-NEWS_TTL = 30 * 60
 SLEEP_TIMER_MIN = 30
 KINDS = ("morning", "night")
-
-_news_cache: dict = {"at": 0.0, "items": []}
 
 # Open-Meteo weather codes → seedhe shabd
 WEATHER = {
@@ -120,8 +117,8 @@ def mark_done(kind: str) -> None:
 # ---------- 📰 Khabrein ----------
 
 async def get_news(n: int = 6) -> list[str]:
-    if time.time() - _news_cache["at"] < NEWS_TTL and _news_cache["items"]:
-        return _news_cache["items"][:n]
+    """Briefing ke liye: 'Khabar (Source)' lines. Asli kaam news.py mein (cache, fail pe purana cache)."""
+    return [f"{i['title']} ({i['source']})" if i["source"] else i["title"] for i in await news.headlines("top", "hi", n)]
     try:
         async with httpx.AsyncClient(timeout=8, follow_redirects=True) as c:
             r = await c.get(NEWS_URL, headers={"User-Agent": "Mozilla/5.0 (Aura)"})

@@ -1,4 +1,5 @@
 import asyncio
+import news
 import quota
 import copy
 import json
@@ -176,6 +177,22 @@ TOOLS = [
                                          description="play = the real recording, read = you read the exact words"),
                 },
                 required=["id"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="get_news",
+            description=("Get today's real news headlines (Google News). Use when the user asks for news / khabar / "
+                         "headlines, in general or on a topic. Never make up news yourself."),
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={
+                    "topic": types.Schema(type="STRING", description=(
+                        "top, india, world, sports, tech, business, entertainment, science, health, "
+                        "or any search word like 'cricket' or 'ISRO'. Default top.")),
+                    "lang": types.Schema(type="STRING", description="'hi' for Hindi/Hinglish users, 'en' for English."),
+                    "mood": types.Schema(type="STRING", description=(
+                        "The user's mood right now: happy, neutral, sad, angry, fear. If low, sad/violent news is left out.")),
+                },
             ),
         ),
         types.FunctionDeclaration(
@@ -402,6 +419,16 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                                           "note": "It starts right after you finish speaking. Say just one short line."}
                             else:
                                 result = {"error": "No usable voice note with that id (AI voices need consent and must be switched on)."}
+                        elif fc.name == "get_news":
+                            topic = args.get("topic") or "top"
+                            items = await news.headlines(topic, args.get("lang") or "hi", 6,
+                                                         gentle=(args.get("mood") or "").lower() in news.HEAVY)
+                            await ws.send_json({"type": "news", "label": news.label(topic), "items": items})
+                            result = ({"headlines": [f"{i['title']} ({i['source']})" for i in items],
+                                       "note": ("Tell the 3 most important ones, ONE short simple line each, like a friend "
+                                                "(not a news anchor), only what the headline says. They are also shown on "
+                                                "screen with links. Then ask if they want more.")}
+                                      if items else {"error": "News could not be loaded right now (internet/Google News). Say so honestly."})
                         elif fc.name == "open_home_mode":
                             await ws.send_json({"type": "open_home"})
                             result = {"opened": True}

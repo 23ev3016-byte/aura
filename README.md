@@ -99,6 +99,7 @@ npm test
 | 🏡 Home Mode | For when you miss home. Tap the **🏡 Home Mode** tile, show the 🤙 "call me" hand sign (gestures on), air-write **ghar / home / maa**, or just tell Aura "ghar ki yaad aa rahi hai". Inside: 🎙️ a family voice note, 📖 a new story read aloud, 💪 one hausla line, 🌍 something new from "on this day" on Wikipedia (with the source link), 📞 one-tap call home, 🎵 songs. |
 | 🎨 Fun | Emoji, colours, doodles, photo OCR (lyrics or playlists) with **📸 Camera se padho** for live capture, air-writing, hand gestures, and 📳 shake the phone for the next song. One camera stream is shared by everything; the mood camera has an on/off switch. |
 | 👨‍👩‍👦 Apne log | Contacts (.vcf import), call or WhatsApp card, family voice notes, AI voice clips (labelled). AI clips need a recorded **🤝 Ijaazat (consent)** from that person first; a switch turns them off any time, and **🚫 Ijaazat wapas** deletes them. |
+| 🏠 Home → 📰 Khabrein | Real headlines from Google News: pick a topic (Aaj, Desh, Duniya, Khel, Tech, Bollywood...), switch हिं / EN, tap a headline for the full story, or 🔊 Suno to hear the top 3. Or just ask Aura "aaj ki khabar sunao" / "cricket ki news" in Live or the chat box. When your mood looks low, sad and violent headlines are hidden. |
 | 🧠 Yaadein → 📈 Mood ka safar | A graph of how your mood went day by day (7 / 14 / 30 days): 😊 khush, 😌 shaant, 😔 bhaari moments, counted from songs and chats whose mood was known. Hover or tab onto a day for its numbers; **🔢 Table** shows the same data as a table. |
 | 🧠 Yaadein | What Aura remembers. Add, edit or delete facts, download all your data as JSON, or tap **Sab bhool jao** to wipe memories and history. |
 
@@ -194,3 +195,12 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] 7 din / 14 din / 30 din change the range; 🔢 Table shows the same numbers as rows.
 - [ ] New user with no plays or chats: a short "Abhi koi data nahi" note, no empty chart.
 - [ ] Phone (390 px): nothing sticks out sideways (`npm run ui:check`).
+
+## Manual test checklist (news)
+
+- [ ] Home: 📰 Khabrein shows 6 headlines with source and "x ghante pehle"; topic chips change them; हिं / EN switches language; a headline opens the story in a new tab.
+- [ ] 🔊 Suno reads the top 3; ⏹ Roko stops.
+- [ ] Chat box: "aaj ki khabar sunao" → Aura reads 3 real headlines and a 📰 card appears with links. "cricket ki news" → cricket headlines.
+- [ ] Live: "Hey Aura, khabar sunao" → Aura tells 3 in short lines and the same card appears.
+- [ ] Sad face on the mood camera → Home shows "💛 ... dukh wali khabrein chhupa di hain" and no death/accident headlines.
+- [ ] No internet: "Abhi khabrein nahi mil paayi", nothing crashes.
