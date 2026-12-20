@@ -17,3 +17,11 @@ typing_extensions==4.16.0
 uvicorn==0.55.0
 watchfiles==1.3.0
 websockets==17.4
+
+# AI, audio and HTTP libraries used by the backend
+google-genai
+httpx
+numpy
+faster-whisper
+openwakeword
+python-multipart
