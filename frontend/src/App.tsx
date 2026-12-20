@@ -18,6 +18,8 @@ import FunPanel from "./components/FunPanel";
 import GestureControl from "./components/GestureControl";
 import type { GestureAction } from "./components/GestureControl";
 import MemoryPage from "./components/MemoryPage";
+import NewNoteBanner from "./components/NewNoteBanner";
+import FirstRunTour from "./components/FirstRunTour";
 import HomePanel, { CallCard } from "./components/HomePanel";
 import type { Contact } from "./components/HomePanel";
 import { noteUrl } from "./components/VoiceNotes";
@@ -147,6 +149,24 @@ function App({ account, onLogout }: AppProps) {
     const t = window.setTimeout(() => setShakeMsg(null), 2500);
     return () => window.clearTimeout(t);
   }, [shakeMsg]);
+  // 👋 Naye user (owner #1 nahi) ko ek baar chhota tour
+  const tourKey = `aura_tour_done_${account?.id ?? 0}`;
+  const [tourOpen, setTourOpen] = useState(() => {
+    if (!account || account.id === 1) return false;
+    try {
+      return !localStorage.getItem(tourKey);
+    } catch {
+      return false;
+    }
+  });
+  const finishTour = useCallback(() => {
+    setTourOpen(false);
+    try {
+      localStorage.setItem(tourKey, "1");
+    } catch {
+      /* private mode */
+    }
+  }, [tourKey]);
   const [homeOpen, setHomeOpen] = useState(false); // 🏠 Home Mode (tile / 🤙 / hawa mein "ghar" / voice)
   const openHome = useCallback(() => setHomeOpen(true), []);
   const closeHome = useCallback(() => setHomeOpen(false), []);
@@ -456,6 +476,9 @@ function App({ account, onLogout }: AppProps) {
           </div>
         )}
         {callCard && <CallCard contact={callCard} onClose={() => setCallCard(null)} />}
+        {/* 🔔 Naya family message: ▶ Suno / 📖 Padho */}
+        <NewNoteBanner refresh={newNotes} onPlay={setPendingNote} />
+        {tourOpen && <FirstRunTour onDone={finishTour} onGoto={(t) => setTab(t as Tab)} />}
         {playingNote && (
           <div
             style={{

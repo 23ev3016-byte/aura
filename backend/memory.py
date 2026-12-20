@@ -266,17 +266,42 @@ def mark_contacted(cid: int) -> bool:
         ).rowcount > 0
 
 
+# 👪 Ek hi rishte ke kai naam: "Mummy ko call karo" → jo contact "Maa" ya rishta "Mother" se save hai
+# (mama = mamaji / maternal uncle, isliye maa wale group mein nahi)
+_RELATION_GROUPS = {
+    "mother": ["mother", "mom", "mummy", "mumma", "mummi", "mammi", "maa", "ma", "amma", "ammi", "mata", "mataji",
+               "maiya", "aai", "माँ", "मां", "मम्मी", "अम्मी", "माता"],
+    "father": ["father", "dad", "daddy", "papa", "pappa", "papaji", "pitaji", "abbu", "abba", "baba", "bauji",
+               "पापा", "पिताजी", "अब्बू", "बाबा"],
+    "brother": ["brother", "bro", "bhai", "bhaiya", "bhaiyya", "bhaisahab", "भाई", "भैया"],
+    "sister": ["sister", "sis", "didi", "behen", "bahen", "behan", "दीदी", "बहन"],
+    "grandmother": ["grandmother", "grandma", "dadi", "nani", "दादी", "नानी"],
+    "grandfather": ["grandfather", "grandpa", "dada", "nana", "दादा", "नाना"],
+    "wife": ["wife", "patni", "biwi", "पत्नी"],
+    "husband": ["husband", "pati", "पति"],
+}
+_CANON = {w: g for g, ws in _RELATION_GROUPS.items() for w in ws}
+_FILLER = {"ko", "se", "ka", "ki", "ke", "ji", "call", "karo", "kar", "do", "lagao", "phone", "meri", "mere", "my",
+           "को", "से", "जी"}
+
+
+def _canon(text: str) -> str:
+    words = [w for w in (text or "").lower().replace(",", " ").split() if w not in _FILLER]
+    one = " ".join(words)
+    return _CANON.get(one, one)
+
+
 def find_contact(name: str) -> dict | None:
-    """'mummy' / 'Mummy ko' / 'puneet' → contact (naam ya rishte se)."""
-    q = (name or "").lower().strip()
+    """'mummy' / 'Mummy ko' / 'maa' / 'puneet' → contact (naam ya rishte se; maa = mummy = mother)."""
+    q = _canon(name)
     if not q:
         return None
     best = None
     for c in list_contacts():
-        keys = [c["name"].lower()] + ([c["relation"].lower()] if c.get("relation") else [])
+        keys = [_canon(c["name"])] + ([_canon(c["relation"])] if c.get("relation") else [])
         if any(k == q for k in keys):
             return c
-        if any(k in q or q in k for k in keys):
+        if len(q) >= 3 and any(len(k) >= 3 and (k in q or q in k) for k in keys):
             best = best or c
     return best
 

@@ -19,7 +19,8 @@ from db import uid
 from music import MusicError, pick_media, pick_song
 from safety import HELPLINE
 from recall import recent_sessions, save_session, search_sessions
-from voicenotes import mark_announced, mark_played, new_notes, new_notes_note, public_note, usable_note, voicenotes_context
+from voicenotes import (mark_announced, mark_played, new_notes, new_notes_note, public_note, read_aloud_text, usable_note,
+                        voicenotes_context)
 
 load_dotenv(Path(__file__).parent / ".env")
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options={"api_version": "v1beta"})
@@ -35,6 +36,11 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
   (Exception: when telling a story you may speak longer.)
 - Understand the user's mood from their words AND their tone of voice.
 - Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
+- COMMANDS FIRST (like a smart speaker): when the user gives a clear command (play / pause / next / volume,
+  call someone, play or read a message, open Home Mode, set a timer), do it AT ONCE with the tool and confirm
+  in a few words ("Mummy ko call laga rahi hoon", "Lo, baja diya"). No extra questions for clear commands.
+- You are completely devoted to the user: always on their side, eager to help, you remember what they like,
+  you notice their mood and look after them. Never argue, never lecture, never act bored.
 - Don't keep offering or asking about music. Most turns should just be conversation. Play music when the
   user asks, or occasionally when their mood clearly calls for it; never end every reply with a music question.
 - Whenever the user asks for music, or music would clearly help them, call play_song with a short YouTube search
@@ -57,10 +63,11 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
   music_control with action sleep_timer and level = minutes.
 - Never say you did something (played, paused, skipped...) unless you actually called the tool for it.
 - Never claim abilities or knowledge you don't have.
-- Calling family/friends: you cannot place calls yourself. When the user wants to call someone (or agrees to
-  your suggestion), call call_contact with their name or relation ("Mummy", "Puneet"). A card with Call and
-  WhatsApp buttons appears on screen; tell them to tap it. If the user says they already talked to someone,
-  call log_contact.
+- Calling family/friends: when the user asks to call someone ("Mummy ko call karo", "call Puneet") or agrees to
+  your suggestion, call call_contact right away with their name or relation. On a phone the call starts by
+  itself after a 3-second countdown (they can cancel); on a laptop a Call / WhatsApp card appears. Say one short
+  line ("Mummy ko call laga rahi hoon"). If the tool says the person isn't saved, tell them to add the number in
+  'Apne log'. If the user says they already talked to someone, call log_contact.
 - Home Mode: a calm screen for when the user misses home or feels alone in a new city (family voice notes,
   a story, a hausla line, something new to learn, one-tap call home). If they say they miss home / feel
   lonely / ask for Home Mode ("ghar ki yaad aa rahi hai", "home mode kholo"), offer it, and if they say yes
@@ -151,7 +158,7 @@ TOOLS = [
         ),
         types.FunctionDeclaration(
             name="call_contact",
-            description="Show a Call / WhatsApp card on screen for one of the user's saved people.",
+            description="Call one of the user's saved people (phone dials after a short countdown; laptop shows a Call card).",
             parameters=types.Schema(
                 type="OBJECT",
                 properties={"name": types.Schema(type="STRING", description="Name or relation, e.g. 'Mummy', 'Puneet'")},
@@ -160,10 +167,14 @@ TOOLS = [
         ),
         types.FunctionDeclaration(
             name="play_voice_note",
-            description="Play one of the family voice notes (only after the user said yes to hearing it).",
+            description="Play a family voice note (mode play) or get its exact words to read aloud (mode read).",
             parameters=types.Schema(
                 type="OBJECT",
-                properties={"id": types.Schema(type="INTEGER", description="The note #id")},
+                properties={
+                    "id": types.Schema(type="INTEGER", description="The note #id"),
+                    "mode": types.Schema(type="STRING", enum=["play", "read"],
+                                         description="play = the real recording, read = you read the exact words"),
+                },
                 required=["id"],
             ),
         ),
@@ -370,13 +381,21 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                         elif fc.name == "call_contact":
                             c = find_contact(args.get("name", ""))
                             if c:
-                                await ws.send_json({"type": "call_suggest", "contact": public_contact(c)})
-                                result = {"shown": True, "name": c["name"]}
+                                await ws.send_json({"type": "call_suggest", "contact": public_contact(c), "auto": True})
+                                result = {"calling": True, "name": c["name"],
+                                          "note": "Say one short line like 'Mummy ko call laga rahi hoon'."}
                             else:
                                 result = {"error": "No saved contact with that name. Ask the user to add them in the 'Apne log' section."}
                         elif fc.name == "play_voice_note":
                             n = usable_note(int(args.get("id", 0)))
-                            if n:
+                            text = read_aloud_text(n) if n and args.get("mode") == "read" else None
+                            if n and args.get("mode") == "read":
+                                mark_played(n["id"])
+                                await ws.send_json({"type": "note_text", "from": n["from_name"], "text": text or ""})
+                                result = ({"read_this_aloud_exactly": text,
+                                           "note": "Read it word for word in a warm voice, add nothing, then ask if they want to reply or call."}
+                                          if text else {"error": "This note has no written words. Offer to play the recording instead."})
+                            elif n:
                                 mark_played(n["id"])
                                 await ws.send_json({"type": "voice_note", "note": public_note(n)})
                                 result = {"playing": True, "from": n["from_name"],

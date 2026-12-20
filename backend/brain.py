@@ -16,7 +16,8 @@ from db import uid
 from safety import CRISIS_REPLY, HELPLINE, looks_like_crisis
 from recall import chat_add, flush_chat, recent_sessions, search_sessions
 from gemini import hedged
-from voicenotes import mark_announced, mark_played, new_notes, new_notes_note, public_note, usable_note, voicenotes_context
+from voicenotes import (mark_announced, mark_played, new_notes, new_notes_note, public_note, read_aloud_text, usable_note,
+                        voicenotes_context)
 
 load_dotenv(Path(__file__).parent / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
@@ -35,6 +36,9 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
   (Exception: a story you tell yourself.)
 - Work out the user's mood mainly from their words. The camera face mood is only a hint and can be wrong.
 - Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
+- COMMANDS FIRST (like a smart speaker): for a clear command (play, call someone, play or read a message,
+  open Home Mode) fill the matching field and confirm in a few words. No extra questions for clear commands.
+- You are completely devoted to the user: always on their side, eager to help, you remember what they like.
 - song_query: a short YouTube search phrase for songs that fit what the user asked for or needs right now.
   Default to Hindi/Bollywood unless the user asks for something else.
 - play_kind: "story" or "podcast" when the user asks to play a known story/series/audiobook or a podcast
@@ -48,10 +52,14 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
   Describe the vibe instead ("kuch sukoon wala lagati hoon").
 - Never claim you did something or can do something unless this app actually does it.
 - call_contact: if the user wants to call one of their saved people, put that person's name/relation here
-  (the app shows Call / WhatsApp buttons; you cannot dial yourself). Otherwise leave it empty.
+  (on a phone the app dials after a 3-second countdown; on a laptop it shows a Call card). Reply in a few
+  words ("Mummy ko call laga rahi hoon"). Otherwise leave it empty.
 - talked_to: if the user says they already talked to one of their people, put that name here.
-- play_voice_note: the #id of a family voice note to play ONLY if the user just said yes to hearing it
-  (or directly asked for it). Otherwise 0.
+- play_voice_note: the #id of a family voice note to play (the real recording) ONLY if the user just said yes
+  to hearing it or asked for it ("Mummy ka message sunao"). Otherwise 0.
+- read_voice_note: the #id of a family voice note whose words the user wants READ to them ("padho",
+  "padh ke sunao", "kya likha hai"). The app puts the exact words into your reply, so just write one short
+  intro line. Otherwise 0.
 - open_home_mode: true if the user asks for Home Mode, or says they miss home / feel lonely and agrees to
   open it. Home Mode is a calm screen with family voice notes, a story, a hausla line, something new to
   learn and one-tap call home. Otherwise false.
@@ -102,6 +110,7 @@ SCHEMA = {
         "call_contact": {"type": "STRING"},
         "talked_to": {"type": "STRING"},
         "play_voice_note": {"type": "INTEGER"},
+        "read_voice_note": {"type": "INTEGER"},
         "open_home_mode": {"type": "BOOLEAN"},
     },
     "required": ["reply", "language", "mood", "song_query", "play_music", "play_favourites", "crisis"],
@@ -164,6 +173,20 @@ def _apply_contacts(out: dict) -> None:
         c = find_contact(name)
         if c:
             out["call"] = public_contact(c)
+            out["play_music"] = False  # call ke waqt gaana nahi
+        else:  # number hi nahi hai → jhooth-mooth "call laga rahi hoon" na bole
+            out["reply"] = (f"{name} ka number mere paas nahi hai. 'Apne log' tab mein jod do, "
+                            "phir bas bolna aur main call laga dungi.")
+    rid = int(out.pop("read_voice_note", 0) or 0)
+    if rid:
+        n = usable_note(rid)
+        text = read_aloud_text(n) if n else None
+        if text:
+            mark_played(n["id"])
+            out["reply"] = text  # 📖 asli shabd, Gemini ke apne nahi
+            out["play_music"] = False  # padhte waqt gaana nahi
+        else:
+            out["reply"] = "Is message ke likhe hue shabd mere paas nahi hain. Recording suna doon?"
     nid = int(out.pop("play_voice_note", 0) or 0)
     if nid:
         n = usable_note(nid)

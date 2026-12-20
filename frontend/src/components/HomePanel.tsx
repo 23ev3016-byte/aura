@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { parseVcf } from "../lib/vcard";
 import type { VCardContact } from "../lib/vcard";
 import VoiceNotes from "./VoiceNotes";
@@ -44,8 +44,41 @@ export function CallButtons({ c }: { c: Contact }) {
   );
 }
 
-// Aura ne "Mummy ko call karo" suna → ye card screen par
+const DIAL_SECONDS = 3;
+
+// Aura ne "Mummy ko call karo" suna → phone par 3 sec ki ulti ginti, phir call (✕ = ruk jao). Laptop par sirf card.
 export function CallCard({ contact, onClose }: { contact: Contact; onClose: () => void }) {
+  const [left, setLeft] = useState(IS_MOBILE ? DIAL_SECONDS : -1); // -1 = ulti ginti nahi
+  const dialedRef = useRef(false);
+  useEffect(() => {
+    if (left < 0) return;
+    if (left === 0) {
+      if (!dialedRef.current) {
+        dialedRef.current = true;
+        markCalled(contact.id);
+        // Browser bina tap ke call kholne de toh seedha dialer; na de toh neeche bada 📞 button hai
+        window.location.href = `tel:${contact.phone}`;
+      }
+      return;
+    }
+    const t = window.setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [left, contact]);
+
+  if (left > 0) {
+    return (
+      <div className="call-countdown-wrap">
+      <div className="call-countdown" role="alertdialog" aria-label={`${contact.name} ko call`}>
+        <div style={{ fontSize: 18 }}>
+          📞 <b>{contact.name}</b>
+          {contact.relation ? <span style={{ opacity: 0.75 }}> ({contact.relation})</span> : null} ko call laga rahi hoon…
+        </div>
+        <div className="call-count">{left}</div>
+        <button onClick={onClose} className="chip" style={{ padding: "10px 22px" }}>✕ Ruko, mat lagao</button>
+      </div>
+      </div>
+    );
+  }
   return (
     <div
       style={{
@@ -56,7 +89,8 @@ export function CallCard({ contact, onClose }: { contact: Contact; onClose: () =
     >
       <span style={{ fontSize: 18 }}>
         🏠 <b>{contact.name}</b>
-        {contact.relation ? <span style={{ opacity: 0.7 }}> ({contact.relation})</span> : null} ko call karein?
+        {contact.relation ? <span style={{ opacity: 0.7 }}> ({contact.relation})</span> : null}
+        {left === 0 ? " · call nahi khula? Yahan dabao 👉" : " ko call karein?"}
       </span>
       <CallButtons c={contact} />
       <button onClick={onClose} style={{ ...btn, background: "var(--chip)", color: "var(--text)", marginLeft: "auto" }}>

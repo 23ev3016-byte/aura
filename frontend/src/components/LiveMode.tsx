@@ -285,7 +285,16 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         resetSleepTimer();
         break;
       case "call_suggest":
-        onCallRef.current(e.contact); // 📞 card screen par, button user dabayega
+        onCallRef.current(e.contact); // 📞 phone par ulti ginti ke baad call, laptop par card
+        resetSleepTimer();
+        break;
+      case "note_text":
+        // 📖 Aura jo message padh rahi hai, wahi shabd screen par bhi
+        if (e.text) {
+          newTurnRef.current.aura = true;
+          append("aura", "📖 " + e.text);
+          newTurnRef.current.aura = true;
+        }
         resetSleepTimer();
         break;
       case "helpline":

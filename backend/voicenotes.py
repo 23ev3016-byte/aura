@@ -197,13 +197,24 @@ def mark_announced(ids: list[int]) -> None:
             con.executemany("UPDATE voice_notes SET announced_at=? WHERE id=? AND user_id=?", [(time.time(), i, u) for i in ids])
 
 
+def read_aloud_text(n: dict) -> str | None:
+    """📖 "Padho": note ka asli likha hua (transcript) — Aura shabd-ba-shabd bolti hai, apni taraf se kuch nahi."""
+    said = " ".join((n.get("transcript") or "").split())
+    if not said:
+        return None
+    ai = " (ye AI aawaz wala clip hai, asli recording nahi)" if n.get("is_ai") else ""
+    return f'{n["from_name"]} ka message{ai}: "{said}"'
+
+
 def new_notes_note(items: list[dict]) -> str:
     lines = "\n".join(f"  [note #{n['id']}] from {n['from_name']}, sent {_when(n.get('sent_at') or n['created_at'])}"
                       for n in items)
     return (
         "NEW VOICE NOTES (the user hasn't heard these yet):\n" + lines +
-        "\nTell the user like a notification, e.g. 'Mummy ne 11 Dec ko ek naya voice note bheja hai, sunoge?'."
-        " If they say yes, call play_voice_note."
+        "\nTell the user like a notification, naming the family member, e.g. 'Aapke parivaar se Mummy ka ek naya"
+        " message aaya hai (11 Dec ka). Sunoge, ya main padh ke sunaun?'. If they want to hear it ('sunao', 'haan',"
+        " 'play') → play_voice_note with mode play. If they want it read ('padho', 'padh ke sunao', 'kya likha hai')"
+        " → play_voice_note with mode read."
     )
 
 
@@ -226,7 +237,9 @@ def voicenotes_context() -> str:
         "\nThese are mood-lifters. Read the user's mood (words + tone): when it matches a note (low → 'sad',"
         " needs a push → 'motivation', anxious → 'stress', missing home → 'homesick', happy → 'celebrate'), first ASK warmly, e.g. 'Mummy ne tumhare liye kuch kaha tha, sunoge?'. Only if they say yes,"
         " call play_voice_note with its id. Offer at most once per conversation unless the user asks. Never make up"
-        " what a note says; you only know the transcript above."
+        " what a note says; you only know the transcript above. The user can also ask any time: 'Mummy ka message"
+        " sunao' (mode play: the real recording) or 'Mummy ka message padho' (mode read: you read the exact words)."
+        " For a person with several notes, pick the newest unless they say which."
     ) + (_ai_context(ai) if ai else "")
 
 
