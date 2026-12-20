@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { GESTURE_EMOJI, classify, getRecognizer, openCamera } from "../lib/hands";
+import { GESTURE_EMOJI, classify, connectCamera, getRecognizer } from "../lib/hands";
 import type { HandGesture } from "../lib/hands";
 
 export type GestureAction =
@@ -33,7 +33,7 @@ export default function GestureControl({ onAction }: { onAction: (a: GestureActi
   const [last, setLast] = useState<string | null>(null);
 
   useEffect(() => {
-    let stream: MediaStream | null = null;
+    let stopCam: (() => void) | null = null;
     let raf = 0;
     let cancelled = false;
     let lastT = 0;
@@ -46,8 +46,12 @@ export default function GestureControl({ onAction }: { onAction: (a: GestureActi
       try {
         const rec = await getRecognizer("gestures", 2);
         if (cancelled || !videoRef.current) return;
-        stream = await openCamera(videoRef.current);
-        if (cancelled) return;
+        const stop = await connectCamera(videoRef.current);
+        if (cancelled) {
+          stop();
+          return;
+        }
+        stopCam = stop;
         setStatus("✋ Gestures on");
         const loop = (t: number) => {
           raf = requestAnimationFrame(loop);
@@ -82,7 +86,7 @@ export default function GestureControl({ onAction }: { onAction: (a: GestureActi
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
-      stream?.getTracks().forEach((t) => t.stop());
+      stopCam?.();
     };
   }, []);
 

@@ -26,6 +26,7 @@ import type { Emotion } from "./lib/emotionModel";
 import { onTtsSpeaking, speak } from "./lib/djVoice";
 import type { Quick } from "./components/FunPanel";
 import { API, apiFetch } from "./lib/api";
+import { startShake } from "./lib/shake";
 import type { Account } from "./components/AuthGate";
 
 type Health = { status: string; message: string };
@@ -101,6 +102,34 @@ function App({ account, onLogout }: AppProps) {
   const [newNotes, setNewNotes] = useState(0); // 🔔 bina sune voice notes
   const [briefing, setBriefing] = useState<BriefingReq | null>(null); // 🌅/🌙
   const [gesturesOn, setGesturesOn] = useState(false); // ✋
+  // 📳 Phone hilao = agla gaana
+  const [shakeOn, setShakeOn] = useState(false);
+  const [shakeMsg, setShakeMsg] = useState<string | null>(null);
+  const stopShakeRef = useRef<(() => void) | null>(null);
+  const toggleShake = useCallback(() => {
+    if (stopShakeRef.current) {
+      stopShakeRef.current();
+      stopShakeRef.current = null;
+      setShakeOn(false);
+      return;
+    }
+    startShake(() => {
+      setControl({ id: Date.now(), action: "next" });
+      setShakeMsg("📳 Agla gaana");
+      navigator.vibrate?.(60);
+    })
+      .then((stop) => {
+        stopShakeRef.current = stop;
+        setShakeOn(true);
+      })
+      .catch((e) => setShakeMsg("❌ " + (e instanceof Error ? e.message : String(e))));
+  }, []);
+  useEffect(() => () => stopShakeRef.current?.(), []);
+  useEffect(() => {
+    if (!shakeMsg) return;
+    const t = window.setTimeout(() => setShakeMsg(null), 2500);
+    return () => window.clearTimeout(t);
+  }, [shakeMsg]);
   const [homeOpen, setHomeOpen] = useState(false); // 🏠 Home Mode (tile / 🤙 / hawa mein "ghar" / voice)
   const openHome = useCallback(() => setHomeOpen(true), []);
   const closeHome = useCallback(() => setHomeOpen(false), []);
@@ -378,6 +407,8 @@ function App({ account, onLogout }: AppProps) {
             </div>
           )}
           {gesturesOn && <div>✋ gestures on</div>}
+          {shakeOn && <div>📳 shake on</div>}
+          {shakeMsg && <div>{shakeMsg}</div>}
         </div>
       </header>
 
@@ -457,7 +488,7 @@ function App({ account, onLogout }: AppProps) {
 
       {tab === "fun" && (
         <section className="aura-pane">
-          <FunPanel onChat={chatSend} onPlaySong={handleListSong} gesturesOn={gesturesOn} setGesturesOn={setGesturesOn} onOpenHome={openHome} />
+          <FunPanel onChat={chatSend} onPlaySong={handleListSong} gesturesOn={gesturesOn} setGesturesOn={setGesturesOn} onOpenHome={openHome} shakeOn={shakeOn} onToggleShake={toggleShake} />
         </section>
       )}
       {tab === "log" && (

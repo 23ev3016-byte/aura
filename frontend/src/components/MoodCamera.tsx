@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FaceDetector, FilesetResolver } from "@mediapipe/tasks-vision";
 import { EMOTIONS, loadEmotionModel, predictEmotion } from "../lib/emotionModel";
+import { connectCamera } from "../lib/camera";
 import type { Emotion, EmotionScores } from "../lib/emotionModel";
 
 const EMOJI: Record<Emotion, string> = {
@@ -13,17 +14,40 @@ const topEmotion = (s: EmotionScores) =>
 
 type Props = { onMood?: (mood: Emotion, scores: EmotionScores) => void };
 
+// 🔒 Camera band/chalu ki pasand yaad rahe
+function savedOn() {
+  try {
+    return localStorage.getItem("aura_mood_cam") !== "off";
+  } catch {
+    return true;
+  }
+}
+
 export default function MoodCamera({ onMood }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const onMoodRef = useRef(onMood);
   onMoodRef.current = onMood;
 
+  const [on, setOn] = useState(savedOn);
   const [status, setStatus] = useState("⏳ Models load ho rahe hain...");
   const [scores, setScores] = useState<EmotionScores | null>(null);
 
+  function toggle() {
+    const next = !on;
+    setOn(next);
+    if (!next) setScores(null);
+    setStatus(next ? "⏳ Models load ho rahe hain..." : "");
+    try {
+      localStorage.setItem("aura_mood_cam", next ? "on" : "off");
+    } catch {
+      /* chalega */
+    }
+  }
+
   useEffect(() => {
+    if (!on) return;
     let cancelled = false;
-    let stream: MediaStream | null = null;
+    let stopCam: (() => void) | null = null;
     let detector: FaceDetector | null = null;
     let timer = 0;
     let busy = false;
@@ -48,19 +72,20 @@ export default function MoodCamera({ onMood }: Props) {
 
         // 3) Camera
         setStatus("📷 Camera ki permission do...");
-        stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+        const stop = await connectCamera(videoRef.current!); // 📷 poore app ka ek hi camera
         if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop());
+          stop();
           return;
         }
-        const video = videoRef.current!;
-        video.srcObject = stream;
-        await video.play();
+        stopCam = stop;
         setStatus("");
         timer = window.setInterval(tick, 200); // 5 baar per second
       } catch (err) {
         console.error(err);
-        setStatus("❌ " + (err instanceof Error ? err.message : String(err)));
+        const m = err instanceof Error ? err.message : String(err);
+        setStatus(/denied|permission|NotAllowed/i.test(m)
+          ? "🚫 Camera ki permission nahi mili — mood ke bina bhi Aura chalti hai (voice / chat se)"
+          : /NotFound|Requested device/i.test(m) ? "📷 Camera nahi mila — voice / chat se baat karo" : "❌ " + m);
       }
     }
 
@@ -95,12 +120,21 @@ export default function MoodCamera({ onMood }: Props) {
     return () => {
       cancelled = true;
       clearInterval(timer);
-      stream?.getTracks().forEach((t) => t.stop());
+      stopCam?.();
       detector?.close();
     };
-  }, []);
+  }, [on]);
 
   const top = scores ? topEmotion(scores) : null;
+
+  if (!on) {
+    return (
+      <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
+        <span>📷 Mood camera band hai · Aura tumhari baaton se mood samjhegi</span>
+        <button className="chip" onClick={toggle} style={{ padding: "8px 14px", cursor: "pointer" }}>Chalu karo</button>
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: "flex", gap: 24, justifyContent: "center", alignItems: "flex-start", flexWrap: "wrap" }}>
@@ -113,6 +147,9 @@ export default function MoodCamera({ onMood }: Props) {
       <div style={{ minWidth: 240, textAlign: "left" }}>
         {top && <h2 style={{ fontSize: 40, margin: "0 0 12px" }}>{EMOJI[top]} {top}</h2>}
         {status && <p>{status}</p>}
+        <button className="chip" onClick={toggle} style={{ padding: "6px 12px", cursor: "pointer", marginBottom: 8 }}>
+          📷 Camera band karo
+        </button>
         {scores &&
           EMOTIONS.map((e) => (
             <div key={e} style={{ display: "flex", alignItems: "center", gap: 8, margin: "4px 0" }}>

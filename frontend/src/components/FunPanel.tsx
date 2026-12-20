@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import type { ChatResult } from "./AuraChat";
 import type { Song } from "./MusicPlayer";
 import { GESTURE_MAP } from "./GestureControl";
-import { GESTURE_EMOJI, fingerOut, getRecognizer, onlyIndexOut, openCamera } from "../lib/hands";
+import { GESTURE_EMOJI, connectCamera, fingerOut, getRecognizer, onlyIndexOut } from "../lib/hands";
 import { API, apiFetch } from "../lib/api";
+import { shakeSupported } from "../lib/shake";
+import { isHomeWord } from "../lib/homeWords";
 
 
 type Tab = "emoji" | "colour" | "doodle" | "photo" | "air" | "gestures" | "list";
@@ -39,13 +41,10 @@ type Props = {
   gesturesOn: boolean;
   setGesturesOn: (on: boolean) => void;
   onOpenHome: () => void;
+  shakeOn: boolean;
+  onToggleShake: () => void; // click ke andar hi (iPhone permission)
 };
 
-// ✍️ Hawa mein ye shabd likho → Home Mode khule
-const HOME_WORDS = /^(home|ghar|ghr|maa|ma|mom|mummy|mumma|mama|papa|family|घर|माँ|मां|मम्मी)$/i;
-function isHomeWord(text: string | undefined) {
-  return !!text && HOME_WORDS.test(text.trim().replace(/[^\p{L}\p{M}]/gu, ""));
-}
 
 const btn: React.CSSProperties = {
   padding: "8px 14px", borderRadius: 999, border: "none", fontWeight: 700, cursor: "pointer",
@@ -131,7 +130,7 @@ async function vision(image: string, mode: "doodle" | "photo" | "airwrite"): Pro
   return j;
 }
 
-export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn, onOpenHome }: Props) {
+export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn, onOpenHome, shakeOn, onToggleShake }: Props) {
   const [tab, setTab] = useState<Tab>("emoji");
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState<string | null>(null);
@@ -269,6 +268,14 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
                 </div>
               ))}
             </div>
+            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
+              <button onClick={onToggleShake} disabled={!shakeSupported()} style={shakeOn ? btn : primary}>
+                {shakeOn ? "⏹ Shake band karo" : "📳 Phone hilao = agla gaana"}
+              </button>
+              <span style={{ opacity: 0.7, fontSize: 13 }}>
+                {shakeSupported() ? "Phone ko 2-3 baar zor se hilao → agla gaana. Camera nahi lagta." : "Ye sirf phone par chalta hai."}
+              </span>
+            </div>
           </>
         )}
 
@@ -364,9 +371,59 @@ function Doodle({ busy, onSend }: { busy: boolean; onSend: (img: string) => void
 }
 
 // ---------- 📷 Photo / OCR ----------
+// 📸 Live camera se padhna: phone par peeche wala camera, laptop par webcam → ek click mein photo
+function CameraSnap({ onShot, onClose }: { onShot: (img: string) => void; onClose: () => void }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [status, setStatus] = useState("📷 Camera khul raha hai...");
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let stopCam: (() => void) | null = null;
+    connectCamera(videoRef.current!, "environment")
+      .then((stop) => {
+        if (cancelled) return stop();
+        stopCam = stop;
+        setStatus("Page ko frame mein seedha rakho, roshni achhi ho, phir 📸 dabao");
+        setReady(true);
+      })
+      .catch((e) => {
+        const m = e instanceof Error ? e.message : String(e);
+        setStatus(/denied|permission|NotAllowed/i.test(m) ? "🚫 Camera ki permission nahi mili — 📁 Photo chuno se file do" : "❌ " + m);
+      });
+    return () => {
+      cancelled = true;
+      stopCam?.();
+    };
+  }, []);
+
+  function snap() {
+    const v = videoRef.current;
+    if (!v || !v.videoWidth) return;
+    const k = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(v.videoWidth * k);
+    c.height = Math.round(v.videoHeight * k);
+    c.getContext("2d")!.drawImage(v, 0, 0, c.width, c.height);
+    onShot(c.toDataURL("image/jpeg", 0.88));
+  }
+
+  return (
+    <div style={{ marginTop: 10 }}>
+      <video ref={videoRef} muted playsInline style={{ width: "100%", maxHeight: 360, borderRadius: 12, background: "#000", objectFit: "contain" }} />
+      <p style={{ margin: "6px 0", fontSize: 13, opacity: 0.8 }}>{status}</p>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button disabled={!ready} onClick={snap} style={primary}>📸 Photo lo</button>
+        <button onClick={onClose} style={btn}>✕ Camera band</button>
+      </div>
+    </div>
+  );
+}
+
 function Photo({ busy, onSend }: { busy: boolean; onSend: (img: string) => void }) {
   const [img, setImg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [live, setLive] = useState(false);
 
   async function load(file: File | Blob | null | undefined) {
     if (!file) return;
@@ -394,9 +451,12 @@ function Photo({ busy, onSend }: { busy: boolean; onSend: (img: string) => void 
   return (
     <>
       <p style={{ margin: "0 0 8px", opacity: 0.7 }}>
-        Diary/shayari ka page, gaane ke lyrics, ya kisi playlist ka screenshot — photo chuno ya <b>Ctrl+V</b> se paste karo 📷
+        Diary/shayari ka page, gaane ke lyrics, ya kisi playlist ka screenshot — <b>📸 camera ke saamne dikhao</b>, photo chuno ya <b>Ctrl+V</b> se paste karo
       </p>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        {!live && !img && (
+          <button onClick={() => setLive(true)} style={primary}>📸 Camera se padho</button>
+        )}
         <label style={btn}>
           📁 Photo chuno
           <input type="file" accept="image/*" capture="environment" onChange={(e) => load(e.target.files?.[0])} style={{ display: "none" }} />
@@ -408,6 +468,15 @@ function Photo({ busy, onSend }: { busy: boolean; onSend: (img: string) => void 
           </>
         )}
       </div>
+      {live && !img && (
+        <CameraSnap
+          onShot={(shot) => {
+            setImg(shot);
+            setLive(false);
+          }}
+          onClose={() => setLive(false)}
+        />
+      )}
       {err && <p style={{ color: "tomato" }}>❌ {err}</p>}
       {img && <img src={img} style={{ marginTop: 10, maxWidth: "100%", maxHeight: 360, borderRadius: 12, border: "1px solid var(--line)" }} />}
     </>
@@ -431,7 +500,7 @@ function AirWrite({ busy, onSend }: { busy: boolean; onSend: (img: string) => vo
 
   useEffect(() => {
     if (!on) return;
-    let stream: MediaStream | null = null;
+    let stopCam: (() => void) | null = null;
     let raf = 0;
     let cancelled = false;
     let lastT = 0;
@@ -444,8 +513,12 @@ function AirWrite({ busy, onSend }: { busy: boolean; onSend: (img: string) => vo
         setStatus("⏳ Haath pehchanne wala model load ho raha hai...");
         const rec = await getRecognizer("airwrite", 1);
         if (cancelled || !videoRef.current) return;
-        stream = await openCamera(videoRef.current);
-        if (cancelled) return;
+        const stop = await connectCamera(videoRef.current);
+        if (cancelled) {
+          stop();
+          return;
+        }
+        stopCam = stop;
         setStatus("☝️ Sirf tarjani (pehli ungli) khol ke likho · ✋ poora haath 1 sec = bhejo");
         const loop = (t: number) => {
           raf = requestAnimationFrame(loop);
@@ -487,7 +560,7 @@ function AirWrite({ busy, onSend }: { busy: boolean; onSend: (img: string) => vo
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
-      stream?.getTracks().forEach((t) => t.stop());
+      stopCam?.();
     };
   }, [on]);
 

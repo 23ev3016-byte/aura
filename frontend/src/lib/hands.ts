@@ -24,14 +24,8 @@ export function getRecognizer(key: string, numHands = 2): Promise<GestureRecogni
   return cache[key];
 }
 
-export async function openCamera(video: HTMLVideoElement): Promise<MediaStream> {
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
-  video.srcObject = stream;
-  video.muted = true;
-  video.playsInline = true;
-  await video.play();
-  return stream;
-}
+// 📷 Camera ab poore app ka ek hi (lib/camera.ts) — yahan se wahi do
+export { connectCamera } from "./camera";
 
 type P = NormalizedLandmark;
 const dist = (a: P, b: P) => Math.hypot(a.x - b.x, a.y - b.y);

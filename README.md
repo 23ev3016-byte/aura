@@ -54,6 +54,13 @@ pip install -r requirements-dev.txt
 ```
 The tests use their own temporary database and never call Gemini, YouTube or Groq.
 
+Frontend logic tests (shared camera, shake, 🤙 gesture, air-written home words), no browser or camera needed:
+
+```powershell
+cd frontend
+npm test
+```
+
 ## Features you can try
 
 | Where | Try this |
@@ -62,7 +69,7 @@ The tests use their own temporary database and never call Gemini, YouTube or Gro
 | 🎙️ Aura Live → chat box | **Backup voice and text:** type, or tap 🎤 to speak. This uses Groq Whisper and Gemini chat, so it works even when Live is down. |
 | 🏠 Home | Mood camera, the daily plan, and the 🌅 Good morning / 🌙 Good night briefings. |
 | 🏡 Home Mode | For when you miss home. Tap the **🏡 Home Mode** tile, show the 🤙 "call me" hand sign (gestures on), air-write **ghar / home / maa**, or just tell Aura "ghar ki yaad aa rahi hai". Inside: 🎙️ a family voice note, 📖 a new story read aloud, 💪 one hausla line, 🌍 something new from "on this day" on Wikipedia (with the source link), 📞 one-tap call home, 🎵 songs. |
-| 🎨 Fun | Emoji, colours, doodles, photo OCR (lyrics or playlists), air-writing, hand gestures. |
+| 🎨 Fun | Emoji, colours, doodles, photo OCR (lyrics or playlists) with **📸 Camera se padho** for live capture, air-writing, hand gestures, and 📳 shake the phone for the next song. One camera stream is shared by everything; the mood camera has an on/off switch. |
 | 👨‍👩‍👦 Apne log | Contacts (.vcf import), call or WhatsApp card, family voice notes, AI voice clips (labelled). AI clips need a recorded **🤝 Ijaazat (consent)** from that person first; a switch turns them off any time, and **🚫 Ijaazat wapas** deletes them. |
 | 🧠 Yaadein | What Aura remembers. Add, edit or delete facts, download all your data as JSON, or tap **Sab bhool jao** to wipe memories and history. |
 
@@ -87,6 +94,14 @@ If a message sounds like a crisis (self-harm, danger), Aura does not play music.
 - [ ] Remove `GEMINI_API_KEY` (so Live fails), then tap 🌅 Good morning. The 🛟 fallback speaks the briefing, then the family clip plays, then a song.
 - [ ] 🌙 fallback: the speech is followed by the clip, then sleep music, with the 😴 timer at 30 min.
 - [ ] DND hours in ⚙️ Routine change when the 🔕 label and the dim night theme appear.
+
+### Fun inputs (Step 5)
+- [ ] Fun → 📷 Photo → 📸 Camera se padho: on a phone the rear camera opens; hold a lyrics page, tap 📸 Photo lo, then ✨ Aura ko dikhao.
+- [ ] Deny camera permission: the mood camera and OCR show a clear message, and chat / voice still work.
+- [ ] Mood camera + ✋ gestures + ☝️ air-writing on at the same time: only one camera light, all three work (try on a phone too).
+- [ ] Open 📸 Camera se padho while gestures are on (phone): the view flips to the rear camera, and back to the front after ✕.
+- [ ] Home → 📷 Camera band karo: the camera light goes off (if nothing else uses it), and the choice stays after reload.
+- [ ] Fun → ✋ Gestures → 📳 Phone hilao (phone only; iPhone asks permission): shake 2–3 times → next song, and the header shows 📳.
 
 ### Home Mode (Step 4)
 - [ ] Home → 🏡 Home Mode opens a full screen; ✕ or Esc closes it and stops any speech.
