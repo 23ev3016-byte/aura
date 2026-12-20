@@ -12,13 +12,13 @@ import MusicListen from "./MusicListen";
 type Tab = "emoji" | "colour" | "listen" | "doodle" | "photo" | "air" | "gestures" | "list";
 const TABS: { id: Tab; label: string }[] = [
   { id: "emoji", label: "😀 Emoji" },
-  { id: "colour", label: "🎨 Rang" },
-  { id: "listen", label: "🎧 Gaana suno" },
+  { id: "colour", label: "🎨 Colour" },
+  { id: "listen", label: "🎧 Hear a song" },
   { id: "doodle", label: "✏️ Doodle" },
   { id: "photo", label: "📷 Photo" },
-  { id: "air", label: "☝️ Hawa mein likho" },
+  { id: "air", label: "☝️ Air-write" },
   { id: "gestures", label: "✋ Gestures" },
-  { id: "list", label: "📃 Meri list" },
+  { id: "list", label: "📃 My list" },
 ];
 
 type VisionOut = {
@@ -57,21 +57,21 @@ const primary: React.CSSProperties = { ...btn, background: "linear-gradient(90de
 // ---------- Emoji: ek tap = mood ----------
 // [emoji, matlab, turant wala gaana (YouTube search), mood]
 const EMOJIS: [string, string, string, string][] = [
-  ["😀", "khush", "happy feel good hindi songs", "happy"],
+  ["😀", "happy", "happy feel good hindi songs", "happy"],
   ["🥳", "party mood", "bollywood party dance songs", "happy"],
-  ["😌", "sukoon", "soothing calm hindi songs", "neutral"],
-  ["🥰", "pyaar mein", "romantic love hindi songs", "happy"],
-  ["😢", "udaas", "soft sad hindi songs", "sad"],
-  ["💔", "dil toota", "heartbreak hindi songs arijit", "sad"],
-  ["😤", "gussa", "calming peaceful hindi songs", "angry"],
-  ["😰", "tension", "relaxing stress relief hindi songs", "fear"],
-  ["😴", "neend aa rahi", "sleep lofi hindi songs", "neutral"],
-  ["🤯", "dimag kharab / overthinking", "mind relaxing lofi hindi", "fear"],
-  ["💪", "josh / gym", "gym motivation hindi songs", "happy"],
-  ["📚", "padhai ka mood", "study focus lofi instrumental", "neutral"],
-  ["🌧️", "baarish wala mood", "barish rain hindi songs", "neutral"],
-  ["🙏", "bhakti", "peaceful bhajan songs", "neutral"],
-  ["🏠", "ghar ki yaad", "maa ghar yaad hindi songs", "sad"],
+  ["😌", "calm", "soothing calm hindi songs", "neutral"],
+  ["🥰", "in love", "romantic love hindi songs", "happy"],
+  ["😢", "sad", "soft sad hindi songs", "sad"],
+  ["💔", "heartbroken", "heartbreak hindi songs arijit", "sad"],
+  ["😤", "angry", "calming peaceful hindi songs", "angry"],
+  ["😰", "stressed", "relaxing stress relief hindi songs", "fear"],
+  ["😴", "sleepy", "sleep lofi hindi songs", "neutral"],
+  ["🤯", "overthinking", "mind relaxing lofi hindi", "fear"],
+  ["💪", "pumped / gym", "gym motivation hindi songs", "happy"],
+  ["📚", "study mode", "study focus lofi instrumental", "neutral"],
+  ["🌧️", "rainy mood", "barish rain hindi songs", "neutral"],
+  ["🙏", "devotional", "peaceful bhajan songs", "neutral"],
+  ["🏠", "missing home", "maa ghar yaad hindi songs", "sad"],
   ["🚗", "long drive", "long drive hindi songs", "happy"],
 ];
 
@@ -116,7 +116,7 @@ function shrink(src: string, max = 1280): Promise<string> {
       c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
       resolve(c.toDataURL("image/jpeg", 0.85));
     };
-    img.onerror = () => reject(new Error("Photo khul nahi paayi"));
+    img.onerror = () => reject(new Error("Couldn't open the photo"));
     img.src = src;
   });
 }
@@ -140,10 +140,10 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
 
   async function talk(text: string, showing?: string, quick?: Quick) {
     setBusy(true);
-    setReply(showing ? `⏳ ${showing}${quick ? " · 🎵 gaana shuru..." : ""}` : "⏳ Aura soch rahi hai...");
+    setReply(showing ? `⏳ ${showing}${quick ? " · 🎵 starting a song…" : ""}` : "⏳ Thinking…");
     try {
       const r = await onChat(text, quick);
-      setReply(r ? `✨ ${r.reply}` : "❌ Aura se baat nahi ho paayi");
+      setReply(r ? `✨ ${r.reply}` : "❌ Couldn't reach Aura");
     } finally {
       setBusy(false);
     }
@@ -152,23 +152,23 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
   // Vision → (playlist ho toh list mein) warna Aura se baat
   async function see(image: string, mode: "doodle" | "photo" | "airwrite", read?: (o: VisionOut) => void) {
     setBusy(true);
-    setReply("👀 Aura dekh rahi hai...");
+    setReply("👀 Looking…");
     try {
       const o = await vision(image, mode);
       read?.(o);
       if (mode === "airwrite" && isHomeWord(o.text)) {
-        setReply(`🏠 Tumne "${o.text}" likha — Home Mode khol rahi hoon 💜`);
+        setReply(`🏠 You wrote "${o.text}". Opening Home Mode 💜`);
         onOpenHome();
         return;
       }
       if (o.kind === "playlist") {
-        setReply(`📃 ${o.added ?? 0} naye gaane "Meri list" mein jud gaye`);
+        setReply(`📃 Added ${o.added ?? 0} songs to My list`);
         setTab("list");
         return;
       }
       const seen =
-        o.kind === "lyrics" && o.song_title ? `🎵 Lyrics pehchane: "${o.song_title}"${o.artist ? ` — ${o.artist}` : ""}`
-          : o.text ? `📝 Padha: "${o.text.slice(0, 160)}"` : o.description ? `👀 ${o.description}` : "";
+        o.kind === "lyrics" && o.song_title ? `🎵 Lyrics of "${o.song_title}"${o.artist ? ` — ${o.artist}` : ""}`
+          : o.text ? `📝 Read: "${o.text.slice(0, 160)}"` : o.description ? `👀 ${o.description}` : "";
       setBusy(false);
       // ⚡ Gemini ne padhte hi gaana bhi bata diya → gaana turant, Aura ka jawab saath-saath
       const quick = mode !== "photo" && o.song_query ? { query: o.song_query, mood: o.mood || "neutral" } : undefined;
@@ -198,7 +198,7 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
       <div style={{ marginTop: 14 }}>
         {tab === "emoji" && (
           <>
-            <p style={{ margin: "0 0 8px", opacity: 0.7 }}>Abhi kaisa lag raha hai? Ek emoji dabao 👇</p>
+            <p style={{ margin: "0 0 8px", opacity: 0.7 }}>How do you feel? Tap one.</p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(52px, 1fr))", gap: 8 }}>
               {EMOJIS.map(([e, m, q, md]) => (
                 <button
@@ -221,7 +221,7 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
 
         {tab === "colour" && (
           <>
-            <p style={{ margin: "0 0 8px", opacity: 0.7 }}>Jo rang abhi tumhare mood jaisa lage, wo chuno — Aura use "mood ring" ki tarah padhegi 🔮</p>
+            <p style={{ margin: "0 0 8px", opacity: 0.7 }}>Pick the colour of your mood 🔮</p>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
               {SWATCHES.map((c) => (
                 <button
@@ -246,7 +246,7 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
                   )
                 }
               >
-                🔮 Is rang ka gaana
+                🔮 Play this colour
               </button>
             </div>
           </>
@@ -260,9 +260,9 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
           <>
             <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 10 }}>
               <button onClick={() => setGesturesOn(!gesturesOn)} style={gesturesOn ? { ...btn, background: "#ef4444" } : primary}>
-                {gesturesOn ? "⏹ Gestures band karo" : "✋ Gestures chalu karo"}
+                {gesturesOn ? "⏹ Turn off gestures" : "✋ Turn on gestures"}
               </button>
-              <span style={{ opacity: 0.7, fontSize: 13 }}>Chalu hone par neeche-left ek chhota camera dikhega. Ishara ~1 sec pakde raho.</span>
+              <span style={{ opacity: 0.7, fontSize: 13 }}>Hold a sign for ~1 s.</span>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "48px 1fr", gap: "6px 10px", alignItems: "center" }}>
               {GESTURE_MAP.map((m) => (
@@ -274,10 +274,10 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
             </div>
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }}>
               <button onClick={onToggleShake} disabled={!shakeSupported()} style={shakeOn ? btn : primary}>
-                {shakeOn ? "⏹ Shake band karo" : "📳 Phone hilao = agla gaana"}
+                {shakeOn ? "⏹ Turn off shake" : "📳 Shake for next song"}
               </button>
               <span style={{ opacity: 0.7, fontSize: 13 }}>
-                {shakeSupported() ? "Phone ko 2-3 baar zor se hilao → agla gaana. Camera nahi lagta." : "Ye sirf phone par chalta hai."}
+                {shakeSupported() ? "Shake 2–3 times to skip." : "Phones only."}
               </span>
             </div>
           </>
@@ -348,7 +348,7 @@ function Doodle({ busy, onSend }: { busy: boolean; onSend: (img: string) => void
 
   return (
     <>
-      <p style={{ margin: "0 0 8px", opacity: 0.7 }}>Kuch bhi banao — chehra, mausam, dil... Aura dekh ke mood samjhegi 🎨</p>
+      <p style={{ margin: "0 0 8px", opacity: 0.7 }}>Draw anything. Aura reads the mood 🎨</p>
       <canvas
         ref={ref}
         width={720}
@@ -365,9 +365,9 @@ function Doodle({ busy, onSend }: { busy: boolean; onSend: (img: string) => void
         ))}
         <input type="range" min={2} max={30} value={size} onChange={(e) => setSize(+e.target.value)} style={{ accentColor: "var(--accent)" }} />
         <button onClick={undo} style={btn}>↩️ Undo</button>
-        <button onClick={clear} style={btn}>🧹 Saaf</button>
+        <button onClick={clear} style={btn}>🧹 Clear</button>
         <button disabled={busy} onClick={() => onSend(ref.current!.toDataURL("image/png"))} style={primary}>
-          {busy ? "⏳..." : "✨ Aura ko dikhao"}
+          {busy ? "⏳…" : "✨ Show Aura"}
         </button>
       </div>
     </>
@@ -378,7 +378,7 @@ function Doodle({ busy, onSend }: { busy: boolean; onSend: (img: string) => void
 // 📸 Live camera se padhna: phone par peeche wala camera, laptop par webcam → ek click mein photo
 function CameraSnap({ onShot, onClose }: { onShot: (img: string) => void; onClose: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [status, setStatus] = useState("📷 Camera khul raha hai...");
+  const [status, setStatus] = useState("📷 Opening camera…");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -388,12 +388,12 @@ function CameraSnap({ onShot, onClose }: { onShot: (img: string) => void; onClos
       .then((stop) => {
         if (cancelled) return stop();
         stopCam = stop;
-        setStatus("Page ko frame mein seedha rakho, roshni achhi ho, phir 📸 dabao");
+        setStatus("Hold the page straight in good light, then 📸");
         setReady(true);
       })
       .catch((e) => {
         const m = e instanceof Error ? e.message : String(e);
-        setStatus(/denied|permission|NotAllowed/i.test(m) ? "🚫 Camera ki permission nahi mili — 📁 Photo chuno se file do" : "❌ " + m);
+        setStatus(/denied|permission|NotAllowed/i.test(m) ? "🚫 Camera blocked. Upload a photo instead." : "❌ " + m);
       });
     return () => {
       cancelled = true;
@@ -417,8 +417,8 @@ function CameraSnap({ onShot, onClose }: { onShot: (img: string) => void; onClos
       <video ref={videoRef} muted playsInline style={{ width: "100%", maxHeight: 360, borderRadius: 12, background: "#000", objectFit: "contain" }} />
       <p style={{ margin: "6px 0", fontSize: 13, opacity: 0.8 }}>{status}</p>
       <div style={{ display: "flex", gap: 8 }}>
-        <button disabled={!ready} onClick={snap} style={primary}>📸 Photo lo</button>
-        <button onClick={onClose} style={btn}>✕ Camera band</button>
+        <button disabled={!ready} onClick={snap} style={primary}>📸 Capture</button>
+        <button onClick={onClose} style={btn}>✕ Close</button>
       </div>
     </div>
   );
@@ -455,11 +455,11 @@ function Photo({ busy, onSend }: { busy: boolean; onSend: (img: string) => void 
   return (
     <>
       <p style={{ margin: "0 0 8px", opacity: 0.7 }}>
-        Diary/shayari ka page, gaane ke lyrics, ya kisi playlist ka screenshot — <b>📸 camera ke saamne dikhao</b>, photo chuno ya <b>Ctrl+V</b> se paste karo
+        Lyrics, a diary page or a playlist screenshot: <b>📸 scan</b>, upload, or <b>Ctrl+V</b>.
       </p>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
         {!live && !img && (
-          <button onClick={() => setLive(true)} style={primary}>📸 Camera se padho</button>
+          <button onClick={() => setLive(true)} style={primary}>📸 Scan</button>
         )}
         <label style={btn}>
           📁 Photo chuno
@@ -467,8 +467,8 @@ function Photo({ busy, onSend }: { busy: boolean; onSend: (img: string) => void 
         </label>
         {img && (
           <>
-            <button onClick={() => setImg(null)} style={btn}>✕ Hatao</button>
-            <button disabled={busy} onClick={() => onSend(img)} style={primary}>{busy ? "⏳..." : "✨ Aura ko dikhao"}</button>
+            <button onClick={() => setImg(null)} style={btn}>✕ Remove</button>
+            <button disabled={busy} onClick={() => onSend(img)} style={primary}>{busy ? "⏳…" : "✨ Show Aura"}</button>
           </>
         )}
       </div>
@@ -514,7 +514,7 @@ function AirWrite({ busy, onSend }: { busy: boolean; onSend: (img: string) => vo
 
     async function start() {
       try {
-        setStatus("⏳ Haath pehchanne wala model load ho raha hai...");
+        setStatus("⏳ Loading hand tracking…");
         const rec = await getRecognizer("airwrite", 1);
         if (cancelled || !videoRef.current) return;
         const stop = await connectCamera(videoRef.current);
@@ -523,7 +523,7 @@ function AirWrite({ busy, onSend }: { busy: boolean; onSend: (img: string) => vo
           return;
         }
         stopCam = stop;
-        setStatus("☝️ Sirf tarjani (pehli ungli) khol ke likho · ✋ poora haath 1 sec = bhejo");
+        setStatus("☝️ Write with your index finger · ✋ open hand 1 s = send");
         const loop = (t: number) => {
           raf = requestAnimationFrame(loop);
           const v = videoRef.current;
@@ -538,7 +538,7 @@ function AirWrite({ busy, onSend }: { busy: boolean; onSend: (img: string) => vo
             palmSince = palmSince || t;
             if (t - palmSince > 1000) {
               palmSince = 0;
-              setStatus("✋ Bhej diya! Naya likhne ke liye phir se ☝️");
+              setStatus("✋ Sent! ☝️ to write again");
               sendRef.current();
               strokesRef.current = []; // agla shabd saaf canvas par
             }
@@ -595,14 +595,14 @@ function AirWrite({ busy, onSend }: { busy: boolean; onSend: (img: string) => vo
 
   return (
     <>
-      <p style={{ margin: "0 0 8px", opacity: 0.7 }}>Camera ke saamne ungli se hawa mein likho (jaise "sad", "party", "Arijit"), Aura padh ke jawab degi ✨</p>
+      <p style={{ margin: "0 0 8px", opacity: 0.7 }}>Write a word in the air, like "sad" or "party" ✨</p>
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
         <button onClick={() => setOn(!on)} style={on ? { ...btn, background: "#ef4444" } : primary}>
-          {on ? "⏹ Camera band" : "📷 Shuru karo"}
+          {on ? "⏹ Stop camera" : "📷 Start"}
         </button>
-        <button onClick={clear} style={btn}>🧹 Saaf</button>
-        <button disabled={busy || !on} onClick={send} style={primary}>{busy ? "⏳..." : "✅ Bhejo"}</button>
-        {on && <span style={{ fontSize: 13 }}>{pen ? "🖊️ Likh rahe ho" : "✋ Pen upar"}</span>}
+        <button onClick={clear} style={btn}>🧹 Clear</button>
+        <button disabled={busy || !on} onClick={send} style={primary}>{busy ? "⏳…" : "✅ Send"}</button>
+        {on && <span style={{ fontSize: 13 }}>{pen ? "🖊️ Writing" : "✋ Pen up"}</span>}
       </div>
       {status && <p style={{ margin: "0 0 8px", fontSize: 13, opacity: 0.8 }}>{status}</p>}
       {on && (
@@ -654,7 +654,7 @@ function ImportedList({ onPlaySong }: { onPlaySong: (song: Song, playId: number,
   }, []);
 
   async function play(s: Imported) {
-    setMsg(`⏳ "${s.title}" dhoondh rahi hoon...`);
+    setMsg(`⏳ Finding "${s.title}"…`);
     try {
       const r = await apiFetch(`${API}/api/fun/playlist/${s.id}/play`, { method: "POST" });
       const j = await r.json();
@@ -672,7 +672,7 @@ function ImportedList({ onPlaySong }: { onPlaySong: (song: Song, playId: number,
     load();
   }
   async function clearAll() {
-    if (!window.confirm(`Saare ${songs.length} gaane list se hata dein?`)) return;
+    if (!window.confirm(`Remove all ${songs.length} songs?`)) return;
     await apiFetch(`${API}/api/fun/playlist`, { method: "DELETE" });
     load();
   }
@@ -681,14 +681,14 @@ function ImportedList({ onPlaySong }: { onPlaySong: (song: Song, playId: number,
   }
 
   if (!songs.length)
-    return <p style={{ margin: 0, opacity: 0.7 }}>Abhi list khaali hai. 📷 Photo tab mein kisi playlist ka screenshot daalo — saare gaane yahan aa jaayenge.</p>;
+    return <p style={{ margin: 0, opacity: 0.7 }}>Empty. Add a playlist screenshot in 📷 Photo.</p>;
 
   return (
     <>
       <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-        <button onClick={shuffle} style={primary}>🔀 Koi bhi chalao</button>
-        <button onClick={clearAll} style={{ ...btn, color: "#f87171" }}>🗑️ Saari list hatao</button>
-        <span style={{ alignSelf: "center", opacity: 0.6, fontSize: 13 }}>{songs.length} gaane</span>
+        <button onClick={shuffle} style={primary}>🔀 Shuffle</button>
+        <button onClick={clearAll} style={{ ...btn, color: "#f87171" }}>🗑️ Clear list</button>
+        <span style={{ alignSelf: "center", opacity: 0.6, fontSize: 13 }}>{songs.length} songs</span>
       </div>
       {msg && <p style={{ margin: "0 0 8px", fontSize: 13 }}>{msg}</p>}
       <div style={{ maxHeight: 320, overflowY: "auto" }}>

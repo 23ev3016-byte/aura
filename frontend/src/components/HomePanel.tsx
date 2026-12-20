@@ -68,13 +68,13 @@ export function CallCard({ contact, onClose }: { contact: Contact; onClose: () =
   if (left > 0) {
     return (
       <div className="call-countdown-wrap">
-      <div className="call-countdown" role="alertdialog" aria-label={`${contact.name} ko call`}>
+      <div className="call-countdown" role="alertdialog" aria-label={`Calling ${contact.name}`}>
         <div style={{ fontSize: 18 }}>
-          📞 <b>{contact.name}</b>
-          {contact.relation ? <span style={{ opacity: 0.75 }}> ({contact.relation})</span> : null} ko call laga rahi hoon…
+          📞 Calling <b>{contact.name}</b>
+          {contact.relation ? <span style={{ opacity: 0.75 }}> ({contact.relation})</span> : null}…
         </div>
         <div className="call-count">{left}</div>
-        <button onClick={onClose} className="chip" style={{ padding: "10px 22px" }}>✕ Ruko, mat lagao</button>
+        <button onClick={onClose} className="chip" style={{ padding: "10px 22px" }}>✕ Cancel</button>
       </div>
       </div>
     );
@@ -90,7 +90,7 @@ export function CallCard({ contact, onClose }: { contact: Contact; onClose: () =
       <span style={{ fontSize: 18 }}>
         🏠 <b>{contact.name}</b>
         {contact.relation ? <span style={{ opacity: 0.7 }}> ({contact.relation})</span> : null}
-        {left === 0 ? " · call nahi khula? Yahan dabao 👉" : " ko call karein?"}
+        {left === 0 ? " · didn't dial? Tap 👉" : " · call now?"}
       </span>
       <CallButtons c={contact} />
       <button onClick={onClose} style={{ ...btn, background: "var(--chip)", color: "var(--text)", marginLeft: "auto" }}>
@@ -114,7 +114,7 @@ function ImportVcf({ existing, onDone }: { existing: string[]; onDone: () => voi
     if (!f) return;
     const parsed = parseVcf(await f.text());
     setPicked({});
-    setMsg(parsed.length ? null : "Is file mein koi contact nahi mila. Sahi .vcf file chuni?");
+    setMsg(parsed.length ? null : "No contacts in this file. Is it a .vcf?");
     setList(parsed.length ? parsed : null);
   }
 
@@ -145,7 +145,7 @@ function ImportVcf({ existing, onDone }: { existing: string[]; onDone: () => voi
     setBusy(false);
     setList(null);
     setPicked({});
-    setMsg(`✅ ${ok} log jud gaye` + (skipped ? ` · ${skipped} pehle se the` : ""));
+    setMsg(`✅ Added ${ok}` + (skipped ? ` · ${skipped} already there` : ""));
     onDone();
   }
 
@@ -153,20 +153,20 @@ function ImportVcf({ existing, onDone }: { existing: string[]; onDone: () => voi
   return (
     <div style={{ marginTop: 12 }}>
       <label style={{ ...btn, background: "var(--chip)", color: "var(--text)", display: "inline-block" }}>
-        📥 Phone ke contacts se chuno (.vcf)
+        📥 Import contacts (.vcf)
         <input type="file" accept=".vcf,text/vcard,text/x-vcard" onChange={onFile} style={{ display: "none" }} />
       </label>
       <span style={{ opacity: 0.6, fontSize: 12, marginLeft: 8 }}>
-        Phone: Contacts app → Export → .vcf file laptop par bhejo
+        Contacts app → Export → .vcf
       </span>
       {msg && <p style={{ margin: "8px 0 0", opacity: 0.8 }}>{msg}</p>}
 
       {list && (
         <div style={{ marginTop: 10, border: "1px solid var(--line)", borderRadius: 12, padding: 12 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <b>{list.length} contacts mile</b>
-            <span style={{ opacity: 0.6, fontSize: 12 }}>· sirf tick kiye hue save honge 🔒</span>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 Naam dhoondho..." style={{ ...input, marginLeft: "auto" }} />
+            <b>{list.length} contacts</b>
+            <span style={{ opacity: 0.6, fontSize: 12 }}>· only ticked ones are saved 🔒</span>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="🔍 Search…" style={{ ...input, marginLeft: "auto" }} />
           </div>
           <div style={{ maxHeight: 320, overflowY: "auto", marginTop: 8 }}>
             {shown.map(({ c, i }) => {
@@ -192,7 +192,7 @@ function ImportVcf({ existing, onDone }: { existing: string[]; onDone: () => voi
                     <input
                       value={picked[i].relation}
                       onChange={(e) => setPicked((p) => ({ ...p, [i]: { relation: e.target.value } }))}
-                      placeholder="Rishta (mother, friend...)"
+                      placeholder="Relation (mother, friend…)"
                       style={{ ...input, width: 170 }}
                     />
                   )}
@@ -202,7 +202,7 @@ function ImportVcf({ existing, onDone }: { existing: string[]; onDone: () => voi
           </div>
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
             <button onClick={save} disabled={!count || busy} style={{ ...btn, background: count ? "var(--accent)" : "var(--chip)", color: "#111" }}>
-              {busy ? "⏳ Jod rahe hain..." : `➕ ${count} log jodo`}
+              {busy ? "⏳ Adding…" : `➕ Add ${count}`}
             </button>
             <button onClick={() => setList(null)} style={{ ...btn, background: "var(--chip)", color: "var(--text)" }}>
               Cancel
@@ -261,20 +261,20 @@ export default function HomePanel() {
   }
 
   async function remove(c: FullContact) {
-    if (!window.confirm(`${c.name} ko list se hata dein?`)) return;
+    if (!window.confirm(`Remove ${c.name}?`)) return;
     await apiFetch(`${API}/api/contacts/${c.id}`, { method: "DELETE" });
     load();
   }
 
   return (
     <section style={{ maxWidth: 760, margin: "24px auto 0", textAlign: "left" }}>
-      <h3 style={{ margin: 0 }}>🏠 Apne log</h3>
+      <h3 style={{ margin: 0 }}>👨‍👩‍👦 Family</h3>
       <p style={{ opacity: 0.6, fontSize: 12, margin: "4px 0 0" }}>
-        🔒 Number sirf tumhare laptop par rehte hain. Aura ko sirf naam aur rishta pata hota hai.
+        🔒 Numbers stay private. Aura only knows names and relations.
       </p>
 
       <div style={{ background: "var(--card)", border: "1px solid var(--line)", borderRadius: 14, padding: 16, marginTop: 12 }}>
-        {!contacts.length && <p style={{ opacity: 0.6, margin: 0 }}>Abhi koi nahi. Neeche apne logon ko jodo 👇</p>}
+        {!contacts.length && <p style={{ opacity: 0.6, margin: 0 }}>No one yet. Add your people below 👇</p>}
         {contacts.map((c) => (
           <div
             key={c.id}
@@ -285,7 +285,7 @@ export default function HomePanel() {
               {c.relation && <span style={{ opacity: 0.7 }}> ({c.relation})</span>}
               <br />
               <span style={{ opacity: 0.6, fontSize: 12 }}>
-                Aakhri baat: {c.last_talked} · har {c.remind_days} din mein yaad dilana
+                Last talked: {c.last_talked} · {c.remind_days === 1 ? "remind daily" : `remind every ${c.remind_days} days`}
               </span>
             </span>
             <span style={{ marginLeft: "auto", display: "inline-flex", gap: 8 }}>
@@ -298,16 +298,16 @@ export default function HomePanel() {
         ))}
 
         <form onSubmit={add} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Naam (jaise Mummy)" required style={{ ...input, flex: "1 1 140px" }} />
-          <input value={relation} onChange={(e) => setRelation(e.target.value)} placeholder="Rishta (jaise mother)" style={{ ...input, flex: "1 1 140px" }} />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (e.g. Mom)" required style={{ ...input, flex: "1 1 140px" }} />
+          <input value={relation} onChange={(e) => setRelation(e.target.value)} placeholder="Relation (e.g. mother)" style={{ ...input, flex: "1 1 140px" }} />
           <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone (+91...)" required inputMode="tel" style={{ ...input, flex: "1 1 160px" }} />
           <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, opacity: 0.8 }}>
-            Har
+            Remind every
             <input type="number" min={1} max={60} value={days} onChange={(e) => setDays(Number(e.target.value))} style={{ ...input, width: 56 }} />
-            din
+            days
           </label>
           <button type="submit" style={{ ...btn, background: "var(--accent)", color: "#111" }}>
-            ➕ Jodo
+            ➕ Add
           </button>
         </form>
         {error && <p style={{ color: "tomato", marginBottom: 0 }}>❌ {error}</p>}

@@ -36,7 +36,7 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
   onMoodRef.current = onMood;
 
   const [on, setOn] = useState(savedOn);
-  const [status, setStatus] = useState("⏳ Models load ho rahe hain...");
+  const [status, setStatus] = useState("⏳ Loading…");
   const [scores, setScores] = useState<EmotionScores | null>(null);
   const [person, setPerson] = useState<Match | null>(null);
   const onPersonRef = useRef(onPerson);
@@ -83,7 +83,7 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
     const next = !on;
     setOn(next);
     if (!next) setScores(null);
-    setStatus(next ? "⏳ Models load ho rahe hain..." : "");
+    setStatus(next ? "⏳ Loading…" : "");
     try {
       localStorage.setItem("aura_mood_cam", next ? "on" : "off");
     } catch {
@@ -118,7 +118,7 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
         if (cancelled) return;
 
         // 3) Camera
-        setStatus("📷 Camera ki permission do...");
+        setStatus("📷 Allow the camera…");
         const stop = await connectCamera(videoRef.current!); // 📷 poore app ka ek hi camera
         if (cancelled) {
           stop();
@@ -131,8 +131,8 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
         console.error(err);
         const m = err instanceof Error ? err.message : String(err);
         setStatus(/denied|permission|NotAllowed/i.test(m)
-          ? "🚫 Camera ki permission nahi mili — mood ke bina bhi Aura chalti hai (voice / chat se)"
-          : /NotFound|Requested device/i.test(m) ? "📷 Camera nahi mila — voice / chat se baat karo" : "❌ " + m);
+          ? "🚫 Camera blocked. Aura still works by voice and chat."
+          : /NotFound|Requested device/i.test(m) ? "📷 No camera. Use voice or chat." : "❌ " + m);
       }
     }
 
@@ -144,7 +144,7 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
         const res = detector.detectForVideo(video, performance.now());
         const bb = res.detections[0]?.boundingBox;
         if (!bb) {
-          setStatus("🙈 Chehra nahi dikh raha");
+          setStatus("🙈 No face in view");
           return;
         }
         setStatus("");
@@ -177,8 +177,8 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
   if (!on) {
     return (
       <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
-        <span>📷 Mood camera band hai · Aura tumhari baaton se mood samjhegi</span>
-        <button className="chip" onClick={toggle} style={{ padding: "8px 14px", cursor: "pointer" }}>Chalu karo</button>
+        <span>📷 Camera off · Aura reads your mood from your words</span>
+        <button className="chip" onClick={toggle} style={{ padding: "8px 14px", cursor: "pointer" }}>Turn on</button>
       </div>
     );
   }
@@ -196,11 +196,11 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
         {top && <h2 style={{ fontSize: 40, margin: "0 0 12px" }}>{EMOJI[top]} {top}</h2>}
         {status && <p>{status}</p>}
         <button className="chip" onClick={toggle} style={{ padding: "6px 12px", cursor: "pointer", marginBottom: 8 }}>
-          📷 Camera band karo
+          📷 Turn off
         </button>
         {scores && activeModel() && <p style={{ fontSize: 12, margin: "0 0 6px", color: "var(--text-dim)" }}>🧠 {activeModel()}</p>}
         {scores &&
-          EMOTIONS.map((e) => (
+          [...EMOTIONS].sort((a, b) => scores[b] - scores[a]).slice(0, 3).map((e) => (
             <div key={e} style={{ display: "flex", alignItems: "center", gap: 8, margin: "4px 0" }}>
               <span style={{ width: 100 }}>{EMOJI[e]} {e}</span>
               <div style={{ flex: 1, height: 8, background: "var(--chip)", borderRadius: 4 }}>

@@ -70,7 +70,7 @@ function queue(): Promise<void> {
 
 /** Camera pakdo. Lautata hai id (release ke liye) + abhi ka stream. Fail (permission nahi / camera nahi) → throw. */
 export async function acquireCamera(facing: Facing = "user"): Promise<{ id: number; stream: MediaStream }> {
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error("Is browser mein camera nahi chalta (HTTPS chahiye)");
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera isn't available in this browser (needs HTTPS)");
   const id = nextId++;
   holders.set(id, facing);
   try {
@@ -80,7 +80,7 @@ export async function acquireCamera(facing: Facing = "user"): Promise<{ id: numb
     queue().catch(() => {});
     throw e;
   }
-  if (!stream) throw new Error("Camera nahi khula");
+  if (!stream) throw new Error("Couldn't open the camera");
   return { id, stream };
 }
 

@@ -31,7 +31,7 @@ export default function PartyMode({ accountId = 0, onClose, onPlay, onVibe }: Pr
   const [energy, setEnergy] = useState(0);
   const [vibe, setVibe] = useState<Vibe | null>(null);
   const [auto, setAuto] = useState(true); // camera dekh ke vibe badle
-  const [status, setStatus] = useState("📷 Camera chalu ho raha hai...");
+  const [status, setStatus] = useState("📷 Starting camera…");
   const autoRef = useRef(auto);
   const onPlayRef = useRef(onPlay);
   const onVibeRef = useRef(onVibe);
@@ -85,12 +85,12 @@ export default function PartyMode({ accountId = 0, onClose, onPlay, onVibe }: Pr
       } catch (err) {
         const m = err instanceof Error ? err.message : String(err);
         setStatus(/denied|permission|NotAllowed/i.test(m)
-          ? "🚫 Camera ki permission nahi mili. Neeche se vibe khud chuno 👇"
-          : /NotFound|Requested device/i.test(m) ? "📷 Camera nahi mila. Neeche se vibe khud chuno 👇" : "❌ " + m);
+          ? "🚫 Camera blocked. Pick a vibe below 👇"
+          : /NotFound|Requested device/i.test(m) ? "📷 No camera. Pick a vibe below 👇" : "❌ " + m);
         if (!started) {
           started = true;
           setVibe("feelgood");
-          onPlayRef.current("feelgood", "Party shuru! Vibe neeche se chuno.");
+          onPlayRef.current("feelgood", "Party time! Pick a vibe below.");
         }
       }
     }
@@ -146,7 +146,7 @@ export default function PartyMode({ accountId = 0, onClose, onPlay, onVibe }: Pr
         setFaces(found);
         const gm = groupMood(scores);
         setGroup(gm);
-        if (!found.length) setStatus("🙈 Koi chehra nahi dikh raha. Camera sab ki taraf karo");
+        if (!found.length) setStatus("🙈 No faces. Point the camera at everyone");
         else setStatus("");
         // 3) Vibe (jhatke se nahi badalti)
         if (!autoRef.current) return;
@@ -155,7 +155,7 @@ export default function PartyMode({ accountId = 0, onClose, onPlay, onVibe }: Pr
           setVibe(changed);
           if (!started) {
             started = true;
-            onPlayRef.current(changed, `Party mode on! ${gm.n} log dikh rahe hain. ${VIBES[changed].hype}`);
+            onPlayRef.current(changed, `Party mode on! I see ${gm.n} people. ${VIBES[changed].hype}`);
           } else {
             onVibeRef.current(changed); // agla gaana nayi vibe ka
           }
@@ -192,9 +192,9 @@ export default function PartyMode({ accountId = 0, onClose, onPlay, onVibe }: Pr
         <div className="home-head">
           <div>
             <div className="home-title">🎉 Party mode</div>
-            <div className="home-dim">Camera sab ka mood aur naach dekhti hai, gaane usi hisaab se. Tasveer kahin nahi jaati.</div>
+            <div className="home-dim">Reads the room and plays to the vibe. Nothing leaves the phone.</div>
           </div>
-          <button className="chip" onClick={onClose} aria-label="Party mode band karo">✕ Band</button>
+          <button className="chip" onClick={onClose} aria-label="Close party mode">✕ Close</button>
         </div>
 
         <div className="party-stage">
@@ -213,9 +213,9 @@ export default function PartyMode({ accountId = 0, onClose, onPlay, onVibe }: Pr
           <div className="party-side">
             <div className="party-stat">
               <span className="kpi-v">{group.n}</span>
-              <span className="kpi-l">log dikh rahe</span>
+              <span className="kpi-l">people</span>
             </div>
-            <div className="party-mix" aria-label={`${group.khush} khush, ${group.shaant} shaant, ${group.bhaari} bhaari`}>
+            <div className="party-mix" aria-label={`${group.khush} happy, ${group.shaant} calm, ${group.bhaari} low`}>
               <span>😄 {group.khush}</span>
               <span>🙂 {group.shaant}</span>
               <span>😢 {group.bhaari}</span>
@@ -225,8 +225,8 @@ export default function PartyMode({ accountId = 0, onClose, onPlay, onVibe }: Pr
               <div className="party-meter-bar"><i style={{ width: `${meter}%` }} /></div>
             </div>
             <div className="party-vibe">
-              <div>{vibe ? <>{VIBES[vibe].emoji} <b>{VIBES[vibe].label}</b> vibe</> : "Vibe dhoondh rahe hain..."}</div>
-              <span className="kpi-l">{auto ? "📷 camera se apne aap" : "✋ tumne chuni"}</span>
+              <div>{vibe ? <>{VIBES[vibe].emoji} <b>{VIBES[vibe].label}</b> vibe</> : "Reading the room…"}</div>
+              <span className="kpi-l">{auto ? "📷 auto" : "✋ your pick"}</span>
             </div>
           </div>
         </div>
@@ -237,11 +237,11 @@ export default function PartyMode({ accountId = 0, onClose, onPlay, onVibe }: Pr
               {VIBES[v].emoji} {VIBES[v].label}
             </button>
           ))}
-          {!auto && <button className="chip" onClick={() => setAuto(true)}>📷 Auto wapas</button>}
-          {vibe && <button className="chip" onClick={() => onPlay(vibe, "")}>⏭ Is vibe ka agla</button>}
+          {!auto && <button className="chip" onClick={() => setAuto(true)}>📷 Back to auto</button>}
+          {vibe && <button className="chip" onClick={() => onPlay(vibe, "")}>⏭ Next in this vibe</button>}
         </div>
         <p className="home-dim" style={{ marginTop: 10, fontSize: 12 }}>
-          Chehre pass ho toh behtar (camera ~2 meter tak ke chehre pakadta hai). Ek baar mein {MAX_FACES} chehre tak.
+          Works best within ~2 m. Up to {MAX_FACES} faces.
         </p>
       </div>
     </div>

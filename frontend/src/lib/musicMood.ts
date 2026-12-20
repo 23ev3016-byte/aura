@@ -23,9 +23,9 @@ export type MusicMoodResult = { valence: number; arousal: number; mood: MusicMoo
 
 // Har mood → us jaisa gaana (YouTube query, fixed = shared cache) + Aura ka mood (user mood ke liye)
 export const MOOD_INFO: Record<MusicMood, { emoji: string; label: string; query: string; auraMood: string }> = {
-  happy: { emoji: "😄", label: "Tez aur khush, josh wala", query: "upbeat happy hindi songs", auraMood: "happy" },
-  calm: { emoji: "😌", label: "Shaant, beech ka", query: "calm soothing hindi songs", auraMood: "neutral" },
-  sad: { emoji: "🥺", label: "Dheema, udaas sa", query: "soft sad hindi songs", auraMood: "sad" },
+  happy: { emoji: "😄", label: "Upbeat & happy", query: "upbeat happy hindi songs", auraMood: "happy" },
+  calm: { emoji: "😌", label: "Calm", query: "calm soothing hindi songs", auraMood: "neutral" },
+  sad: { emoji: "🥺", label: "Slow & sad", query: "soft sad hindi songs", auraMood: "sad" },
 };
 
 /** Int16 PCM → float, aur theek 10 sec (chhota ho toh zero se bharo). */
@@ -56,6 +56,6 @@ export async function classifyClip(clip: Float32Array): Promise<MusicMoodResult>
 export async function listenForMood(onLevel?: (l: number) => void): Promise<MusicMoodResult> {
   session().catch(() => {});
   const pcm = await recordPcm(LISTEN_SEC, onLevel, true);
-  if (tooQuiet(pcm)) throw new Error("Kuch sunai nahi diya 🙉 — gaana thoda tez karo ya phone paas laao");
+  if (tooQuiet(pcm)) throw new Error("Couldn't hear anything 🙉 Turn it up or move closer.");
   return classifyClip(toClip(pcm));
 }

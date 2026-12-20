@@ -132,12 +132,12 @@ def _verify_google(credential: str) -> dict:
     """Google ka ID token Google se hi check karwao (aud = hamara client id, email verified)."""
     r = httpx.get("https://oauth2.googleapis.com/tokeninfo", params={"id_token": credential}, timeout=10)
     if r.status_code != 200:
-        raise HTTPException(401, "Google login check nahi hua, dobara try karo")
+        raise HTTPException(401, "Couldn't verify Google login, please try again")
     claims = r.json()
     if claims.get("aud") != google_client_id() or claims.get("iss") not in GOOGLE_ISSUERS:
-        raise HTTPException(401, "Ye login is app ke liye nahi hai")
+        raise HTTPException(401, "This login is not for this app")
     if str(claims.get("email_verified")).lower() != "true":
-        raise HTTPException(401, "Google email verified nahi hai")
+        raise HTTPException(401, "Google email is not verified")
     return claims
 
 
@@ -181,7 +181,7 @@ def api_config():
 @router.post("/api/auth/google")
 def api_google(body: GoogleIn):
     if auth_mode() != "google":
-        raise HTTPException(400, "Google login band hai (backend .env mein GOOGLE_CLIENT_ID nahi hai)")
+        raise HTTPException(400, "Google login is off (no GOOGLE_CLIENT_ID in backend .env)")
     user_id = login_google_user(_verify_google(body.credential))
     print(f"[auth] 👤 login: user #{user_id}")
     return {"token": make_token(user_id), "user": public_user(user_id)}
@@ -202,17 +202,17 @@ def _client_ip(request: Request) -> str:
 @router.post("/api/auth/code")
 def api_code(body: CodeIn, request: Request):
     if auth_mode() != "code":
-        raise HTTPException(400, "Code login band hai")
+        raise HTTPException(400, "Code login is off")
     ip = _client_ip(request)
     now = time.time()
     recent = [t for t in _fails.get(ip, []) if now - t < CODE_LOCK_SEC]
     if len(recent) >= CODE_MAX_FAILS:
         wait = int((CODE_LOCK_SEC - (now - recent[0])) / 60) + 1
-        raise HTTPException(429, f"Bahut galat koshish. {wait} min baad try karo.")
+        raise HTTPException(429, f"Too many wrong tries. Try again in {wait} min.")
     if not hmac.compare_digest(body.code.strip().encode(), access_code().encode()):
         _fails[ip] = recent + [now]
         print(f"[auth] ❌ galat code ({len(recent) + 1}/{CODE_MAX_FAILS})")
-        raise HTTPException(403, "Code galat hai")
+        raise HTTPException(403, "Wrong code")
     _fails.pop(ip, None)
     print("[auth] 🔑 code login: owner")
     return {"token": make_token(OWNER_ID), "user": public_user(OWNER_ID)}
@@ -230,21 +230,21 @@ _signups: dict[str, list[float]] = {}  # IP → naye account kab bane
 def api_guest(body: GuestIn, request: Request):
     """🌱 Naya Aura: naam + privacy ki haan → naya user, apna alag data."""
     if not signup_open():
-        raise HTTPException(400, "Naye account abhi band hain")
+        raise HTTPException(400, "New sign-ups are closed right now")
     name = " ".join(body.name.split())[:40]
     if not name:
         raise HTTPException(400, "Apna naam likho")
     if not body.agree:
-        raise HTTPException(400, "Shuru karne se pehle privacy wali baat padh ke haan karo")
+        raise HTTPException(400, "Please read the privacy note and tick the box first")
     ip = _client_ip(request)
     now = time.time()
     recent = [t for t in _signups.get(ip, []) if now - t < 86400]
     if len(recent) >= _env_int("SIGNUP_PER_IP", 5):
-        raise HTTPException(429, "Is network se aaj bahut account ban chuke. Kal try karo.")
+        raise HTTPException(429, "Too many accounts from this network today. Try tomorrow.")
     with _conn() as con:
         total = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         if total >= _env_int("MAX_USERS", 200):
-            raise HTTPException(503, "Aura abhi bhar gayi hai (zyada users). Thodi der baad try karo.")
+            raise HTTPException(503, "Aura is full right now (too many users). Try again later.")
         user_id = con.execute(
             "INSERT INTO users (name, created_at, last_login_at) VALUES (?,?,?)", (name, now, now)
         ).lastrowid

@@ -5,9 +5,9 @@ import type { JourneyPlan, JourneyProgress } from "../lib/journey";
 
 // 🌈 Mood safar: "abhi kaisa lag raha hai" → "kahan jaana hai" → gaane padaav-dar-padaav
 const STARTS: [string, string][] = [
-  ["sad", "😢 Udaas"], ["angry", "😠 Gussa"], ["fear", "😟 Bechain"], ["tired", "🥱 Thaka"], ["neutral", "😐 Theek-thaak"], ["happy", "🙂 Khush"],
+  ["sad", "😢 Sad"], ["angry", "😠 Angry"], ["fear", "😟 Anxious"], ["tired", "🥱 Tired"], ["neutral", "😐 Okay"], ["happy", "🙂 Happy"],
 ];
-const GOALS: [string, string][] = [["happy", "😊 Khushi"], ["calm", "😴 Sukoon / neend"], ["focus", "🎯 Focus"], ["energy", "⚡ Josh"]];
+const GOALS: [string, string][] = [["happy", "😊 Happy"], ["calm", "😴 Calm / sleep"], ["focus", "🎯 Focus"], ["energy", "⚡ Energy"]];
 
 function fromFace(m: Emotion | null): string {
   if (m === "sad") return "sad";
@@ -41,11 +41,11 @@ export default function JourneyPanel({ mood, onStart }: { mood: Emotion | null; 
   return (
     <div className="glass journey-panel">
       <div className="news-head">
-        <b>🌈 Mood safar</b>
+        <b>🌈 Mood journey</b>
       </div>
-      <p className="journey-sub">Gaane ek jhatke mein nahi, dheere-dheere mood badlenge. Jaise udaas se: Dard → Sukoon → Ummeed → Muskaan → Khushi.</p>
+      <p className="journey-sub">Songs that shift your mood step by step.</p>
       <div className="journey-row">
-        <span className="journey-q">Abhi:</span>
+        <span className="journey-q">Now:</span>
         {STARTS.map(([k, l]) => (
           <button key={k} className={`chip ${chosenStart === k ? "active" : ""}`} aria-pressed={chosenStart === k} onClick={() => setStart(k)}>
             {l}
@@ -53,15 +53,15 @@ export default function JourneyPanel({ mood, onStart }: { mood: Emotion | null; 
         ))}
       </div>
       <div className="journey-row">
-        <span className="journey-q">Jaana hai:</span>
+        <span className="journey-q">Goal:</span>
         {GOALS.map(([k, l]) => (
           <button key={k} className={`chip ${goal === k ? "active" : ""}`} aria-pressed={goal === k} onClick={() => setGoal(k)}>
             {l}
           </button>
         ))}
       </div>
-      <button className="journey-go" onClick={go} disabled={busy}>{busy ? "⏳" : "🌈 Safar shuru karo"}</button>
-      {start === null && mood && <span className="journey-sub"> (abhi wala mood camera se liya)</span>}
+      <button className="journey-go" onClick={go} disabled={busy}>{busy ? "⏳" : "🌈 Start"}</button>
+      {start === null && mood && <span className="journey-sub"> (mood from camera)</span>}
       {error && <p>❌ {error}</p>}
     </div>
   );
@@ -80,9 +80,9 @@ export function JourneyBar({ progress, onStop }: { progress: NonNullable<Journey
         ))}
       </div>
       {done ? (
-        <span className="journey-done">✨ Safar poora!</span>
+        <span className="journey-done">✨ Journey complete!</span>
       ) : null}
-      <button className="chip" onClick={onStop} aria-label={done ? "Band karo" : "Safar roko"}>{done ? "✕" : "✕ Roko"}</button>
+      <button className="chip" onClick={onStop} aria-label={done ? "Close" : "Stop journey"}>{done ? "✕" : "✕ Stop"}</button>
     </div>
   );
 }

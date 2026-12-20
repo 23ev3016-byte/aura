@@ -30,9 +30,9 @@ type IOSMotion = { requestPermission?: () => Promise<"granted" | "denied"> };
 
 /** Click ke andar hi bulao (iPhone permission maangta hai). Lautata hai band karne wala function. */
 export async function startShake(onShake: () => void, opts?: ShakeOpts): Promise<() => void> {
-  if (!shakeSupported()) throw new Error("Ye sirf phone par chalta hai");
+  if (!shakeSupported()) throw new Error("Works on phones only");
   const req = (window.DeviceMotionEvent as unknown as IOSMotion).requestPermission;
-  if (req && (await req()) !== "granted") throw new Error("Motion sensor ki permission nahi mili");
+  if (req && (await req()) !== "granted") throw new Error("Motion permission denied");
   const detect = makeShakeDetector(opts);
   const handler = (e: DeviceMotionEvent) => {
     const a = e.acceleration;

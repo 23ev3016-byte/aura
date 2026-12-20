@@ -62,7 +62,7 @@ export default function VoiceConsent({ onChange, reloadKey }: Props) {
       setMsg("❌ " + (j.detail ?? `Error ${r.status}`));
       return;
     }
-    setMsg(`✅ ${form.person} ki ijaazat record ho gayi. Ab unki AI aawaz import / use ho sakti hai.`);
+    setMsg(`✅ Consent saved for ${form.person}.`);
     setForm(null);
     load();
   }
@@ -74,24 +74,23 @@ export default function VoiceConsent({ onChange, reloadKey }: Props) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled }),
     });
-    setMsg(enabled ? `▶ ${p.person} ki AI aawaz chalu` : `⏸ ${p.person} ki AI aawaz band — Aura ise kahin nahi bajayegi (clips bachi hain)`);
+    setMsg(enabled ? `▶ ${p.person}'s AI voice is on` : `⏸ ${p.person}'s AI voice is off (clips kept)`);
     load();
   }
 
   async function revoke(p: ConsentPerson) {
-    if (!window.confirm(`${p.person} ki ijaazat wapas lein? Unki saari ${p.clips} AI clips hamesha ke liye delete ho jaayengi.`)) return;
+    if (!window.confirm(`Withdraw consent for ${p.person}? All ${p.clips} AI clips will be deleted.`)) return;
     const r = await apiFetch(`${API}/api/voice-consent/${encodeURIComponent(p.person)}`, { method: "DELETE" });
     const j = await r.json().catch(() => ({}));
-    setMsg(`🚫 Ijaazat wapas. ${j.deleted ?? 0} AI clips delete ho gayi.`);
+    setMsg(`🚫 Consent withdrawn. Deleted ${j.deleted ?? 0} clips.`);
     load();
   }
 
   return (
     <div style={{ marginTop: 10, padding: 12, borderRadius: 12, background: "var(--card-2)", border: "1px solid var(--line)" }}>
-      <b>🤝 Ijaazat (consent)</b>
+      <b>🤝 Consent</b>
       <div style={{ fontSize: 12, opacity: 0.7, margin: "2px 0 8px" }}>
-        Kisi ki AI aawaz tabhi banao / use karo jab us insaan ne khud haan kaha ho. Ye aawaz sirf tumhare liye hai, aur
-        tum kabhi bhi band kar sakte ho.
+        Only with that person's yes. Only for you. Switch off anytime.
       </div>
 
       {list.map((p) => (
@@ -101,26 +100,26 @@ export default function VoiceConsent({ onChange, reloadKey }: Props) {
             <br />
             {p.consent ? (
               <span style={{ fontSize: 12, opacity: 0.8 }}>
-                ✅ Ijaazat: {p.consent.given_by} ne {methods[p.consent.method] ?? p.consent.method} · {day(p.consent.given_at)}
+                ✅ Yes from {p.consent.given_by} ({methods[p.consent.method] ?? p.consent.method}) · {day(p.consent.given_at)}
                 {p.consent.note && ` · "${p.consent.note}"`}
-                {!p.consent.enabled && " · ⏸ abhi band"}
+                {!p.consent.enabled && " · ⏸ off"}
               </span>
             ) : (
-              <span style={{ fontSize: 12, color: "#fbbf24" }}>⚠️ Ijaazat record nahi — Aura ye clips kahin use nahi karegi</span>
+              <span style={{ fontSize: 12, color: "#fbbf24" }}>⚠️ No consent yet. Clips stay unused.</span>
             )}
           </span>
           {p.consent ? (
             <>
               <button onClick={() => toggle(p)} style={{ ...btn, background: p.consent.enabled ? "#22c55e" : "var(--chip)", color: p.consent.enabled ? "#111" : "var(--text)" }}>
-                {p.consent.enabled ? "🟢 Chalu" : "⚪ Band"}
+                {p.consent.enabled ? "🟢 On" : "⚪ Off"}
               </button>
               <button onClick={() => revoke(p)} style={{ ...btn, background: "transparent", border: "1px solid #7f1d1d", color: "#f87171" }}>
-                🚫 Ijaazat wapas
+                🚫 Withdraw
               </button>
             </>
           ) : (
             <button onClick={() => startForm(p.person)} style={{ ...btn, background: "#6366f1", color: "#fff" }}>
-              🤝 Ijaazat record karo
+              🤝 Record consent
             </button>
           )}
         </div>
@@ -128,32 +127,32 @@ export default function VoiceConsent({ onChange, reloadKey }: Props) {
 
       {!form && (
         <button onClick={() => startForm()} style={{ ...btn, background: "var(--chip)", color: "var(--text)", marginTop: 6 }}>
-          ➕ Naye insaan ki ijaazat
+          ➕ Add consent
         </button>
       )}
 
       {form && (
         <form onSubmit={save} style={{ display: "grid", gap: 8, marginTop: 8 }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <input value={form.person} onChange={(e) => setForm({ ...form, person: e.target.value })} placeholder="Kiski aawaz? (jaise Mummy)" list="aura-people" required style={{ ...input, flex: "1 1 140px" }} />
-            <input value={form.given_by} onChange={(e) => setForm({ ...form, given_by: e.target.value })} placeholder="Kisne haan kaha?" required style={{ ...input, flex: "1 1 140px" }} />
+            <input value={form.person} onChange={(e) => setForm({ ...form, person: e.target.value })} placeholder="Whose voice? (e.g. Mom)" list="aura-people" required style={{ ...input, flex: "1 1 140px" }} />
+            <input value={form.given_by} onChange={(e) => setForm({ ...form, given_by: e.target.value })} placeholder="Who said yes?" required style={{ ...input, flex: "1 1 140px" }} />
             <select value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })} style={input}>
               {Object.entries(methods).map(([k, v]) => (
                 <option key={k} value={k}>{v}</option>
               ))}
             </select>
           </div>
-          <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Note (optional), jaise '18 Dec ko call par haan kaha'" style={input} maxLength={300} />
+          <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Note (optional), e.g. 'said yes on a call, 18 Dec'" style={input} maxLength={300} />
           <label style={{ fontSize: 13, display: "flex", gap: 8, alignItems: "flex-start" }}>
             <input type="checkbox" checked={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.checked })} />
             <span>
-              Main confirm karta/karti hoon ki <b>{form.person || "is insaan"}</b> ne khud haan kaha hai ki unki aawaz ki AI copy
-              sirf mere liye bane. Agar woh mana karein, main ijaazat wapas le loonga/loongi.
+              I confirm <b>{form.person || "this person"}</b> said yes to an AI copy of their voice, only for me. If they
+              change their mind, I'll withdraw it.
             </span>
           </label>
           <div style={{ display: "flex", gap: 8 }}>
             <button type="submit" disabled={!form.confirm} style={{ ...btn, background: form.confirm ? "var(--accent)" : "var(--chip)", color: "#111" }}>
-              ✅ Ijaazat save karo
+              ✅ Save consent
             </button>
             <button type="button" onClick={() => setForm(null)} style={{ ...btn, background: "var(--chip)", color: "var(--text)" }}>
               Cancel

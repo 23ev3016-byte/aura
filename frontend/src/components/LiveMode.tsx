@@ -168,12 +168,12 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
       (s) => setLevel(s),
       (model, personal) => {
         wakeNameRef.current = prettyName(model);
-        setStatus(`😴 So rahi hoon · "${wakeNameRef.current}" bolo jagane ke liye${personal ? " · 🎯 tumhari aawaz" : ""}`);
+        setStatus(`😴 Say "${wakeNameRef.current}" to wake me${personal ? " · 🎯 your voice" : ""}`);
       },
       (message) => {
         if (modeRef.current !== "sleeping") return;
         // "⚡ Abhi jagao" button phir bhi chalta hai
-        setStatus("❌ " + (message ?? "Wake word server se connection toota (backend chalu hai?)") + " · ⚡ Abhi jagao dabao");
+        setStatus("❌ " + (message ?? "Lost the wake-word connection") + " · tap ⚡ Wake now");
       },
     );
     wakeRef.current = w;
@@ -214,7 +214,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     setLiveState("off"); // gaana wapas tumhare volume par
     if (modeRef.current === "off") return;
     setMode("sleeping");
-    setStatus("😴 So rahi hoon...");
+    setStatus("😴 Sleeping…");
     try {
       await startWake();
     } catch (err) {
@@ -229,8 +229,8 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     stopWake();
     playDing();
     setStatus(
-      query ? "⏳ Briefing taiyaar ho rahi hai (mausam, khabrein, plan)..."
-        : score ? `🔔 Suna! (score ${score.toFixed(2)}) · jaag rahi hoon...` : "⏳ Jaag rahi hoon...",
+      query ? "⏳ Preparing your briefing…"
+        : score ? `🔔 Heard you · waking up…` : "⏳ Waking up…",
     );
     setLiveState("user"); // tum bolne wale ho → gaana dheema
     try {
@@ -252,7 +252,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
       case "ready":
         pendingBriefingRef.current = null; // Live jud gaya → briefing Live mein hi hogi
         setMode("awake");
-        setStatus(`🟢 Jaag gayi (${e.model}) · bolo...`);
+        setStatus("🟢 Listening — go ahead");
         setLiveState("user");
         scheduleIdle(USER_FALLBACK_MS);
         resetSleepTimer();
@@ -350,11 +350,11 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
       liveRef.current = null;
       c?.stop();
       setLiveState("off");
-      setStatus("⚪ Aura band");
+      setStatus("⚪ Aura is off");
       return;
     }
     setMode("sleeping");
-    setStatus("⏳ Wake word chalu ho raha hai...");
+    setStatus("⏳ Starting…");
     try {
       await startWake();
     } catch (err) {
@@ -420,16 +420,16 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
           onClick={toggle}
           style={{ ...pill, background: mode === "off" ? "linear-gradient(90deg,var(--accent),var(--accent-2))" : "#ef4444" }}
         >
-          {mode === "off" ? "🎙️ Aura Live chalu karo" : "⏹ Aura band karo"}
+          {mode === "off" ? "🎙️ Start Aura" : "⏹ Turn off"}
         </button>
         {mode === "sleeping" && (
           <button onClick={() => wakeUp()} style={{ ...pill, background: "var(--chip)", fontSize: 14, padding: "10px 18px" }}>
-            ⚡ Abhi jagao
+            ⚡ Wake now
           </button>
         )}
         {mode === "awake" && (
           <button onClick={() => goToSleep()} style={{ ...pill, background: "var(--chip)", fontSize: 14, padding: "10px 18px" }}>
-            💤 Sula do
+            💤 Sleep
           </button>
         )}
         <span style={{ opacity: 0.8 }}>{status}</span>
@@ -477,11 +477,11 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Ya yahan type karo..."
+            placeholder="Or type here…"
             style={{ flex: 1, padding: "10px 14px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--card)", color: "var(--text)" }}
           />
           <button type="submit" style={{ padding: "10px 16px", borderRadius: 999, border: "none", background: "var(--accent)", fontWeight: 700 }}>
-            Bhejo
+            Send
           </button>
         </form>
       )}

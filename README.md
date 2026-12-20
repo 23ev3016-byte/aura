@@ -94,6 +94,8 @@ npm test
 
 ## Features you can try
 
+> **20 Dec: the app is now in English** (Velvet theme, shorter text). Tabs: **Home · Talk · Play · Family · Memories** (old names: Live, Fun, Apne log, Yaadein; links like `#live`, `#fun`, `#log`, `#yaadein` still work). Aura replies in English by default and switches to Hindi / Hinglish / any language when you speak it. Some older checklist lines below still quote the old Hinglish button labels; the buttons are in the same place with an English name (e.g. "Gaana suno" → "Hear a song", "Aura Live chalu karo" → "Start Aura", "Sab bhool jao" → "Forget everything").
+
 | Where | Try this |
 |---|---|
 | 🎙️ Aura Live | Tap **Aura Live chalu karo**, then say "Hey Aura" (or tap **⚡ Abhi jagao**), and talk in any language. |
@@ -101,15 +103,15 @@ npm test
 | 🎙️ Aura Live → chat box | **Backup voice and text:** type, or tap 🎤 to speak. This uses Groq Whisper and Gemini chat, so it works even when Live is down. |
 | 🏠 Home | Mood camera, the daily plan, and the 🌅 Good morning / 🌙 Good night briefings. |
 | 🏡 Home Mode | For when you miss home. Tap the **🏡 Home Mode** tile, show the 🤙 "call me" hand sign (gestures on), air-write **ghar / home / maa**, or just tell Aura "ghar ki yaad aa rahi hai". Inside: 🎙️ a family voice note, 📖 a new story read aloud, 💪 one hausla line, 🌍 something new from "on this day" on Wikipedia (with the source link), 📞 one-tap call home, 🎵 songs. |
-| 🎨 Fun → 🎧 Gaana suno | Let a song play near the phone and tap **🎧 Gaana suno**: after 10 s Aura shows its vibe and starts a song with the same vibe. Nothing is recorded or sent. |
-| 🎨 Fun | Emoji, colours, doodles, photo OCR (lyrics or playlists) with **📸 Camera se padho** for live capture, air-writing, hand gestures, and 📳 shake the phone for the next song. One camera stream is shared by everything; the mood camera has an on/off switch. |
-| 👨‍👩‍👦 Apne log | Contacts (.vcf import), call or WhatsApp card, family voice notes, AI voice clips (labelled). AI clips need a recorded **🤝 Ijaazat (consent)** from that person first; a switch turns them off any time, and **🚫 Ijaazat wapas** deletes them. |
+| 🎨 Play → 🎧 Gaana suno | Let a song play near the phone and tap **🎧 Gaana suno**: after 10 s Aura shows its vibe and starts a song with the same vibe. Nothing is recorded or sent. |
+| 🎨 Play | Emoji, colours, doodles, photo OCR (lyrics or playlists) with **📸 Camera se padho** for live capture, air-writing, hand gestures, and 📳 shake the phone for the next song. One camera stream is shared by everything; the mood camera has an on/off switch. |
+| 👨‍👩‍👦 Family | Contacts (.vcf import), call or WhatsApp card, family voice notes, AI voice clips (labelled). AI clips need a recorded **🤝 Ijaazat (consent)** from that person first; a switch turns them off any time, and **🚫 Ijaazat wapas** deletes them. |
 | 🏠 Home → 🎉 Party mode | Point the camera at your friends: an emoji over every face, the group mood, a 💃 dance meter, and songs that follow the vibe (dance, feel-good, chill, uplift). Tap a vibe (also sing-along, retro) to choose yourself. Or tell Aura "party hai". Nothing from the camera leaves the phone. |
 | 🏠 Home → 🌈 Mood safar | Pick how you feel now and where you want to go (khushi, sukoon / neend, focus, josh). Songs change step by step, e.g. Dard → Sukoon → Ummeed → Muskaan → Khushi, with a progress bar on every tab. Or say "dheere dheere mood theek karo" / "neend ke liye sukoon wale gaane" to Aura. |
 | 🏠 Home → 📰 Khabrein | Real headlines from Google News: pick a topic (Aaj, Desh, Duniya, Khel, Tech, Bollywood...), switch हिं / EN, tap a headline for the full story, or 🔊 Suno to hear the top 3. Or just ask Aura "aaj ki khabar sunao" / "cricket ki news" in Live or the chat box. When your mood looks low, sad and violent headlines are hidden. |
-| 🧠 Yaadein → 🙂 Chehra pehchaan | Add your face (and family, with their yes) so Aura greets you by name on the mood camera and shows names in Party mode. Only numbers, only on this device; delete any time. |
-| 🧠 Yaadein → 📈 Mood ka safar | A graph of how your mood went day by day (7 / 14 / 30 days): 😊 khush, 😌 shaant, 😔 bhaari moments, counted from songs and chats whose mood was known. Hover or tab onto a day for its numbers; **🔢 Table** shows the same data as a table. |
-| 🧠 Yaadein | What Aura remembers. Add, edit or delete facts, download all your data as JSON, or tap **Sab bhool jao** to wipe memories and history. |
+| 🧠 Memories → 🙂 Chehra pehchaan | Add your face (and family, with their yes) so Aura greets you by name on the mood camera and shows names in Party mode. Only numbers, only on this device; delete any time. |
+| 🧠 Memories → 📈 Mood ka safar | A graph of how your mood went day by day (7 / 14 / 30 days): 😊 khush, 😌 shaant, 😔 bhaari moments, counted from songs and chats whose mood was known. Hover or tab onto a day for its numbers; **🔢 Table** shows the same data as a table. |
+| 🧠 Memories | What Aura remembers. Add, edit or delete facts, download all your data as JSON, or tap **Sab bhool jao** to wipe memories and history. |
 
 ## Safety
 
@@ -119,8 +121,8 @@ If a message sounds like a crisis (self-harm, danger), Aura does not play music.
 
 - [ ] Backend starts with `uvicorn main:app`, and `/api/health` returns `ok`.
 - [ ] Set `WAKE_MODEL` to a missing file. The backend still starts, and Live shows "Wake word model nahi mila · ⚡ Abhi jagao dabao".
-- [ ] Live tab → chat box: type "kuch sad gaane bajao". Aura replies out loud and a song plays.
-- [ ] Live tab → chat box: tap 🎤, speak, tap ⏹. The words are transcribed and answered.
+- [ ] Talk tab → chat box: type "kuch sad gaane bajao". Aura replies out loud and a song plays.
+- [ ] Talk tab → chat box: tap 🎤, speak, tap ⏹. The words are transcribed and answered.
 - [ ] A crisis message in the chat box shows the helpline card on every tab, and no song plays.
 - [ ] Turn the internet off, then send a chat. The app shows an error message instead of crashing.
 - [ ] `npm run build` passes.
@@ -137,16 +139,16 @@ If a message sounds like a crisis (self-harm, danger), Aura does not play music.
 - [ ] Chat box: send 3 messages; replies come in a few seconds (backend log shows `[brain] 🧠 <model> <secs>`), even when a model is busy (log shows a 503 and another model answers).
 - [ ] Turn off the internet / remove `GEMINI_API_KEY`, type "I want to kill myself": the helpline card shows and no music plays.
 - [ ] Ask Aura something in Tamil or Bengali in the chat box with TTS failing (remove `GEMINI_API_KEY` after the reply): the browser voice reads it in that language if the device has the voice.
-- [ ] Live tab → 🎯 → record 8 + 4 → ✨ Model banao: a result line appears, Live (sleeping) shows "🎯 tumhari aawaz", and saying "Hey Aura" wakes it. While recording, saying "Hey Aura" does not wake Aura.
+- [ ] Talk tab → 🎯 → record 8 + 4 → ✨ Model banao: a result line appears, Live (sleeping) shows "🎯 tumhari aawaz", and saying "Hey Aura" wakes it. While recording, saying "Hey Aura" does not wake Aura.
 - [ ] 🎯 switch ⚪ Band → the "🎯" label goes away; 🗑️ deletes the model (file gone from `backend/data/wake/`).
 
 ### Fun inputs (Step 5)
-- [ ] Fun → 📷 Photo → 📸 Camera se padho: on a phone the rear camera opens; hold a lyrics page, tap 📸 Photo lo, then ✨ Aura ko dikhao.
+- [ ] Play → 📷 Photo → 📸 Camera se padho: on a phone the rear camera opens; hold a lyrics page, tap 📸 Photo lo, then ✨ Aura ko dikhao.
 - [ ] Deny camera permission: the mood camera and OCR show a clear message, and chat / voice still work.
 - [ ] Mood camera + ✋ gestures + ☝️ air-writing on at the same time: only one camera light, all three work (try on a phone too).
 - [ ] Open 📸 Camera se padho while gestures are on (phone): the view flips to the rear camera, and back to the front after ✕.
 - [ ] Home → 📷 Camera band karo: the camera light goes off (if nothing else uses it), and the choice stays after reload.
-- [ ] Fun → ✋ Gestures → 📳 Phone hilao (phone only; iPhone asks permission): shake 2–3 times → next song, and the header shows 📳.
+- [ ] Play → ✋ Gestures → 📳 Phone hilao (phone only; iPhone asks permission): shake 2–3 times → next song, and the header shows 📳.
 
 ### Home Mode (Step 4)
 - [ ] Home → 🏡 Home Mode opens a full screen; ✕ or Esc closes it and stops any speech.
@@ -154,16 +156,16 @@ If a message sounds like a crisis (self-harm, danger), Aura does not play music.
 - [ ] 💪 Hausla and 🌍 Kuch naya jaano are read aloud; the fact shows a Wikipedia link. With the internet off, an offline fact or story appears instead of an error.
 - [ ] 🎙️ Apno ki aawaz plays a real note first; 🔁 Koi aur gives another. With no notes it says how to add one.
 - [ ] 📞 Ghar call karo lists contacts with Call / WhatsApp buttons (on a phone, Call opens the dialer).
-- [ ] Fun → ✋ gestures on → 🤙 (thumb + little finger out, others folded) for 1 sec opens Home Mode. 🤟 still means party.
-- [ ] Fun → ✍️ air-write "ghar" opens Home Mode.
+- [ ] Play → ✋ gestures on → 🤙 (thumb + little finger out, others folded) for 1 sec opens Home Mode. 🤟 still means party.
+- [ ] Play → ✍️ air-write "ghar" opens Home Mode.
 - [ ] Chat box or Live: "ghar ki yaad aa rahi hai, home mode khol do" opens it.
-- [ ] Apne log → AI aawaz: without consent, AI clips show "⏸ Band" and Aura never plays them; importing a zip is refused. Record consent → they play; switch ⚪ Band → they stop again; 🚫 Ijaazat wapas deletes that person's AI clips only.
+- [ ] Family → AI aawaz: without consent, AI clips show "⏸ Band" and Aura never plays them; importing a zip is refused. Record consent → they play; switch ⚪ Band → they stop again; 🚫 Ijaazat wapas deletes that person's AI clips only.
 - [ ] While Home Mode is open, a helpline or call card still shows on top.
 
 ### Memory Engine (Step 2)
-- [ ] Send a chat, wait more than 10 minutes without typing, then open 🧠 Yaadein → Purani baatcheet. A summary appears (the backend log shows `[recall] 💾`).
+- [ ] Send a chat, wait more than 10 minutes without typing, then open 🧠 Memories → Purani baatcheet. A summary appears (the backend log shows `[recall] 💾`).
 - [ ] Send a chat, restart the backend straight away, and wait 10 minutes. The summary still appears.
-- [ ] Yaadein → ➕ Khud jodo adds a fact, ✏️ edits it, and Aura uses the change in the next chat.
+- [ ] Memories → ➕ Khud jodo adds a fact, ✏️ edits it, and Aura uses the change in the next chat.
 - [ ] ⬇️ Apna data download karo saves a JSON file that holds only your own data.
 - [ ] 🧹 Sab bhool jao asks twice, then clears facts, conversations and favourites. Contacts and voice notes stay.
 
@@ -180,9 +182,9 @@ UI_SHOTS=shots npm run ui:check   # also saves phone + laptop screenshots
 Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 
 - [ ] Phone (or Chrome DevTools → phone view): all 5 tabs fit in one row (icon + short name), no sideways scrolling on any tab.
-- [ ] Fun → Emoji: the emoji grid wraps to fit the screen.
-- [ ] Yaadein: long lists show 4 items, "▼ Aur dikhao" shows the rest, "▲ Kam dikhao" folds them again.
-- [ ] Open the Fun tab, then Live, then press the phone/browser Back button: you return to Fun. A link ending in `#fun` opens the Fun tab directly.
+- [ ] Play → Emoji: the emoji grid wraps to fit the screen.
+- [ ] Memories: long lists show 4 items, "▼ Aur dikhao" shows the rest, "▲ Kam dikhao" folds them again.
+- [ ] Open the Play tab, then Live, then press the phone/browser Back button: you return to Fun. A link ending in `#fun` opens the Play tab directly.
 - [ ] The music dock at the bottom does not cover the last item of a page (scroll to the end).
 - [ ] iPhone with a notch / home bar: the dock sits above the home bar.
 - [ ] Laptop: tabs show full names with the tagline under "Aura"; Home tiles in one row of five.
@@ -191,14 +193,14 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 ## Manual test checklist (voice commands, messages, tour)
 
 - [ ] New user on the public link: after "Mera Aura shuru karo" a 4-card tour appears once; "Tour chhodo" closes it and it does not come back on reload.
-- [ ] Apne log: add Mummy with relation Mother. In Live say "Hey Aura, Mummy ko call karo" (or type it in the chat box). On a phone: "… ko call laga rahi hoon 3, 2, 1" then the dialer opens; ✕ stops it. If the dialer does not open, the card shows a 📞 button.
+- [ ] Family: add Mummy with relation Mother. In Live say "Hey Aura, Mummy ko call karo" (or type it in the chat box). On a phone: "… ko call laga rahi hoon 3, 2, 1" then the dialer opens; ✕ stops it. If the dialer does not open, the card shows a 📞 button.
 - [ ] Ask to call someone who is not saved: Aura says the number is not saved (no fake "calling").
 - [ ] Record a voice note from someone. Home shows "🔔 Aapke parivaar se … ka naya message aaya hai". 📖 Padho speaks and shows the exact words; ▶ Suno plays the recording.
 - [ ] In Live: "Mummy ka message padho" → Aura reads the words (and they appear on screen with 📖); "Mummy ka message sunao" → the recording plays.
 
 ## Manual test checklist (mood history graph)
 
-- [ ] Yaadein: "📈 Mood ka safar" shows 4 tiles (days with Aura, top mood, % khush, heavy days), a legend and one stacked bar per day; the last day is "Aaj".
+- [ ] Memories: "📈 Mood ka safar" shows 4 tiles (days with Aura, top mood, % khush, heavy days), a legend and one stacked bar per day; the last day is "Today".
 - [ ] Hover a bar (laptop) or Tab onto it (keyboard): a box beside the bar shows that day's khush / shaant / bhaari counts.
 - [ ] 7 din / 14 din / 30 din change the range; 🔢 Table shows the same numbers as rows.
 - [ ] New user with no plays or chats: a short "Abhi koi data nahi" note, no empty chart.
@@ -217,7 +219,7 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 
 - [ ] Android Chrome, public link: Home shows "📲 Aura ko app ki tarah rakho" → Install → an Aura icon appears on the home screen and opens full screen.
 - [ ] iPhone Safari: the card says Kaise? → "Share → Add to Home Screen"; the icon is the Aura orb.
-- [ ] Long-press the icon (Android): shortcuts Aura Live and Apne log.
+- [ ] Long-press the icon (Android): shortcuts Aura Live and Family.
 - [ ] Turn on airplane mode and open Aura: the offline page shows with 📞 14416 and 🚨 112 buttons.
 - [ ] ✕ on the card hides it for good on that phone.
 
@@ -240,7 +242,7 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 
 ## Manual test checklist (face recognition)
 
-- [ ] Yaadein → 🙂 Chehra pehchaan → ➕ Mera chehra jodo → 📸 5 jhalak lo: progress 1/5 … 5/5, then "🙋 Name (tum)" in the list.
+- [ ] Memories → 🙂 Chehra pehchaan → ➕ Mera chehra jodo → 📸 5 jhalak lo: progress 1/5 … 5/5, then "🙋 Name (tum)" in the list.
 - [ ] Two people in front of the camera while adding → "Ek se zyada chehre" and it does not save.
 - [ ] ➕ Kisi apne ko jodo: the button stays off until a name is typed and the consent box is ticked.
 - [ ] Home mood camera: within ~5 s "👋 Name" badge and a one-time "Namaste" card. Someone not added → no name.
@@ -250,7 +252,7 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 
 ## Manual test checklist (music mood: 🎧 Gaana suno)
 
-- [ ] Fun → 🎧 Gaana suno → tap the button: the mic permission is asked (only once), "Sun rahi hoon… 10s" counts down and the level bar moves.
+- [ ] Play → 🎧 Gaana suno → tap the button: the mic permission is asked (only once), "Sun rahi hoon… 10s" counts down and the level bar moves.
 - [ ] A clearly slow or sad song → 🥺 Dheema; a dance song → 😄 Tez; then a matching song starts in the player and Aura replies.
 - [ ] Silence → "Kuch sunai nahi diya" and no song.
 - [ ] Mic blocked → a clear "Mic ki ijaazat nahi mili" message; the rest of the app still works.

@@ -93,7 +93,7 @@ export default function AuraChat({ faceMood, onResult }: Props) {
           const res = await apiFetch(`${API}/api/transcribe`, { method: "POST", body: form });
           if (!res.ok) throw new Error(await errorText(res, "Transcribe error"));
           const j: { text: string } = await res.json();
-          if (!j.text) throw new Error("Aawaaz samajh nahi aayi, dobara bolo 🙂");
+          if (!j.text) throw new Error("Didn't catch that. Try again 🙂");
           await send(j.text);
         } catch (e) {
           addMsg({ from: "aura", text: "❌ " + (e instanceof Error ? e.message : String(e)) });
@@ -104,14 +104,14 @@ export default function AuraChat({ faceMood, onResult }: Props) {
       rec.start();
       setRecording(true);
     } catch {
-      addMsg({ from: "aura", text: "❌ Mic ki permission nahi mili" });
+      addMsg({ from: "aura", text: "❌ Mic permission denied" });
     }
   }
 
   return (
     <section className="glass" style={{ maxWidth: 760, margin: "18px auto 0", textAlign: "left", padding: 16 }}>
-      <h3 style={{ margin: "0 0 4px" }}>💬 Live ke bina baat karo</h3>
-      <p style={{ margin: "0 0 12px", opacity: 0.7, fontSize: 13 }}>Type karo ya 🎤 dabake bolo — Live na chale tab bhi ye chalta hai.</p>
+      <h3 style={{ margin: "0 0 4px" }}>💬 Chat</h3>
+      <p style={{ margin: "0 0 12px", opacity: 0.7, fontSize: 13 }}>Type or tap 🎤. Works even if Live is down.</p>
 
       <div style={{ maxHeight: 260, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
         {msgs.map((m, i) => (
@@ -127,7 +127,7 @@ export default function AuraChat({ faceMood, onResult }: Props) {
             {m.text}
           </div>
         ))}
-        {busy && <div style={{ opacity: 0.6 }}>✨ Aura soch rahi hai...</div>}
+        {busy && <div style={{ opacity: 0.6 }}>✨ Thinking…</div>}
       </div>
 
       <form
@@ -140,12 +140,12 @@ export default function AuraChat({ faceMood, onResult }: Props) {
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Kuch bhi likho... (jaise: aaj bahut thaka hua hoon)"
+          placeholder="Say anything…"
           disabled={busy}
           style={{ flex: 1, padding: "10px 14px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--card)", color: "var(--text)" }}
         />
         <button type="submit" disabled={busy || !text.trim()} style={{ ...pill, background: "var(--accent)", color: "#111" }}>
-          Bhejo
+          Send
         </button>
         <button
           type="button"
@@ -153,7 +153,7 @@ export default function AuraChat({ faceMood, onResult }: Props) {
           disabled={busy && !recording}
           style={{ ...pill, background: recording ? "#ef4444" : "var(--chip)", color: "#fff" }}
         >
-          {recording ? "⏹ Bas" : "🎤 Bolo"}
+          {recording ? "⏹ Done" : "🎤 Speak"}
         </button>
       </form>
     </section>

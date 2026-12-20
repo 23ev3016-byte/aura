@@ -23,8 +23,8 @@ DEFAULTS = {
     "youtube": 25,   # nayi YouTube search (cache se aaye toh ginti nahi) — poore app ka quota ~100/din
 }
 NAMES = {
-    "chat": "baatcheet", "stt": "mic se bolna", "tts": "Aura ki aawaz", "live": "Aura Live",
-    "vision": "photo / doodle", "home": "Home Mode", "youtube": "naye gaane dhoondhna",
+    "chat": "chat", "stt": "voice input", "tts": "Aura's voice", "live": "Aura Live",
+    "vision": "photo / doodle", "home": "Home Mode", "youtube": "new song search",
 }
 
 
@@ -80,8 +80,8 @@ def take(kind: str) -> bool:
 
 
 def message(kind: str) -> str:
-    return (f"Aaj ki limit poori ho gayi ({NAMES.get(kind, kind)}: {limit(kind)}/din). "
-            "Kal phir se chalega 💜 Tab tak baaki cheezein chalti rahengi.")
+    return (f"Today's limit is used up ({NAMES.get(kind, kind)}: {limit(kind)}/day). "
+            "It resets tomorrow 💜 Everything else still works.")
 
 
 def require(kind: str) -> None:

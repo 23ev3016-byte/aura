@@ -157,7 +157,7 @@ def update_fact(fact_id: int, content: str, category: str | None = None, due_dat
     with _conn() as con:
         row = con.execute("SELECT category, due_date FROM facts WHERE id=? AND user_id=?", (fact_id, uid())).fetchone()
         if not row:
-            return {"ok": False, "error": "Ye yaad nahi mili"}
+            return {"ok": False, "error": "Memory not found"}
         cat = category if category in CATEGORIES else row["category"]
         due = _valid_date(due_date) if due_date is not None else row["due_date"]
         if cat != "events":
@@ -516,7 +516,7 @@ class FactEdit(BaseModel):
 def api_edit(fact_id: int, body: FactEdit):
     res = update_fact(fact_id, body.content, body.category, body.due_date)
     if not res["ok"]:
-        raise HTTPException(404 if "mili" in res["error"] else 400, res["error"])
+        raise HTTPException(404 if "not found" in res["error"] else 400, res["error"])
     return res
 
 
@@ -524,7 +524,7 @@ def api_edit(fact_id: int, body: FactEdit):
 def api_delete(fact_id: int):
     res = forget_fact(fact_id)
     if not res["ok"]:
-        raise HTTPException(404, "Ye yaad nahi mili")
+        raise HTTPException(404, "Memory not found")
     return res
 
 
@@ -539,7 +539,7 @@ def api_log_play(body: PlayIn):
 def api_finish_play(play_id: int, body: FinishIn):
     res = finish_play(play_id, body.listened, body.ended)
     if not res["ok"]:
-        raise HTTPException(404, "Ye play nahi mila")
+        raise HTTPException(404, "Play not found")
     return res
 
 
@@ -569,7 +569,7 @@ def api_add_contact(body: ContactIn):
 @router.delete("/api/contacts/{cid}")
 def api_delete_contact(cid: int):
     if not delete_contact(cid):
-        raise HTTPException(404, "Contact nahi mila")
+        raise HTTPException(404, "Contact not found")
     return {"ok": True}
 
 
@@ -577,7 +577,7 @@ def api_delete_contact(cid: int):
 def api_called(cid: int):
     # Call/WhatsApp button dabaya → aakhri baat ka time update
     if not mark_contacted(cid):
-        raise HTTPException(404, "Contact nahi mila")
+        raise HTTPException(404, "Contact not found")
     return {"ok": True}
 
 
@@ -593,7 +593,7 @@ def like_play(play_id: int) -> dict | None:
 def api_like(play_id: int):
     r = like_play(play_id)
     if not r:
-        raise HTTPException(404, "Gaana nahi mila")
+        raise HTTPException(404, "Song not found")
     print(f"[music] 👍 liked: {r['title']}")
     return {"ok": True, "title": r["title"]}
 

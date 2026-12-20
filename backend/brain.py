@@ -31,7 +31,7 @@ FAST_HEDGE_SEC = 3.0
 CALL_TIMEOUT = 20
 
 SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
-- Reply in the SAME language and script the user used (Hindi, Hinglish, English, Bhojpuri, Tamil...).
+- Reply in the SAME language and script the user used (English, Hindi, Hinglish, Bhojpuri, Tamil...). If unclear, use English.
 - Keep replies short (1-3 sentences), natural and spoken-style, because they will be read aloud.
   (Exception: a story you tell yourself.)
 - Work out the user's mood mainly from their words. The camera face mood is only a hint and can be wrong.
@@ -191,8 +191,8 @@ def _apply_contacts(out: dict) -> None:
             out["call"] = public_contact(c)
             out["play_music"] = False  # call ke waqt gaana nahi
         else:  # number hi nahi hai → jhooth-mooth "call laga rahi hoon" na bole
-            out["reply"] = (f"{name} ka number mere paas nahi hai. 'Apne log' tab mein jod do, "
-                            "phir bas bolna aur main call laga dungi.")
+            out["reply"] = (f"I don't have {name}'s number. Add it in the Family tab, "
+                            "then just ask and I'll call.")
     rid = int(out.pop("read_voice_note", 0) or 0)
     if rid:
         n = usable_note(rid)
@@ -202,7 +202,7 @@ def _apply_contacts(out: dict) -> None:
             out["reply"] = text  # 📖 asli shabd, Gemini ke apne nahi
             out["play_music"] = False  # padhte waqt gaana nahi
         else:
-            out["reply"] = "Is message ke likhe hue shabd mere paas nahi hain. Recording suna doon?"
+            out["reply"] = "I don't have the written words for this message. Shall I play the recording?"
     nid = int(out.pop("play_voice_note", 0) or 0)
     if nid:
         n = usable_note(nid)
@@ -270,10 +270,10 @@ def think(text: str, face_mood: str | None = None, fast: bool = False) -> dict:
     # Sab fail: DJ chup nahi rahega — par mushkil waqt ki baat ho toh gaana nahi, helpline (Hard Rule 5)
     print(f"[brain] Gemini fail: {last_err}")
     if looks_like_crisis(text):
-        return {"reply": CRISIS_REPLY, "language": "hinglish", "mood": "sad", "song_query": "", "play_music": False,
+        return {"reply": CRISIS_REPLY, "language": "english", "mood": "sad", "song_query": "", "play_music": False,
                 "play_favourites": False, "crisis": True, "helpline": HELPLINE, "model": "fallback"}
     return {
-        "reply": "Network thoda slow hai, par main yahin hoon. Tab tak ek gaana sunte hain.",
+        "reply": "The network is a bit slow, but I'm here. Let's play a song meanwhile.",
         "language": "hinglish",
         "mood": face_mood or "neutral",
         "song_query": "lofi hindi chill songs",

@@ -44,8 +44,8 @@ ALIASES = {
     "health": "health", "sehat": "health", "swasthya": "health", "fitness": "health",
 }
 LABELS = {
-    "top": "Aaj ki badi khabrein", "india": "Desh", "world": "Duniya", "sports": "Khel", "tech": "Tech",
-    "business": "Business", "entertainment": "Entertainment", "science": "Science", "health": "Sehat",
+    "top": "Today's top news", "india": "India", "world": "World", "sports": "Sports", "tech": "Tech",
+    "business": "Business", "entertainment": "Entertainment", "science": "Science", "health": "Health",
 }
 
 # Bhaari mood (moodlog ke "bhaari" jaise) → gentle khabrein
@@ -130,12 +130,12 @@ def label(topic: str | None) -> str:
 def spoken(items: list[dict], topic: str | None = "top", k: int = 3) -> str:
     """Chat ke jawab ke liye: 'Khel ki khabrein: 1) ... 2) ...'. Sirf asli headlines, Gemini ka kuch nahi."""
     if not items:
-        return "Abhi khabrein nahi mil paayi (internet ya Google News se dikkat). Thodi der baad poochho?"
+        return "Couldn't get the news right now (internet or Google News issue). Ask me again in a bit?"
     lines = " ".join(f"{n}) {i['title']}." for n, i in enumerate(items[:k], 1))
-    return f"{label(topic)}: {lines} Aur sunoge?"
+    return f"{label(topic)}: {lines} Want more?"
 
 
 @router.get("/api/news")
-async def api_news(topic: str = "top", lang: str = "hi", n: int = Query(8, ge=1, le=20), gentle: bool = False):
+async def api_news(topic: str = "top", lang: str = "en", n: int = Query(8, ge=1, le=20), gentle: bool = False):
     items = await headlines(topic, lang, n, gentle)
     return {"topic": resolve(topic), "label": label(topic), "lang": lang, "items": items}

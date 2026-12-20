@@ -104,7 +104,7 @@ async def transcribe(audio: UploadFile = File(...)):
     if not data:
         raise HTTPException(400, "Khaali audio")
     if len(data) > 10 * 1024 * 1024:
-        raise HTTPException(413, "Audio 10 MB se bada hai")
+        raise HTTPException(413, "Audio is larger than 10 MB")
     quota.require("stt")
     # Whisper heavy hai, isliye alag thread mein chalao (server atke nahi)
     return await run_in_threadpool(transcribe_bytes, data, audio.filename or "audio.webm")
@@ -187,7 +187,7 @@ def sessions():
 @app.delete("/api/sessions/{sid}")
 def remove_session(sid: int):
     if not delete_session(sid):
-        raise HTTPException(404, "Ye baatcheet nahi mili")
+        raise HTTPException(404, "Conversation not found")
     return {"ok": True}
 
 

@@ -39,7 +39,7 @@ export default function NewNoteBanner({ refresh, onPlay }: { refresh: unknown; o
   const read = async () => {
     const words = (note.transcript ?? "").trim();
     if (!words) return play(); // likha hua nahi → recording hi
-    const text = `${note.from_name} ka message: "${words}"`;
+    const text = `Message from ${note.from_name}: "${words}"`;
     setReading(text);
     setNote(null);
     await done();
@@ -49,12 +49,12 @@ export default function NewNoteBanner({ refresh, onPlay }: { refresh: unknown; o
   return (
     <div className="note-banner" role="status">
       <span>
-        🔔 Aapke parivaar se <b>{note.from_name}</b> ka naya message aaya hai
+        🔔 New message from <b>{note.from_name}</b>
       </span>
       <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap" }}>
-        <button className="chip" onClick={play}>▶ Suno</button>
-        {note.transcript?.trim() ? <button className="chip" onClick={read}>📖 Padho</button> : null}
-        <button className="chip" onClick={() => setHidden(note.id)} aria-label="Baad mein">Baad mein</button>
+        <button className="chip" onClick={play}>▶ Play</button>
+        {note.transcript?.trim() ? <button className="chip" onClick={read}>📖 Read</button> : null}
+        <button className="chip" onClick={() => setHidden(note.id)} aria-label="Later">Later</button>
       </span>
     </div>
   );
@@ -64,7 +64,7 @@ function ReadCard({ text, onClose }: { text: string; onClose: () => void }) {
   return (
     <div className="note-banner" role="status">
       <span>📖 {text}</span>
-      <button className="chip" onClick={onClose} aria-label="Band karo">✕</button>
+      <button className="chip" onClick={onClose} aria-label="Close">✕</button>
     </div>
   );
 }

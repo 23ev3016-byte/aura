@@ -202,8 +202,8 @@ def read_aloud_text(n: dict) -> str | None:
     said = " ".join((n.get("transcript") or "").split())
     if not said:
         return None
-    ai = " (ye AI aawaz wala clip hai, asli recording nahi)" if n.get("is_ai") else ""
-    return f'{n["from_name"]} ka message{ai}: "{said}"'
+    ai = " (this is an AI voice clip, not a real recording)" if n.get("is_ai") else ""
+    return f'Message from {n["from_name"]}{ai}: "{said}"'
 
 
 def new_notes_note(items: list[dict]) -> str:
@@ -268,13 +268,13 @@ async def upload(audio: UploadFile = File(...), from_name: str = Form(...), occa
     if not data:
         raise HTTPException(400, "Khaali audio")
     if len(data) > MAX_BYTES:
-        raise HTTPException(413, "Voice note 15 MB se bada hai")
+        raise HTTPException(413, "Voice note is larger than 15 MB")
     if not from_name.strip():
-        raise HTTPException(400, "Kiska note hai, ye batao")
+        raise HTTPException(400, "Say who the note is from")
     ext = Path(audio.filename or "note.webm").suffix.lower() or ".webm"
     ext = EXT_FIX.get(ext, ext)
     if ext not in MIME:
-        raise HTTPException(400, f"Ye format nahi chalega ({ext}). .ogg / .opus / .mp3 / .m4a / .webm / .wav bhejo")
+        raise HTTPException(400, f"Unsupported format ({ext}). Use .ogg / .opus / .mp3 / .m4a / .webm / .wav")
     occasion = OLD_OCCASION.get(occasion, occasion)
     occasion = occasion if occasion in OCCASIONS else "anytime"
     sent_at = sent_time_from_name(audio.filename or "") or time.time()
@@ -305,14 +305,14 @@ async def import_ai(zipfile_: UploadFile = File(..., alias="zip"), from_name: st
     Hard Rule 3: us insaan ki ijaazat pehle record honi chahiye."""
     who = from_name.strip() or "Mummy"
     if not active_consent(who):
-        raise HTTPException(403, f"Pehle {who} ki ijaazat record karo (🤝 Ijaazat), phir AI aawaz import hogi.")
+        raise HTTPException(403, f"Record {who}'s consent first (🤝 Consent), then import the AI voice.")
     data = await zipfile_.read()
     if len(data) > 200 * 1024 * 1024:
-        raise HTTPException(413, "Zip 200 MB se badi hai")
+        raise HTTPException(413, "Zip is larger than 200 MB")
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
-        raise HTTPException(400, "Ye zip file nahi hai")
+        raise HTTPException(400, "Not a zip file")
     texts: dict[str, str] = {}
     if "lines.json" in z.namelist():
         lines = json.loads(z.read("lines.json").decode("utf-8"))
@@ -350,9 +350,9 @@ def api_list():
 def api_audio(nid: int):
     n = get_note(nid)
     if not n or not (VOICE_DIR / n["file"]).exists():
-        raise HTTPException(404, "Note nahi mila")
+        raise HTTPException(404, "Note not found")
     if not usable(n):
-        raise HTTPException(403, f"{n['from_name']} ki AI aawaz band hai (ijaazat nahi / switch off)")
+        raise HTTPException(403, f"{n['from_name']}'s AI voice is off (no consent / switched off)")
     path = VOICE_DIR / n["file"]
     return FileResponse(path, media_type=MIME.get(path.suffix, "audio/ogg"))
 
@@ -384,13 +384,13 @@ def api_consent_list():
 def api_consent_add(body: ConsentIn):
     person, given_by = body.person.strip(), body.given_by.strip()
     if not body.confirm:
-        raise HTTPException(400, "Confirm karo ki is insaan ne sach mein haan kaha hai")
+        raise HTTPException(400, "Confirm that this person really said yes")
     if not person or not given_by or len(person) > 60 or len(given_by) > 60:
         raise HTTPException(400, "Naam aur 'kisne ijaazat di' dono chahiye")
     if body.method not in CONSENT_METHODS:
-        raise HTTPException(400, "Ijaazat ka tareeka chuno")
+        raise HTTPException(400, "Choose how consent was given")
     if active_consent(person):
-        raise HTTPException(409, f"{person} ki ijaazat pehle se record hai")
+        raise HTTPException(409, f"{person}'s consent is already recorded")
     with _conn() as con:
         con.execute(
             "INSERT INTO voice_consent (user_id, person, person_key, given_by, method, note, given_at) VALUES (?,?,?,?,?,?,?)",
@@ -404,7 +404,7 @@ def api_consent_switch(person: str, body: ConsentSwitch):
     """On/off switch: band karne par clips bachi rehti hain par Aura unhe kahin use nahi karti."""
     c = active_consent(person)
     if not c:
-        raise HTTPException(404, "Is naam ki ijaazat record nahi hai")
+        raise HTTPException(404, "No consent recorded for this name")
     with _conn() as con:
         con.execute("UPDATE voice_consent SET enabled=? WHERE id=? AND user_id=?", (int(body.enabled), c["id"], uid()))
     return {"ok": True, "enabled": body.enabled}
@@ -442,7 +442,7 @@ def api_delete_ai():
 def api_delete(nid: int):
     n = get_note(nid)
     if not n:
-        raise HTTPException(404, "Note nahi mila")
+        raise HTTPException(404, "Note not found")
     (VOICE_DIR / n["file"]).unlink(missing_ok=True)
     with _conn() as con:
         con.execute("DELETE FROM voice_notes WHERE id=? AND user_id=?", (nid, uid()))

@@ -1,25 +1,25 @@
-/* ✨ Aura — Night pastel glass theme
-   Gehra navy + lavender / pink / peach glow + frosted glass cards.
+/* ✨ Aura — "Velvet" glass theme (default)
+   Near-black plum + hot rose / electric violet / amber, quiet glow, clean frosted cards.
    Components inline styles mein var(--card) jaise tokens use karte hain → rang sirf yahan badlo. */
 
 :root {
-  --bg: #0f1020;
-  --bg-2: #15172b;
-  --text: #e9e6f5;
-  --text-dim: #a9a4c4;
-  --accent: #b9a3ff;      /* lavender */
-  --accent-2: #f9a8d4;    /* pink */
-  --accent-3: #fdba8c;    /* peach */
-  --card: rgba(30, 30, 52, 0.55);
-  --card-2: rgba(18, 18, 34, 0.6);
-  --chip: rgba(255, 255, 255, 0.08);
-  --line: rgba(255, 255, 255, 0.12);
-  --shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+  --bg: #0b0710;
+  --bg-2: #130c1b;
+  --text: #f6f1fb;
+  --text-dim: #a99db9;
+  --accent: #ff4d8d;      /* hot rose */
+  --accent-2: #9d5cff;    /* electric violet */
+  --accent-3: #ffb46b;    /* amber */
+  --card: rgba(26, 17, 37, 0.62);
+  --card-2: rgba(15, 10, 22, 0.72);
+  --chip: rgba(255, 255, 255, 0.06);
+  --line: rgba(255, 255, 255, 0.08);
+  --shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
   /* mood / subah-raat ke hisaab se App badalti hai */
-  --glow1: rgba(185, 163, 255, 0.35);
-  --glow2: rgba(249, 168, 212, 0.25);
-  --radius: 18px;
-  --font: "Poppins", system-ui, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif;
+  --glow1: rgba(255, 77, 141, 0.22);
+  --glow2: rgba(157, 92, 255, 0.22);
+  --radius: 20px;
+  --font: "Plus Jakarta Sans", system-ui, "Segoe UI", Roboto, "Noto Sans Devanagari", sans-serif;
 
   color-scheme: dark;
   font: 16px/1.5 var(--font);
@@ -39,7 +39,7 @@ body {
   background:
     radial-gradient(900px 600px at 10% -10%, var(--glow1), transparent 60%),
     radial-gradient(800px 600px at 110% 10%, var(--glow2), transparent 60%),
-    radial-gradient(700px 500px at 50% 120%, rgba(253, 186, 140, 0.12), transparent 60%),
+    radial-gradient(700px 500px at 50% 120%, rgba(255, 180, 107, 0.07), transparent 60%),
     var(--bg);
   background-attachment: fixed;
   transition: background 1.5s ease;
@@ -123,9 +123,9 @@ input::placeholder {
 .aura-logo {
   font-size: 34px;
   font-weight: 800;
-  letter-spacing: -0.5px;
+  letter-spacing: -1px;
   line-height: 1.1;
-  background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent-3));
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -186,8 +186,8 @@ input::placeholder {
 }
 .aura-tab.active {
   background: linear-gradient(90deg, var(--accent), var(--accent-2));
-  color: #1a1530;
-  box-shadow: 0 4px 18px rgba(185, 163, 255, 0.35);
+  color: #fff;
+  box-shadow: 0 6px 20px rgba(255, 77, 141, 0.3);
 }
 .aura-badge {
   background: #ef4444;
@@ -478,6 +478,17 @@ input::placeholder {
 /* =====================================================================
    🎨 Themes — html[data-theme] (Night pastel = default :root)
    ===================================================================== */
+html[data-theme="lavender"] {
+  --bg: #0f1020;
+  --bg-2: #15172b;
+  --text: #e9e6f5;
+  --text-dim: #a9a4c4;
+  --accent: #b9a3ff;
+  --accent-2: #f9a8d4;
+  --accent-3: #fdba8c;
+  --card: rgba(30, 30, 52, 0.55);
+  --card-2: rgba(18, 18, 34, 0.6);
+}
 html[data-theme="sunset"] {
   --bg: #1a0e16;
   --accent: #fdba74;
@@ -540,8 +551,8 @@ html[data-theme="neon"] {
   width: 48vmax;
   height: 48vmax;
   border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.5;
+  filter: blur(90px);
+  opacity: 0.28;
   mix-blend-mode: screen;
   animation: blob-float 28s ease-in-out infinite alternate;
   transition: background 2s ease;
@@ -651,7 +662,7 @@ html[data-theme="neon"] {
 }
 .tiles {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
 .tile {
@@ -688,10 +699,10 @@ html[data-theme="neon"] {
   font-size: 32px;
   margin-bottom: auto;
 }
-.t-live { background: linear-gradient(135deg, #8b5cf6, #ec4899); }
-.t-fun { background: linear-gradient(135deg, #f59e0b, #ef4444); }
-.t-log { background: linear-gradient(135deg, #10b981, #0ea5e9); }
-.t-fav { background: linear-gradient(135deg, #f43f5e, #a855f7); }
+.t-live { background: linear-gradient(135deg, #ff4d8d, #9d5cff); }
+.t-fun { background: linear-gradient(135deg, #ff8a5c, #ff4d8d); }
+.t-log { background: linear-gradient(135deg, #7c5cff, #3aa0ff); }
+.t-fav { background: linear-gradient(135deg, #c02a6b, #6a2bd9); }
 
 /* =====================================================================
    🖱️ Bouncy buttons + tiles

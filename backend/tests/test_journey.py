@@ -17,13 +17,13 @@ def labels(p):
 
 
 @pytest.mark.parametrize("start,goal,want", [
-    ("sad", "happy", ["Dard", "Sukoon", "Ummeed", "Muskaan", "Khushi"]),
-    ("angry", "calm", ["Bhaap", "Sukoon", "Neend"]),
-    ("neutral", "calm", ["Sukoon", "Neend"]),
-    ("happy", "happy", ["Muskaan", "Khushi"]),
-    ("udaas", "gym", ["Dard", "Ummeed", "Josh"]),
-    ("tension", "padhai", ["Bechaini", "Sukoon", "Focus"]),
-    ("kuch bhi", None, ["Sukoon", "Ummeed", "Muskaan", "Khushi"]),
+    ("sad", "happy", ["Feel it", "Calm", "Hope", "Smile", "Joy"]),
+    ("angry", "calm", ["Let it out", "Calm", "Sleep"]),
+    ("neutral", "calm", ["Calm", "Sleep"]),
+    ("happy", "happy", ["Smile", "Joy"]),
+    ("udaas", "gym", ["Feel it", "Hope", "Energy"]),
+    ("tension", "padhai", ["Unwind", "Calm", "Focus"]),
+    ("kuch bhi", None, ["Calm", "Hope", "Smile", "Joy"]),
 ])
 def test_paths(start, goal, want):
     assert labels(journey.plan(start, goal)) == want
@@ -44,7 +44,7 @@ def test_no_step_twice_and_per_stage_clamped():
 
 def test_api():
     r = client.get("/api/journey?start=sad&goal=calm", headers=H).json()
-    assert labels(r) == ["Dard", "Sukoon", "Neend"] and "Dard se Neend tak" in r["intro"]
+    assert labels(r) == ["Feel it", "Calm", "Sleep"] and "from Feel it to Sleep" in r["intro"]
     assert client.get("/api/journey?per_stage=5", headers=H).status_code == 400
 
 
@@ -53,7 +53,7 @@ def test_chat_starts_journey_without_a_song(monkeypatch):
         "reply": "Chalo, dheere-dheere.", "play_music": True, "play_favourites": False, "song_query": "x",
         "mood": "sad", "language": "hinglish", "crisis": False, "journey_goal": "happy", "journey_start": ""})
     out = client.post("/api/chat", json={"text": "mood theek karo dheere dheere"}, headers=H).json()
-    assert labels(out["journey"])[0] == "Dard" and out["play_music"] is False and "song" not in out
+    assert labels(out["journey"])[0] == "Feel it" and out["play_music"] is False and "song" not in out
 
 
 def test_chat_opens_party_without_a_song(monkeypatch):

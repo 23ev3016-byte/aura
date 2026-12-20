@@ -247,7 +247,7 @@ async def briefing_note(kind: str, lat: float | None, lon: float | None) -> dict
             "\n  Mention today's/near events in one or two lines (encourage if it's something big like an interview/exam).",
             ("Reminders (one short line each, these were held during the night):\n" + extras) if extras else "",
             ("News — pick the 3 most important headlines below and say each in ONE short simple line "
-             "(Hindi/Hinglish, like a friend telling you, not a news anchor). Then ask if they want more.\n  "
+             "(in the user's language, English by default; like a friend, not a news anchor). Then ask if they want more.\n  "
              + "\n  ".join(news)) if news else "News is unavailable right now — skip it.",
         ]
         second = [
@@ -323,7 +323,7 @@ def _ai_script(d: dict) -> dict | None:
     prompt = (
         "You are Aura, a warm AI friend. Live voice is down, so write what you will SAY out loud as one short "
         + ("morning briefing" if d["kind"] == "morning" else "night message")
-        + " in natural Hinglish (Roman script), like a friend, not a news anchor. 60-110 words. No lists, no emojis. "
+        + " in natural, simple English (or the user's language if their notes are in Hindi/Hinglish), like a friend, not a news anchor. 60-110 words. No lists, no emojis. "
         + "Get dates right: compare every date with today's date. "
         + ("Mention the weather in one line, today's plan, and the 3 biggest headlines in one short line each. "
            if d["kind"] == "morning" else

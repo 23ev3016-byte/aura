@@ -42,39 +42,38 @@ _seen: dict[int, list[str]] = {}  # user → haal mein dikhaye gaye tathya (repe
 
 # ---------- Offline (Gemini / net na ho) ----------
 OFFLINE_STORIES = [
-    {"title": "Chhat wala diya",
-     "text": "Riya ko naye shehar mein teen hafte ho gaye the. Hostel ki chhat par woh roz shaam baithti, aur saamne wali "
-             "building ki ek khidki mein ek diya jalta dikhta. Ek din usne socha, shayad wahan bhi koi apne ghar se door hai. "
-             "Agli shaam usne bhi apni khidki par ek chhota sa bulb laga diya. Teesre din saamne wali khidki se kisi ne haath "
-             "hilaaya. Na naam pata tha, na aawaaz suni thi, par us raat Riya ko pehli baar laga ki shehar itna ajnabi nahi hai. "
-             "Kabhi kabhi apnapan ek chhoti si roshni se shuru hota hai, jo hum khud jalaate hain."},
-    {"title": "Maa ki dabba wali chitthi",
-     "text": "Aman ne exam ke pehle raat ghar se aaya purana tiffin khola, jo kab se almaari mein pada tha. Andar ek "
-             "chhota sa kaagaz tha, jo usne pehle kabhi dhyaan se nahi dekha. Usme bas likha tha: 'Khana time pe khana. Aur "
-             "yaad rakhna, tum jitna sochte ho usse zyada mazboot ho.' Aman der tak us kaagaz ko dekhta raha. Phir usne "
-             "kitaab kholi, aur pehli baar dar ki jagah ek ajeeb si himmat mehsoos hui. Ghar door ho sakta hai, par ghar ki "
-             "baatein saath chalti hain."},
+    {"title": "The lamp on the roof",
+     "text": "Riya had been in the new city for three weeks. Every evening she sat on the hostel roof, and in a window "
+             "across the street a small lamp was always lit. One day she thought, maybe someone there is far from home too. "
+             "The next evening she put a little bulb in her own window. On the third day, someone in that window waved. "
+             "She didn't know their name or their voice, but that night, for the first time, the city didn't feel so strange. "
+             "Sometimes belonging starts with a small light we switch on ourselves."},
+    {"title": "The note in the lunch box",
+     "text": "The night before his exam, Aman opened an old tiffin from home that had been sitting in his cupboard. "
+             "Inside was a tiny note he had never really noticed. It just said: 'Eat on time. And remember, you are "
+             "stronger than you think.' Aman looked at it for a long time. Then he opened his book, and instead of fear "
+             "he felt a quiet kind of courage. Home can be far away, but the words of home travel with you."},
 ]
 OFFLINE_QUOTES = [
-    "Naya shehar abhi tumhe jaanta nahi, par ek din tumhari galiyan tumhe pehchaanengi. Bas chalte raho.",
-    "Akela hona kamzor hona nahi hai. Tum apne liye ek nayi duniya bana rahe ho, aur woh himmat ka kaam hai.",
-    "Aaj bas ek chhota kadam kaafi hai. Kal ka bojh aaj mat uthao.",
-    "Ghar ki yaad aana matlab tumhare paas koi aisa hai jo tumhe yaad karta hai. Kitni pyaari baat hai na.",
-    "Thak gaye ho toh ruk jao, haar mat maano. Saans lo, phir chalenge.",
-    "Jo log tumse pyaar karte hain, woh tumhari jeet ka intezaar kar rahe hain. Aur tum wahan pahunchoge.",
+    "This city doesn't know you yet, but one day its streets will. Just keep walking.",
+    "Being alone isn't being weak. You're building a new world for yourself, and that takes courage.",
+    "One small step today is enough. Don't carry tomorrow's weight today.",
+    "Missing home means someone out there misses you too. That's a lovely thing.",
+    "If you're tired, rest. Don't quit. Breathe, then we go again.",
+    "The people who love you are waiting for your win. And you'll get there.",
 ]
-# Pakke tathya (aam taur par maane hue), source ke saath
+# Well-established facts, with source
 OFFLINE_FACTS = [
-    {"title": "Octopus ke teen dil", "text": "Octopus ke teen dil hote hain: do gill ke liye aur ek baaki shareer ke liye. "
-     "Aur uska khoon neela hota hai, kyunki usme copper wala protein hota hai.", "source": "Smithsonian Ocean"},
-    {"title": "Venus ka lamba din", "text": "Venus grah par ek din, yaani apni dhuri par ek chakkar, lagbhag 243 Earth din "
-     "ka hota hai, jabki Sooraj ka ek chakkar sirf lagbhag 225 din mein. Yaani wahan din, saal se lamba hai!", "source": "NASA"},
-    {"title": "Kela ek berry hai", "text": "Botany ke hisaab se kela ek berry hai, par strawberry berry nahi hai. "
-     "Naam aur science hamesha ek jaise nahi chalte.", "source": "Encyclopaedia Britannica"},
-    {"title": "Chandrayaan-3", "text": "23 August 2023 ko Bharat ke Chandrayaan-3 ne chaand ke south pole ke paas safal "
-     "landing ki. Is ilaake mein utarne wala Bharat duniya ka pehla desh bana.", "source": "ISRO"},
-    {"title": "Bijli ki garmi", "text": "Aasmaan ki bijli ki ek chamak lagbhag 30,000 degree Celsius tak garam ho sakti hai, "
-     "jo Sooraj ki satah se kai guna zyada hai.", "source": "NOAA National Weather Service"},
+    {"title": "An octopus has three hearts", "text": "An octopus has three hearts: two for the gills and one for the rest "
+     "of the body. Its blood is blue, because it uses a copper-based protein.", "source": "Smithsonian Ocean"},
+    {"title": "Venus has a long day", "text": "One day on Venus, one spin on its axis, takes about 243 Earth days, while "
+     "one trip around the Sun takes only about 225. So a day there is longer than a year!", "source": "NASA"},
+    {"title": "A banana is a berry", "text": "In botany, a banana is a berry, but a strawberry is not. "
+     "Names and science don't always agree.", "source": "Encyclopaedia Britannica"},
+    {"title": "Chandrayaan-3", "text": "On 23 August 2023, India's Chandrayaan-3 landed near the Moon's south pole. "
+     "India became the first country to land in that region.", "source": "ISRO"},
+    {"title": "Lightning is hot", "text": "A single lightning bolt can heat the air to about 30,000 degrees Celsius, "
+     "several times hotter than the surface of the Sun.", "source": "NOAA National Weather Service"},
 ]
 
 
@@ -94,8 +93,7 @@ STORY_SCHEMA = {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "t
 def make_story(mood: str) -> dict:
     name = _first_name()
     prompt = (
-        "Write a short ORIGINAL story (180-260 words) in warm, simple Hinglish (Hindi in Roman letters mixed with"
-        " easy English), to be read aloud. The listener is a young person living away from home in a new city,"
+        "Write a short ORIGINAL story (180-260 words) in warm, simple English, to be read aloud. The listener is a young person living away from home in a new city,"
         f" feeling {mood}. Make it gentle and hopeful, with a small real-life moment (hostel, train, chai, a call"
         " from home, a new friend). No preaching, no moral lecture at the end, no famous people, no violence."
         + (f" You may use the listener's first name '{name}' once if it fits, but the main character is someone else." if name else "")
@@ -103,7 +101,7 @@ def make_story(mood: str) -> dict:
     )
     out = generate_json(prompt, STORY_SCHEMA, temperature=0.9)
     if out and len(out.get("text", "").split()) >= 60:
-        return {"title": out.get("title", "").strip() or "Ek kahani", "text": out["text"].strip(), "source": "ai"}
+        return {"title": out.get("title", "").strip() or "A story", "text": out["text"].strip(), "source": "ai"}
     return {**random.choice(OFFLINE_STORIES), "source": "offline"}
 
 
@@ -114,7 +112,7 @@ QUOTE_SCHEMA = {"type": "OBJECT", "properties": {"text": {"type": "STRING"}}, "r
 def make_quote(mood: str) -> dict:
     name = _first_name()
     prompt = (
-        "Write ONE short original motivational line (max 30 words) in warm Hinglish for someone living away from"
+        "Write ONE short original motivational line (max 30 words) in warm, simple English for someone living away from"
         f" home in a new city, feeling {mood}. Like a caring elder sibling, not a poster. Do NOT quote or name any"
         " famous person and don't use quotation marks."
         + (f" You may address them as '{name}'." if name else "")
@@ -155,8 +153,8 @@ KNOW_SCHEMA = {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "te
 def _retell(ev: dict, date_label: str) -> dict | None:
     """Gemini sirf diye gaye tathya ko Hinglish mein bolega; saal galat/gayab ho toh reject."""
     prompt = (
-        "Retell this historical fact in simple, friendly Hinglish (Hindi in Roman letters + easy English) in 3-4"
-        " short sentences, to be read aloud to a curious young listener. Start with 'Aaj ke din'."
+        "Retell this historical fact in simple, friendly English in 3-4"
+        " short sentences, to be read aloud to a curious young listener. Start with 'On this day'."
         " Use ONLY the facts given below. Do not add any new names, numbers, dates, places or claims."
         f" Keep the year {ev['year']} exactly. Give a short title too.\n\n"
         f"DATE: {date_label}, {ev['year']}\nFACT: {ev['text']}\nBACKGROUND (only for clarity): {ev['extract']}"
@@ -167,7 +165,7 @@ def _retell(ev: dict, date_label: str) -> dict | None:
     new_nums = set(re.findall(r"\d{3,}", out["text"])) - set(re.findall(r"\d{3,}", f"{ev['year']} {ev['text']} {ev['extract']}"))
     if new_nums:  # 🚫 Gemini ne apni taraf se koi number joda
         return None
-    return {"title": out.get("title", "").strip() or f"Aaj ke din, {ev['year']}", "text": out["text"].strip()}
+    return {"title": out.get("title", "").strip() or f"On this day, {ev['year']}", "text": out["text"].strip()}
 
 
 def make_knowledge() -> dict:
@@ -191,7 +189,7 @@ def make_knowledge() -> dict:
         if told:
             return {**told, **base, "retold": True}
         # Gemini nahi → asli English line hi (galat Hinglish se behtar)
-        return {"title": f"Aaj ke din, {ev['year']}", "text": f"Aaj ke din, {date_label} {ev['year']} ko: {ev['text']}",
+        return {"title": f"On this day, {ev['year']}", "text": f"On this day, {date_label} {ev['year']}: {ev['text']}",
                 **base, "retold": False}
     f = random.choice(OFFLINE_FACTS)
     return {**f, "source_url": None, "year": None, "original": None, "retold": False, "offline": True}

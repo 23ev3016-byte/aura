@@ -50,7 +50,7 @@ async def wake(ws: WebSocket):
 
 async def _wake(ws: WebSocket):
     if WAKE_MODEL is None:
-        await ws.send_json({"type": "error", "message": "Wake word model nahi mila (backend .env mein WAKE_MODEL dekho)"})
+        await ws.send_json({"type": "error", "message": "Wake word model not found (check WAKE_MODEL in backend .env)"})
         await ws.close()
         return
     # Har connection ka apna model (andar audio ka state hota hai)
@@ -58,7 +58,7 @@ async def _wake(ws: WebSocket):
         model = Model(wakeword_models=[WAKE_MODEL], inference_framework="onnx")
     except Exception as e:
         print(f"[wake] model load fail: {type(e).__name__}: {e}")
-        await ws.send_json({"type": "error", "message": "Wake word model load nahi hua"})
+        await ws.send_json({"type": "error", "message": "Wake word model failed to load"})
         await ws.close()
         return
     name = list(model.models.keys())[0]

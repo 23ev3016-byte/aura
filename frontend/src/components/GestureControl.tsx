@@ -7,17 +7,17 @@ export type GestureAction =
 
 // Kaunsa ishara → kya kaam (legend Fun panel mein bhi dikhta hai)
 export const GESTURE_MAP: { g: Exclude<HandGesture, null>; action: GestureAction; label: string }[] = [
-  { g: "palm", action: "toggle", label: "Gaana roko / chalao" },
-  { g: "thumb_up", action: "like", label: "Ye gaana pasand aaya (favourite)" },
-  { g: "thumb_down", action: "next", label: "Agla gaana" },
-  { g: "point_up", action: "vol_up", label: "Volume badhao (pakde raho toh aur)" },
-  { g: "point_down", action: "vol_down", label: "Volume kam" },
-  { g: "victory", action: "wake", label: "Aura ko jagao (bina bole)" },
-  { g: "rock", action: "party", label: "Party gaane" },
-  { g: "prayer", action: "calm", label: "Bhakti / shaant gaane (dono haath jodo)" },
-  { g: "heart", action: "romantic", label: "Romantic gaane (dono haathon se dil)" },
-  { g: "fist", action: "josh", label: "Josh / motivation gaane" },
-  { g: "call_me", action: "home", label: "Home Mode kholo (angootha + chhoti ungli, 'call me')" },
+  { g: "palm", action: "toggle", label: "Play / pause" },
+  { g: "thumb_up", action: "like", label: "Like this song" },
+  { g: "thumb_down", action: "next", label: "Next song" },
+  { g: "point_up", action: "vol_up", label: "Volume up (hold for more)" },
+  { g: "point_down", action: "vol_down", label: "Volume down" },
+  { g: "victory", action: "wake", label: "Wake Aura" },
+  { g: "rock", action: "party", label: "Party songs" },
+  { g: "prayer", action: "calm", label: "Calm / devotional (palms together)" },
+  { g: "heart", action: "romantic", label: "Romantic (heart with both hands)" },
+  { g: "fist", action: "josh", label: "Workout / motivation" },
+  { g: "call_me", action: "home", label: "Home Mode (\"call me\" sign)" },
 ];
 
 const HOLD_MS = 600; // itni der same ishara → tabhi maano (galti se na chale)
@@ -29,7 +29,7 @@ export default function GestureControl({ onAction }: { onAction: (a: GestureActi
   const videoRef = useRef<HTMLVideoElement>(null);
   const onActionRef = useRef(onAction);
   onActionRef.current = onAction;
-  const [status, setStatus] = useState("⏳ Haath pehchanne wala model load ho raha hai...");
+  const [status, setStatus] = useState("⏳ Loading hand tracking…");
   const [last, setLast] = useState<string | null>(null);
 
   useEffect(() => {

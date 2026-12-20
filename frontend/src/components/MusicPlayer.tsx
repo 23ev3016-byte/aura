@@ -27,9 +27,9 @@ export type DuckState = "off" | "idle" | "user" | "speaking";
 const DUCK_FACTOR: Record<DuckState, number> = { off: 1, idle: 1, user: 0.35, speaking: 0.12 };
 const DUCK_LABEL: Record<DuckState, string> = {
   off: "",
-  idle: "🎧 Aura sun rahi hai · gaana full",
-  user: "🗣️ Tum bol rahe ho · gaana 35%",
-  speaking: "💬 Aura bol rahi hai · gaana 12%",
+  idle: "🎧 Aura is listening",
+  user: "🗣️ You're speaking · music 35%",
+  speaking: "💬 Aura is speaking · music 12%",
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -207,7 +207,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
       // 🌈 Safar poora → aakhri padaav ki vibe chalti rahe
       journeyRef.current = null;
       onJourneyRef.current?.({ plan: j.plan, step: j.plan.steps.length - 1, done: true });
-      if (!say && !silent) say = `Safar poora hua, ${j.plan.steps[j.plan.steps.length - 1].label} tak pahunch gaye. Ab yahi vibe chalti rahegi.`;
+      if (!say && !silent) say = `Journey complete. We made it to ${j.plan.steps[j.plan.steps.length - 1].label}. I'll keep this vibe going.`;
     } else if (j) {
       const st = j.plan.steps[j.i];
       q = st.query;
@@ -244,7 +244,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
         // 2) Naya gaana chuno (jo pehle nahi baja)
         const fresh = data.songs.filter((s) => !playedRef.current.has(s.videoId));
         const pool = fresh.length ? fresh : data.songs;
-        if (!pool.length) throw new Error("Koi gaana nahi mila");
+        if (!pool.length) throw new Error("No songs found");
         next = pool[Math.floor(Math.random() * pool.length)];
         playId = await logPlay(next, m, q);
       }
@@ -392,7 +392,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
   function doLike(from?: { x: number; y: number }) {
     const cur = playRef.current;
     if (!cur || !song) {
-      setToast("👍 Abhi koi gaana nahi baj raha");
+      setToast("👍 Nothing is playing");
       return;
     }
     const vid = song.videoId;
@@ -400,10 +400,10 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
     setLiked(vid);
     apiFetch(`${API}/api/plays/${cur.id}/like`, { method: "POST" })
       .then((r) => r.json())
-      .then((j) => setToast(`❤️ "${(j.title ?? "Ye gaana").slice(0, 40)}" favourites mein`))
+      .then((j) => setToast(`❤️ Added "${(j.title ?? "this song").slice(0, 40)}" to favourites`))
       .catch(() => {
         setLiked(null);
-        setToast("❌ Like save nahi hua");
+        setToast("❌ Couldn't save the like");
       });
   }
   const likeAt = (e: React.MouseEvent) => doLike({ x: e.clientX, y: e.clientY });
@@ -437,23 +437,23 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
       <section className="dock glass">
         <div className="dock-bar">
           {song?.thumbnail ? (
-            <img className={`dock-art ${playing ? "spinning" : ""}`} src={song.thumbnail} alt="" onClick={() => setFull(true)} title="🖼️ Poori screen" />
+            <img className={`dock-art ${playing ? "spinning" : ""}`} src={song.thumbnail} alt="" onClick={() => setFull(true)} title="🖼️ Full screen" />
           ) : (
-            <button className="dock-art" onClick={() => playNext()} title="Shuru karo">🎵</button>
+            <button className="dock-art" onClick={() => playNext()} title="Start">🎵</button>
           )}
           <div className="dock-info" onClick={() => song && setFull(true)} style={{ cursor: song ? "pointer" : "default" }}>
-            <div className="dock-title">{song ? song.title : "Aura — tumhara mood, tumhare gaane"}</div>
+            <div className="dock-title">{song ? song.title : "Your mood, your music"}</div>
             <div className="dock-sub">
-              {song ? song.channel : "▶ dabao ya Aura se baat karo"}
+              {song ? song.channel : "Tap ▶ or talk to Aura"}
               {label && <> · 🎧 {label}</>}
             </div>
           </div>
           <div className="dock-ctrl">
-            <button className="icon-btn big" onClick={togglePlay} disabled={loading} title={playing ? "Roko" : "Chalao"}>
+            <button className="icon-btn big" onClick={togglePlay} disabled={loading} title={playing ? "Pause" : "Play"}>
               {loading ? "⏳" : playing ? "⏸" : "▶"}
             </button>
-            <button className="icon-btn" onClick={() => playNext()} disabled={loading} title="Agla gaana">⏭</button>
-            <button className={`icon-btn ${isLiked ? "liked" : ""}`} onClick={likeAt} disabled={!song} title="Pasand aaya (favourite)">
+            <button className="icon-btn" onClick={() => playNext()} disabled={loading} title="Next">⏭</button>
+            <button className={`icon-btn ${isLiked ? "liked" : ""}`} onClick={likeAt} disabled={!song} title="Like">
               {isLiked ? "❤️" : "🤍"}
             </button>
             <button className={`icon-btn ${djOn ? "on" : ""}`} onClick={() => setDjOn((v) => !v)} title={`DJ ${djOn ? "on" : "off"}`}>🎙️</button>
@@ -471,12 +471,12 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
           {showSleep &&
             (sleepAt ? (
               <>
-                <span>😴 {sleepLeft} min mein apne aap band</span>
-                <button className="chip" onClick={() => setSleepTimer(0)}>✕ Timer hatao</button>
+                <span>😴 Stops in {sleepLeft} min</span>
+                <button className="chip" onClick={() => setSleepTimer(0)}>✕ Cancel</button>
               </>
             ) : (
               <>
-                <span>😴 Band karo:</span>
+                <span>😴 Stop after:</span>
                 {[15, 30, 60].map((m) => (
                   <button key={m} className="chip" onClick={() => { setSleepTimer(m); setShowSleep(false); }}>{m} min</button>
                 ))}
@@ -491,7 +491,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
                 setChatMode(false);
               }}
             >
-              😀 Face mood par wapas
+              😀 Back to face mood
             </button>
           )}
           {DUCK_LABEL[duck] && <span>{DUCK_LABEL[duck]}</span>}
@@ -504,7 +504,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
       {full && song && (
         <div className="np" onClick={(e) => e.target === e.currentTarget && setFull(false)}>
           <div className="np-bg" style={{ backgroundImage: `url(${bigArt})` }} />
-          <button className="np-close icon-btn" onClick={() => setFull(false)} title="Band karo">✕</button>
+          <button className="np-close icon-btn" onClick={() => setFull(false)} title="Close">✕</button>
           <div className={`vinyl ${playing ? "spin" : ""}`}>
             <img src={bigArt} alt="" />
           </div>
@@ -519,9 +519,9 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
             ))}
           </div>
           <div className="np-ctrl">
-            <button className={`icon-btn ${isLiked ? "liked" : ""}`} onClick={likeAt} title="Pasand aaya">{isLiked ? "❤️" : "🤍"}</button>
+            <button className={`icon-btn ${isLiked ? "liked" : ""}`} onClick={likeAt} title="Like">{isLiked ? "❤️" : "🤍"}</button>
             <button className="icon-btn big xl" onClick={togglePlay} disabled={loading}>{loading ? "⏳" : playing ? "⏸" : "▶"}</button>
-            <button className="icon-btn" onClick={() => playNext()} disabled={loading} title="Agla">⏭</button>
+            <button className="icon-btn" onClick={() => playNext()} disabled={loading} title="Next">⏭</button>
             <button className={`icon-btn ${showVideo ? "on" : ""}`} onClick={() => { setShowVideo((v) => !v); setFull(false); }} title="Video">📺</button>
           </div>
           <div className="np-vol">

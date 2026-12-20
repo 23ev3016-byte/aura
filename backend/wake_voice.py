@@ -189,9 +189,9 @@ def api_status():
 async def api_train(positives: list[UploadFile] = File(...), negatives: list[UploadFile] = File(...)):
     from wake import THRESHOLD, WAKE_MODEL  # wake.py .env padhta hai
     if WAKE_MODEL is None:
-        raise HTTPException(503, "Wake word model nahi mila (backend .env mein WAKE_MODEL dekho)")
+        raise HTTPException(503, "Wake word model not found (check WAKE_MODEL in backend .env)")
     if not POS_MIN <= len(positives) <= POS_MAX:
-        raise HTTPException(400, f"{POS_MIN}-{POS_MAX} baar 'Hey Aura' record karo")
+        raise HTTPException(400, f"Record 'Hey Aura' {POS_MIN}-{POS_MAX} times")
     if not NEG_MIN <= len(negatives) <= NEG_MAX:
         raise HTTPException(400, f"{NEG_MIN}-{NEG_MAX} normal baaton wali recordings chahiye")
     try:
@@ -226,7 +226,7 @@ def api_switch(body: Switch):
     with _conn() as con:
         n = con.execute("UPDATE wake_voice SET enabled=? WHERE user_id=?", (int(body.enabled), uid())).rowcount
     if not n:
-        raise HTTPException(404, "Abhi koi personal wake model nahi bana")
+        raise HTTPException(404, "No personal wake model yet")
     return {"voice": status()}
 
 

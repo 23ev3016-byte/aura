@@ -16,13 +16,13 @@ type Session = { id: number; source: string; started_at: number; summary: string
 type FavSong = { videoId: string; title: string; channel: string | null; fullListens: number };
 
 const CATEGORY: Record<string, string> = {
-  profile: "🙋 Tumhare baare mein",
-  people: "👨‍👩‍👦 Tumhare apne log",
-  likes: "💜 Pasand",
-  dislikes: "🙅 Napasand",
-  goals: "🎯 Goals / sapne",
-  events: "📅 Zaroori din",
-  other: "📝 Aur baatein",
+  profile: "🙋 About you",
+  people: "👨‍👩‍👦 Your people",
+  likes: "💜 Likes",
+  dislikes: "🙅 Dislikes",
+  goals: "🎯 Goals",
+  events: "📅 Important dates",
+  other: "📝 Other",
 };
 
 // 1796919000 → "10 Dec, 09:52 PM"
@@ -83,15 +83,15 @@ function FactForm({
       <input
         value={content}
         onChange={(e) => setContent(e.target.value)}
-        placeholder="Jaise: Mujhe purane Kishore Kumar gaane pasand hain"
+        placeholder="e.g. I love old Kishore Kumar songs"
         style={{ ...input, flex: "1 1 240px" }}
-        aria-label="Yaad"
+        aria-label="Memory"
       />
       {category === "events" && (
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={input} aria-label="Date" />
       )}
       <button type="submit" disabled={busy || !content.trim()} className="chip">{busy ? "⏳" : saveLabel}</button>
-      {onCancel && <button type="button" onClick={onCancel} className="chip">Rehne do</button>}
+      {onCancel && <button type="button" onClick={onCancel} className="chip">Cancel</button>}
     </form>
   );
 }
@@ -143,10 +143,10 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
   }, []);
 
   async function remove(kind: "memory" | "sessions", id: number, label: string) {
-    if (!window.confirm(`Ye bhula dein?\n\n"${label}"`)) return;
+    if (!window.confirm(`Forget this?\n\n"${label}"`)) return;
     const res = await apiFetch(`${API}/api/${kind}/${id}`, { method: "DELETE" });
     if (!res.ok) {
-      setError(`Delete nahi hua (${res.status})`);
+      setError(`Couldn't delete (${res.status})`);
       return;
     }
     if (kind === "memory") setFacts((prev) => prev.filter((x) => x.id !== id));
@@ -162,12 +162,12 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
     });
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
-      setError(j.detail ?? `Save nahi hua (${res.status})`);
+      setError(j.detail ?? `Couldn't save (${res.status})`);
       return false;
     }
     setEditing(null);
     setAdding(false);
-    setNotice(id ? "✏️ Yaad sudhaar di" : "✅ Yaad rakh li");
+    setNotice(id ? "✏️ Updated" : "✅ Remembered");
     await load();
     return true;
   }
@@ -176,7 +176,7 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
   async function download() {
     const res = await apiFetch(`${API}/api/privacy/export`);
     if (!res.ok) {
-      setError(`Download nahi hua (${res.status})`);
+      setError(`Download failed (${res.status})`);
       return;
     }
     const url = URL.createObjectURL(await res.blob());
@@ -189,26 +189,26 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
 
   // 🧹 Sab bhool jao (do baar poochh ke)
   async function forgetAll() {
-    if (!window.confirm("Aura tumhari saari yaadein, purani baatcheet, gaanon ki history aur is device par jode chehre bhool jaayegi.\n\nContacts aur voice notes 'Apne log' tab mein rahenge.\n\nAage badhein?")) return;
-    if (!window.confirm("Pakka? Ye wapas nahi aayega. (Chaaho toh pehle 'Apna data download karo' daba lo.)")) return;
+    if (!window.confirm("Aura will forget all memories, past chats, song history and faces on this device.\n\nContacts and voice notes stay.\n\nContinue?")) return;
+    if (!window.confirm("Sure? This can't be undone. (Download your data first if you like.)")) return;
     const res = await apiFetch(`${API}/api/privacy/forget-all?confirm=haan`, { method: "POST" });
     if (!res.ok) {
-      setError(`Nahi hua (${res.status})`);
+      setError(`Failed (${res.status})`);
       return;
     }
     forgetFaces(accountId); // 🙂 is device ke chehre bhi
-    setNotice("🧹 Sab bhula diya. Nayi shuruaat!");
+    setNotice("🧹 All forgotten. Fresh start!");
     await load();
   }
 
   // 🗑️ Poora account delete (yaadein, contacts, voice notes, sab) → login screen
   async function deleteAccount() {
-    if (!window.confirm("Tumhara POORA Aura account delete hoga: yaadein, baatcheet, gaane, contacts, voice notes, settings — sab.\n\nAage badhein?")) return;
-    const typed = window.prompt('Pakka karne ke liye "delete" likho (pehle chaaho toh data download kar lo):');
+    if (!window.confirm("This deletes your WHOLE Aura account: memories, chats, songs, contacts, voice notes, settings.\n\nContinue?")) return;
+    const typed = window.prompt('Type "delete" to confirm:');
     if ((typed ?? "").trim().toLowerCase() !== "delete") return;
     const res = await apiFetch(`${API}/api/privacy/delete-account?confirm=delete`, { method: "POST" });
     if (!res.ok) {
-      setError(`Delete nahi hua (${res.status})`);
+      setError(`Couldn't delete (${res.status})`);
       return;
     }
     forgetFaces(accountId); // 🙂 is device ke chehre bhi
@@ -223,13 +223,13 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
   return (
     <section style={{ maxWidth: 760, margin: "24px auto 0", textAlign: "left" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <h3 style={{ margin: 0 }}>🧠 Aura ki yaadein</h3>
+        <h3 style={{ margin: 0 }}>🧠 Memories</h3>
         <button onClick={load} style={smallBtn}>↻ Refresh</button>
       </div>
 
       {error && <p style={{ color: "tomato" }}>❌ {error}</p>}
       {notice && <p style={{ color: "var(--accent-2)" }}>{notice}</p>}
-      {loading && <p style={{ opacity: 0.6 }}>⏳ Yaadein aa rahi hain...</p>}
+      {loading && <p style={{ opacity: 0.6 }}>⏳ Loading…</p>}
 
       <div style={card}>
         <MoodHistory />
@@ -242,13 +242,13 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
       {/* 1) Pakki baatein */}
       <div style={card}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <b>Jo Aura jaanti hai ({facts.length})</b>
+          <b>What Aura knows ({facts.length})</b>
           {!adding && (
-            <button className="chip" style={{ marginLeft: "auto" }} onClick={() => setAdding(true)}>➕ Khud jodo</button>
+            <button className="chip" style={{ marginLeft: "auto" }} onClick={() => setAdding(true)}>➕ Add</button>
           )}
         </div>
-        {adding && <FactForm saveLabel="Yaad rakho" onSave={(f) => save(null, f)} onCancel={() => setAdding(false)} />}
-        {!facts.length && !loading && !adding && <p style={{ opacity: 0.6 }}>Abhi kuch yaad nahi. Aura se baat karo, ya ➕ se khud jodo 🙂</p>}
+        {adding && <FactForm saveLabel="Remember" onSave={(f) => save(null, f)} onCancel={() => setAdding(false)} />}
+        {!facts.length && !loading && !adding && <p style={{ opacity: 0.6 }}>Nothing yet. Talk to Aura or add one 🙂</p>}
         {grouped.map((g) => (
           <div key={g.cat} style={{ marginTop: 10 }}>
             <div style={{ fontSize: 13, opacity: 0.7 }}>{CATEGORY[g.cat]}</div>
@@ -264,12 +264,12 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
                     {f.due_date && (
                       <span style={{ opacity: 0.6, fontSize: 12 }}>
                         {" "}· 📅 {f.due_date}
-                        {f.checked_in_at ? " · ✅ poochh liya" : ""}
+                        {f.checked_in_at ? " · ✅ checked in" : ""}
                       </span>
                     )}
                   </span>
-                  <button style={smallBtn} onClick={() => setEditing(f.id)} title="Sudhaaro">✏️</button>
-                  <button style={delBtn} onClick={() => remove("memory", f.id, f.content)} title="Bhula do">🗑️</button>
+                  <button style={smallBtn} onClick={() => setEditing(f.id)} title="Edit">✏️</button>
+                  <button style={delBtn} onClick={() => remove("memory", f.id, f.content)} title="Forget">🗑️</button>
                 </div>
               ),
             )}
@@ -279,9 +279,9 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
 
       {/* 2) Purani baatcheet */}
       <div style={card}>
-        <b>Purani baatcheet ({sessions.length})</b>
-        <span style={{ opacity: 0.6, fontSize: 12 }}> · baat khatam hone ke ~10 min baad yahan aati hai</span>
-        {!sessions.length && !loading && <p style={{ opacity: 0.6 }}>Abhi koi baatcheet save nahi hui.</p>}
+        <b>Past chats ({sessions.length})</b>
+        <span style={{ opacity: 0.6, fontSize: 12 }}> · added ~10 min after a chat ends</span>
+        {!sessions.length && !loading && <p style={{ opacity: 0.6 }}>No saved chats yet.</p>}
         {(allSessions ? sessions : sessions.slice(0, SHOW)).map((s) => (
           <div key={s.id} style={row}>
             <span style={{ flex: 1 }}>
@@ -292,53 +292,52 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
               <br />
               {s.summary}
             </span>
-            <button style={delBtn} onClick={() => remove("sessions", s.id, s.summary)} title="Bhula do">🗑️</button>
+            <button style={delBtn} onClick={() => remove("sessions", s.id, s.summary)} title="Forget">🗑️</button>
           </div>
         ))}
         {sessions.length > SHOW && (
           <button className="chip more-btn" onClick={() => setAllSessions(!allSessions)}>
-            {allSessions ? "▲ Kam dikhao" : `▼ Aur dikhao (${sessions.length - SHOW})`}
+            {allSessions ? "▲ Show less" : `▼ Show more (${sessions.length - SHOW})`}
           </button>
         )}
       </div>
 
       {/* 3) Favourite gaane */}
       <div style={card}>
-        <b>Favourite gaane ({favs.length})</b>
-        <span style={{ opacity: 0.6, fontSize: 12 }}> · jo tumne poore sune ya ❤️ kiye</span>
-        {!favs.length && !loading && <p style={{ opacity: 0.6 }}>Koi gaana poora suno, wo yahan aayega 🎵</p>}
+        <b>Favourite songs ({favs.length})</b>
+        <span style={{ opacity: 0.6, fontSize: 12 }}> · played in full or ❤️</span>
+        {!favs.length && !loading && <p style={{ opacity: 0.6 }}>Finish a song and it shows up here 🎵</p>}
         {(allFavs ? favs : favs.slice(0, SHOW)).map((s) => (
           <div key={s.videoId} style={row}>
             <span>
               🎵 {s.title}
-              <span style={{ opacity: 0.6, fontSize: 12 }}> · {s.fullListens}x poora suna</span>
+              <span style={{ opacity: 0.6, fontSize: 12 }}> · {s.fullListens}x</span>
             </span>
           </div>
         ))}
         {favs.length > SHOW && (
           <button className="chip more-btn" onClick={() => setAllFavs(!allFavs)}>
-            {allFavs ? "▲ Kam dikhao" : `▼ Aur dikhao (${favs.length - SHOW})`}
+            {allFavs ? "▲ Show less" : `▼ Show more (${favs.length - SHOW})`}
           </button>
         )}
       </div>
 
       {/* 4) 🔒 Privacy — sach-sach */}
       <div style={card}>
-        <b>🔒 Tumhara data, tumhara control</b>
+        <b>🔒 Your data, your control</b>
         <ul style={{ margin: "8px 0", paddingLeft: 18, fontSize: 13, opacity: 0.85, lineHeight: 1.6 }}>
-          <li>Yaadein, baatcheet ki summaries, gaane, contacts aur voice notes Aura ke server par save hain, sirf tumhare account mein.</li>
-          <li>Jawab dene ke liye Aura tumhari baat aur kuch yaadein <b>Google Gemini</b> ko bhejti hai. Mic wali aawaz text banane ke liye <b>Groq</b> ko jaati hai.</li>
-          <li>Contacts ke phone number kabhi Gemini ko nahi bheje jaate.</li>
-          <li>"Hey Aura" wala wake word Aura ke apne server par sunta hai (bahar nahi jaata). Apni aawaz sikhane par sirf ek chhota model (numbers) save hota hai, recordings nahi — Aura Live tab mein 🎯 se hatao.</li>
+          <li>Memories, chats, songs, contacts and voice notes are stored on Aura's server, in your account only.</li>
+          <li>To reply, Aura sends your words and some memories to <b>Google Gemini</b>; mic audio goes to <b>Groq</b> for text.</li>
+          <li>Phone numbers never go to Gemini. Wake-word audio never leaves Aura's server.</li>
         </ul>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button className="chip" onClick={download}>⬇️ Apna data download karo</button>
-          <button className="chip" onClick={forgetAll} style={{ color: "#f87171" }}>🧹 Sab bhool jao</button>
-          <button className="chip" onClick={deleteAccount} style={{ color: "#f87171" }}>🗑️ Account delete karo</button>
+          <button className="chip" onClick={download}>⬇️ Download my data</button>
+          <button className="chip" onClick={forgetAll} style={{ color: "#f87171" }}>🧹 Forget everything</button>
+          <button className="chip" onClick={deleteAccount} style={{ color: "#f87171" }}>🗑️ Delete account</button>
         </div>
         {usage && (
           <p style={{ fontSize: 12, opacity: 0.7, margin: "10px 0 0" }}>
-            🎟️ Aaj ka use (sab users ke liye roz ki limit, taaki Aura sabke liye chale):{" "}
+            🎟️ Today's use (daily limits):{" "}
             {usage.map(([k, u, l]) => `${k} ${u}/${l}`).join(" · ")}
           </p>
         )}

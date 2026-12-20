@@ -15,13 +15,13 @@ type Group = "khush" | "shaant" | "bhaari";
 
 // Categorical slots 1-3 (dark steps), validated on the app's dark surface (#1a1830): all checks pass
 const SERIES: { key: Group; label: string; color: string }[] = [
-  { key: "khush", label: "😊 Khush", color: "#338ced" },
-  { key: "shaant", label: "😌 Shaant", color: "#e76624" },
-  { key: "bhaari", label: "😔 Bhaari", color: "#00a888" },
+  { key: "khush", label: "😊 Happy", color: "#338ced" },
+  { key: "shaant", label: "😌 Calm", color: "#e76624" },
+  { key: "bhaari", label: "😔 Low", color: "#00a888" },
 ];
 const MOOD_NAME: Record<string, string> = {
-  happy: "😊 khush", surprise: "😲 hairaan", neutral: "😌 shaant", sad: "😢 udaas", angry: "😠 gussa",
-  fear: "😨 ghabrahat", disgust: "🤢 chidh", contempt: "😒 naraaz",
+  happy: "😊 happy", surprise: "😲 surprised", neutral: "😌 calm", sad: "😢 sad", angry: "😠 angry",
+  fear: "😨 anxious", disgust: "🤢 disgusted", contempt: "😒 annoyed",
 };
 const RANGES = [7, 14, 30];
 const H = 180; // plot height
@@ -36,7 +36,7 @@ function niceMax(v: number) {
 }
 
 function dayLabel(iso: string, last: boolean) {
-  if (last) return "Aaj";
+  if (last) return "Today";
   const d = new Date(iso + "T12:00:00");
   return String(d.getDate());
 }
@@ -96,10 +96,10 @@ export default function MoodHistory() {
   return (
     <div className="mood-history" ref={wrapRef}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-        <b style={{ marginRight: "auto" }}>📈 Mood ka safar</b>
+        <b style={{ marginRight: "auto" }}>📈 Mood history</b>
         {RANGES.map((r) => (
           <button key={r} className={`chip ${days === r ? "active" : ""}`} aria-pressed={days === r} onClick={() => setDays(r)}>
-            {r} din
+            {r}d
           </button>
         ))}
         <button className="chip" aria-pressed={table} onClick={() => setTable((t) => !t)}>
@@ -110,7 +110,7 @@ export default function MoodHistory() {
       {error && <p>❌ {error}</p>}
       {data && data.total === 0 && (
         <p style={{ color: "var(--text-dim)", fontSize: 14 }}>
-          Abhi koi data nahi. Gaane suno ya Aura se baat karo, phir yahan dikhega ki din-ba-din mood kaisa raha.
+          No data yet. Play songs or talk to Aura to see your mood over time.
         </p>
       )}
 
@@ -120,19 +120,19 @@ export default function MoodHistory() {
           <div className="mood-kpis">
             <div>
               <span className="kpi-v">{data.active_days}</span>
-              <span className="kpi-l">din Aura ke saath</span>
+              <span className="kpi-l">days with Aura</span>
             </div>
             <div>
               <span className="kpi-v">{data.top_mood ? MOOD_NAME[data.top_mood] ?? data.top_mood : "-"}</span>
-              <span className="kpi-l">sabse zyada</span>
+              <span className="kpi-l">most often</span>
             </div>
             <div>
               <span className="kpi-v">{Math.round(data.share.khush * 100)}%</span>
-              <span className="kpi-l">pal khush</span>
+              <span className="kpi-l">happy moments</span>
             </div>
             <div>
               <span className="kpi-v">{data.heavy_days}</span>
-              <span className="kpi-l">bhaari din</span>
+              <span className="kpi-l">low days</span>
             </div>
           </div>
 
@@ -150,11 +150,11 @@ export default function MoodHistory() {
               <table className="mood-table">
                 <thead>
                   <tr>
-                    <th>Din</th>
+                    <th>Day</th>
                     {SERIES.map((s) => (
                       <th key={s.key}>{s.label}</th>
                     ))}
-                    <th>Kul</th>
+                    <th>Total</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -173,7 +173,7 @@ export default function MoodHistory() {
           ) : (
             <div style={{ position: "relative" }}>
               <svg style={{ display: "block" }} width={width} height={H + PAD.top + PAD.bottom} role="img"
-                aria-label={`Pichle ${n} din ka mood: khush, shaant aur bhaari pal har din`}>
+                aria-label={`Mood over the last ${n} days: happy, calm and low moments per day`}>
                 {/* grid + y ticks */}
                 {[0, max / 2, max].map((v) => (
                   <g key={v}>
@@ -211,7 +211,7 @@ export default function MoodHistory() {
                       )}
                       {/* hit target: poora column (bar se bada) */}
                       <rect x={PAD.left + slot * i} y={PAD.top} width={slot} height={H} fill="transparent"
-                        tabIndex={0} aria-label={`${fullDate(d.day)}: khush ${d.khush}, shaant ${d.shaant}, bhaari ${d.bhaari}`}
+                        tabIndex={0} aria-label={`${fullDate(d.day)}: happy ${d.khush}, calm ${d.shaant}, low ${d.bhaari}`}
                         onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}
                         onFocus={() => setHover(i)} onBlur={() => setHover(null)} style={{ outline: "none" }} />
                     </g>
@@ -239,7 +239,7 @@ export default function MoodHistory() {
             </div>
           )}
           <p style={{ fontSize: 11.5, color: "var(--text-dim)", margin: "8px 0 0" }}>
-            Ginti = us din ke gaane aur baatcheet jinka mood pata tha. Camera ki tasveerein save nahi hoti.
+            Counts songs and chats with a known mood. Camera frames are never saved.
           </p>
         </>
       )}

@@ -48,15 +48,16 @@ type Tab = "home" | "live" | "fun" | "log" | "yaadein";
 // icon + poora naam (laptop) + chhota naam (phone par paanchon ek line mein)
 const TABS: { id: Tab; icon: string; label: string; short: string }[] = [
   { id: "home", icon: "🏠", label: "Home", short: "Home" },
-  { id: "live", icon: "🎙️", label: "Aura Live", short: "Live" },
-  { id: "fun", icon: "🎨", label: "Fun", short: "Fun" },
-  { id: "log", icon: "👨‍👩‍👦", label: "Apne log", short: "Apne" },
-  { id: "yaadein", icon: "🧠", label: "Yaadein", short: "Yaadein" },
+  { id: "live", icon: "🎙️", label: "Talk", short: "Talk" },
+  { id: "fun", icon: "🎨", label: "Play", short: "Play" },
+  { id: "log", icon: "👨‍👩‍👦", label: "Family", short: "Family" },
+  { id: "yaadein", icon: "🧠", label: "Memories", short: "Memory" },
 ];
 
 // 🎨 Themes (index.css mein html[data-theme] ke rang)
 const THEMES: { id: string; name: string; dot: string }[] = [
-  { id: "night", name: "Night pastel", dot: "linear-gradient(135deg,#b9a3ff,#f9a8d4)" },
+  { id: "night", name: "Velvet", dot: "linear-gradient(135deg,#ff4d8d,#9d5cff)" },
+  { id: "lavender", name: "Lavender", dot: "linear-gradient(135deg,#b9a3ff,#f9a8d4)" },
   { id: "sunset", name: "Sunset", dot: "linear-gradient(135deg,#fb923c,#f43f5e)" },
   { id: "ocean", name: "Ocean", dot: "linear-gradient(135deg,#22d3ee,#6366f1)" },
   { id: "neon", name: "Neon", dot: "linear-gradient(135deg,#a3e635,#e879f9)" },
@@ -84,7 +85,7 @@ const MOOD_GLOW: Record<string, [string, string]> = {
   angry: ["rgba(248, 113, 113, 0.30)", "rgba(251, 146, 60, 0.22)"],
   disgust: ["rgba(132, 204, 22, 0.22)", "rgba(185, 163, 255, 0.25)"],
   contempt: ["rgba(148, 163, 184, 0.25)", "rgba(185, 163, 255, 0.25)"],
-  neutral: ["rgba(185, 163, 255, 0.35)", "rgba(249, 168, 212, 0.25)"],
+  neutral: ["rgba(255, 77, 141, 0.22)", "rgba(157, 92, 255, 0.22)"],
 };
 
 // account: Google se login hua user (local mode mein null) · onLogout: login screen par wapas
@@ -155,7 +156,7 @@ function App({ account, onLogout }: AppProps) {
     }
     startShake(() => {
       setControl({ id: Date.now(), action: "next" });
-      setShakeMsg("📳 Agla gaana");
+      setShakeMsg("📳 Next song");
       navigator.vibrate?.(60);
     })
       .then((stop) => {
@@ -223,8 +224,8 @@ function App({ account, onLogout }: AppProps) {
     if (!m || greetedRef.current.has(m.name)) return;
     greetedRef.current.add(m.name);
     const owner = (account?.name ?? "").split(" ")[0];
-    setGreet(m.me ? `👋 Namaste ${m.name}! Tumhe dekh ke achha laga. Aaj kaisa chal raha hai?`
-      : `👋 Hi ${m.name}! Main Aura hoon${owner ? `, ${owner} ki dost` : ""}. 💜`);
+    setGreet(m.me ? `👋 Hey ${m.name}! Good to see you. How's your day?`
+      : `👋 Hi ${m.name}! I'm Aura${owner ? `, ${owner}'s friend` : ""}. 💜`);
     window.setTimeout(() => setGreet(null), 9000);
   }, [account]);
 
@@ -387,7 +388,7 @@ function App({ account, onLogout }: AppProps) {
   const runFallbackBriefing = useCallback(
     async (b: BriefingReq) => {
       if (b.kind === "wake") return;
-      setBriefingNote("🛟 Live abhi nahi chal raha — briefing bina Live ke suna rahi hoon...");
+      setBriefingNote("🛟 Live is down. Reading your briefing anyway…");
       try {
         const r = await apiFetch(`${API}/api/daily/${b.kind}/fallback`, {
           method: "POST",
@@ -405,7 +406,7 @@ function App({ account, onLogout }: AppProps) {
         handleLiveSong(j.song_query, j.mood); // note baj raha ho toh line mein rukega
         if (j.sleep_minutes) handleMusicControl("sleep_timer", j.sleep_minutes);
       } catch (e) {
-        setBriefingNote("❌ Briefing nahi ho payi: " + (e instanceof Error ? e.message : String(e)));
+        setBriefingNote("❌ Briefing failed: " + (e instanceof Error ? e.message : String(e)));
       }
     },
     [handleLiveSong, handleMusicControl],
@@ -461,10 +462,10 @@ function App({ account, onLogout }: AppProps) {
         <AuraOrb state={orb} size={54} onClick={() => setTab("live")} />
         <div>
           <div className="aura-logo">Aura</div>
-          <div className="aura-tagline">Your mood. Your music. Your companion.</div>
+          <div className="aura-tagline">Feels you. Plays you.</div>
         </div>
         <div className="aura-status">
-          <div className="theme-dots" title="Theme badlo">
+          <div className="theme-dots" title="Change theme">
             {THEMES.map((t) => (
               <button
                 key={t.id}
@@ -476,11 +477,11 @@ function App({ account, onLogout }: AppProps) {
               />
             ))}
           </div>
-          {backendOk === null ? "⏳ connecting" : backendOk ? "🟢 connected" : "🔴 backend offline"}
+          {backendOk === null ? "⏳ connecting" : backendOk ? "🟢 online" : "🔴 offline"}
           {account && (
             <div className="account-chip" title={account.email ?? ""}>
               {account.picture && <img src={account.picture} alt="" referrerPolicy="no-referrer" />}
-              <span>{(account.name ?? account.email ?? "Tum").split(" ")[0]}</span>
+              <span>{(account.name ?? account.email ?? "You").split(" ")[0]}</span>
               <button className="chip" onClick={onLogout} title="Logout">Logout</button>
             </div>
           )}
@@ -513,14 +514,14 @@ function App({ account, onLogout }: AppProps) {
         {briefingNote && (
           <div className="glass" style={{ maxWidth: 760, margin: "0 auto 14px", padding: 14, display: "flex", gap: 10, alignItems: "flex-start", textAlign: "left" }}>
             <span style={{ flex: 1 }}>{briefingNote}</span>
-            <button className="chip" onClick={() => setBriefingNote(null)} aria-label="Band karo">✕</button>
+            <button className="chip" onClick={() => setBriefingNote(null)} aria-label="Close">✕</button>
           </div>
         )}
         {callCard && <CallCard contact={callCard} onClose={() => setCallCard(null)} />}
         {greet && (
           <div className="glass greet-card" role="status">
             <span>{greet}</span>
-            <button className="chip" onClick={() => setGreet(null)} aria-label="Band karo">✕</button>
+            <button className="chip" onClick={() => setGreet(null)} aria-label="Close">✕</button>
           </div>
         )}
         {newsCard && <NewsCard news={newsCard} onClose={() => setNewsCard(null)} />}
@@ -536,15 +537,15 @@ function App({ account, onLogout }: AppProps) {
             }}
           >
             <span style={{ fontSize: 18 }}>{playingNote.ai ? (
-                <>🤖 <b>{playingNote.from}</b> jaisi AI aawaz baj rahi hai 💜</>
+                <>🤖 AI voice of <b>{playingNote.from}</b> 💜</>
               ) : (
-                <>🎙️ <b>{playingNote.from}</b> ka voice note baj raha hai 💜</>
+                <>🎙️ Voice note from <b>{playingNote.from}</b> 💜</>
               )}</span>
             <button
               onClick={stopNote}
               style={{ marginLeft: "auto", padding: "8px 14px", borderRadius: 999, border: "none", background: "var(--chip)", color: "var(--text)", cursor: "pointer" }}
             >
-              ⏹ Roko
+              ⏹ Stop
             </button>
           </div>
         )}

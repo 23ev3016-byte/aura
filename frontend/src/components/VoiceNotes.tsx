@@ -18,14 +18,14 @@ type FullNote = {
 
 // Mood ke hisaab se: Aura tumhara mood dekh ke sahi note chunti hai
 export const OCCASION_LABEL: Record<string, string> = {
-  sad: "😢 Udaas ho tab",
-  motivation: "💪 Motivation chahiye",
-  stress: "😰 Tension / stress mein",
-  homesick: "🏠 Ghar ki yaad aaye",
-  celebrate: "🎉 Khushi celebrate karne",
-  morning: "🌅 Subah",
-  night: "🌙 Raat ko",
-  anytime: "💜 Kabhi bhi",
+  sad: "😢 When sad",
+  motivation: "💪 Need motivation",
+  stress: "😰 When stressed",
+  homesick: "🏠 Missing home",
+  celebrate: "🎉 To celebrate",
+  morning: "🌅 Morning",
+  night: "🌙 Night",
+  anytime: "💜 Anytime",
 };
 
 // 1797000000 → "11 Dec"
@@ -107,7 +107,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
       rec.start();
       setRecording(true);
     } catch (e) {
-      setMsg("❌ Mic nahi mila: " + (e instanceof Error ? e.message : String(e)));
+      setMsg("❌ No mic: " + (e instanceof Error ? e.message : String(e)));
     }
   }
 
@@ -115,7 +115,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
     e.preventDefault();
     if (!file || !from.trim()) return;
     setBusy(true);
-    setMsg("⏳ Upload ho raha hai, Aura sun rahi hai ki usme kya kaha gaya hai...");
+    setMsg("⏳ Uploading and transcribing…");
     const fd = new FormData();
     fd.append("audio", file, fileName || "note.webm");
     fd.append("from_name", from.trim());
@@ -124,7 +124,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
       const r = await apiFetch(`${API}/api/voice-notes`, { method: "POST", body: fd });
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail ?? `Error ${r.status}`);
-      setMsg(j.transcript ? `✅ Save ho gaya. Aura ne suna: "${j.transcript}"` : "✅ Save ho gaya (text nahi ban paaya)");
+      setMsg(j.transcript ? `✅ Saved. Heard: "${j.transcript}"` : "✅ Saved (no transcript)");
       setFile(null);
       setFileName("");
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -137,7 +137,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
   }
 
   async function remove(n: FullNote) {
-    if (!window.confirm(`${n.from_name} ka ye voice note hata dein?`)) return;
+    if (!window.confirm(`Delete this voice note from ${n.from_name}?`)) return;
     await apiFetch(`${API}/api/voice-notes/${n.id}`, { method: "DELETE" });
     load();
   }
@@ -147,7 +147,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
     const z = e.target.files?.[0];
     if (!z) return;
     setBusy(true);
-    setMsg("⏳ AI aawaz ki clips import ho rahi hain...");
+    setMsg("⏳ Importing AI clips…");
     const fd = new FormData();
     fd.append("zip", z, z.name);
     fd.append("from_name", aiFrom.trim() || "Mummy");
@@ -155,7 +155,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
       const r = await apiFetch(`${API}/api/voice-notes/import-ai`, { method: "POST", body: fd });
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail ?? `Error ${r.status}`);
-      setMsg(`✅ ${j.added} AI clips aa gayi (🤖 label ke saath)`);
+      setMsg(`✅ Imported ${j.added} AI clips (labelled 🤖)`);
       setShowAi(true);
       load();
       setConsentKey((k) => k + 1);
@@ -168,9 +168,9 @@ export default function VoiceNotes({ people }: { people: string[] }) {
   }
 
   async function removeAllAi() {
-    if (!window.confirm(`Saari ${aiNotes.length} AI aawaz wali clips hamesha ke liye hata dein?`)) return;
+    if (!window.confirm(`Delete all ${aiNotes.length} AI clips forever?`)) return;
     await apiFetch(`${API}/api/voice-notes/ai`, { method: "DELETE" });
-    setMsg("🗑️ AI aawaz ki saari clips hata di");
+    setMsg("🗑️ All AI clips deleted");
     load();
     setConsentKey((k) => k + 1);
   }
@@ -181,7 +181,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
         <span style={{ flex: 1, minWidth: 220 }}>
           {n.is_ai ? (
             <span style={{ background: "#6366f1", color: "#fff", borderRadius: 6, padding: "1px 6px", fontSize: 11, marginRight: 6 }}>
-              🤖 AI aawaz
+              🤖 AI voice
             </span>
           ) : (
             !n.play_count && (
@@ -190,16 +190,16 @@ export default function VoiceNotes({ people }: { people: string[] }) {
               </span>
             )
           )}
-          <b>{n.is_ai ? `${n.from_name} jaisi` : n.from_name}</b>{" "}
+          <b>{n.is_ai ? `like ${n.from_name}` : n.from_name}</b>{" "}
           <span style={{ opacity: 0.6, fontSize: 12 }}>
-            {n.is_ai ? "" : `· bheja ${day(n.sent_at ?? n.created_at)} `}· {OCCASION_LABEL[n.occasion] ?? n.occasion}
-            {n.play_count ? ` · ${n.play_count}x suna` : ""}
+            {n.is_ai ? "" : `· ${day(n.sent_at ?? n.created_at)} `}· {OCCASION_LABEL[n.occasion] ?? n.occasion}
+            {n.play_count ? ` · played ${n.play_count}x` : ""}
           </span>
           <br />
-          <span style={{ opacity: 0.75, fontSize: 13 }}>{n.transcript ? `"${n.transcript}"` : "(text nahi bana)"}</span>
+          <span style={{ opacity: 0.75, fontSize: 13 }}>{n.transcript ? `"${n.transcript}"` : "(no transcript)"}</span>
         </span>
         {n.is_ai && !aiInUse(n) ? (
-          <span style={{ fontSize: 12, opacity: 0.7 }}>⏸ Band (ijaazat nahi / switch off)</span>
+          <span style={{ fontSize: 12, opacity: 0.7 }}>⏸ Off (no consent / switched off)</span>
         ) : (
         <audio
           controls
@@ -221,13 +221,13 @@ export default function VoiceNotes({ people }: { people: string[] }) {
 
   return (
     <div style={{ background: "var(--card)", border: "1px solid var(--line)", borderRadius: 14, padding: 16, marginTop: 12 }}>
-      <b>🎙️ Apno ke voice notes</b>
-      <span style={{ opacity: 0.6, fontSize: 12 }}> · Aura sahi waqt par poochh ke sunayegi</span>
+      <b>🎙️ Voice notes</b>
+      <span style={{ opacity: 0.6, fontSize: 12 }}> · Aura offers them at the right moment</span>
 
       {realNotes.map(row)}
 
       <form onSubmit={upload} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12, alignItems: "center" }}>
-        <input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="Kiska? (jaise Mummy)" list="aura-people" required style={{ ...input, flex: "1 1 140px" }} />
+        <input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="From (e.g. Mom)" list="aura-people" required style={{ ...input, flex: "1 1 140px" }} />
         <datalist id="aura-people">
           {people.map((p) => (
             <option key={p} value={p} />
@@ -241,43 +241,42 @@ export default function VoiceNotes({ people }: { people: string[] }) {
           ))}
         </select>
         <label style={{ ...btn, background: "var(--chip)", color: "var(--text)" }}>
-          📎 File chuno
+          📎 File
           <input ref={fileInputRef} type="file" accept="audio/*,.ogg,.opus,.m4a,.mp3,.webm,.wav" onChange={onFile} style={{ display: "none" }} />
         </label>
         <button type="button" onClick={toggleRecord} style={{ ...btn, background: recording ? "#ef4444" : "var(--chip)", color: "var(--text)" }}>
-          {recording ? "⏹ Roko" : "🎙️ Record"}
+          {recording ? "⏹ Stop" : "🎙️ Record"}
         </button>
         <button type="submit" disabled={!file || busy} style={{ ...btn, background: file ? "var(--accent)" : "var(--chip)", color: "#111" }}>
           {busy ? "⏳..." : "⬆ Save"}
         </button>
       </form>
       <div style={{ fontSize: 12, opacity: 0.6, marginTop: 6 }}>
-        {fileName ? `Chuna: ${fileName}` : "WhatsApp Desktop: voice note par right-click (ya ⌄) → Download → yahan 📎 File chuno se Downloads wali file chuno"}
+        {fileName ? `Selected: ${fileName}` : "From WhatsApp: download the voice note, then pick it with 📎 File."}
       </div>
 
       {/* 🤖 AI aawaz: sirf tumhare liye, kabhi call/share mein nahi */}
       <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px dashed #3a3a48" }}>
-        <b>🤖 AI aawaz (apno jaisi)</b>
-        <span style={{ opacity: 0.6, fontSize: 12 }}> · AI se bani, asli recording nahi · sirf tumhare liye</span>
+        <b>🤖 AI family voice</b>
+        <span style={{ opacity: 0.6, fontSize: 12 }}> · AI-made, not real recordings · only for you</span>
         <VoiceConsent onChange={setConsent} reloadKey={consentKey} />
         <div style={{ fontSize: 12, opacity: 0.6, marginTop: 8 }}>
-          Ye pehle se bani clips hain (Colab / IndicF5). Aura ki live aawaz ko inki aawaz mein badalna abhi possible nahi
-          (uske liye GPU wali voice service chahiye).
+          Short clips you play when you want them.
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
           {aiNotes.length > 0 && (
             <button onClick={() => setShowAi(!showAi)} style={{ ...btn, background: "var(--chip)", color: "var(--text)" }}>
-              {showAi ? "▲ Chhupao" : `▼ ${aiNotes.length} clips dekho`}
+              {showAi ? "▲ Hide" : `▼ ${aiNotes.length} clips`}
             </button>
           )}
-          <input value={aiFrom} onChange={(e) => setAiFrom(e.target.value)} placeholder="Kiski jaisi?" list="aura-people" style={{ ...input, width: 120 }} />
+          <input value={aiFrom} onChange={(e) => setAiFrom(e.target.value)} placeholder="Whose voice?" list="aura-people" style={{ ...input, width: 120 }} />
           <label style={{ ...btn, background: "#6366f1", color: "#fff", opacity: busy ? 0.5 : 1 }}>
-            📦 Colab wali zip import
+            📦 Import zip
             <input ref={zipInputRef} type="file" accept=".zip" onChange={importAi} disabled={busy} style={{ display: "none" }} />
           </label>
           {aiNotes.length > 0 && (
             <button onClick={removeAllAi} style={{ ...btn, background: "transparent", border: "1px solid #7f1d1d", color: "#f87171" }}>
-              🗑️ Saari AI clips hatao
+              🗑️ Delete all AI clips
             </button>
           )}
         </div>

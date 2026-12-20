@@ -12,28 +12,28 @@ router = APIRouter()
 
 # key: (label, emoji, mood for song search/log, YouTube query, Aura ki ek line jab padaav shuru ho)
 STAGES: dict[str, dict] = {
-    "dard": {"label": "Dard", "emoji": "💧", "mood": "sad", "query": "soft sad hindi songs arijit singh",
-             "say": "Pehle thoda wahi sunte hain jo dil keh raha hai. Koi jaldi nahi."},
-    "gussa": {"label": "Bhaap", "emoji": "🔥", "mood": "angry", "query": "intense hindi rock songs",
-              "say": "Thodi bhaap nikaal lete hain, zor se."},
-    "bechaini": {"label": "Bechaini", "emoji": "🌫️", "mood": "fear", "query": "slow soothing hindi songs",
-                 "say": "Saans dheemi karo. Main saath hoon, aaram se chalenge."},
-    "thakaan": {"label": "Thakaan", "emoji": "🌙", "mood": "neutral", "query": "mellow hindi acoustic songs",
-                "say": "Thake hue ho na? Halke se shuru karte hain."},
-    "sukoon": {"label": "Sukoon", "emoji": "🍃", "mood": "neutral", "query": "calm peaceful hindi songs",
-               "say": "Ab thoda sukoon."},
-    "ummeed": {"label": "Ummeed", "emoji": "🌅", "mood": "neutral", "query": "hopeful inspiring hindi songs",
-               "say": "Ab thodi ummeed. Sab theek hoga."},
-    "muskaan": {"label": "Muskaan", "emoji": "🙂", "mood": "happy", "query": "feel good hindi songs",
-                "say": "Chalo, ab ek muskaan wala gaana."},
-    "khushi": {"label": "Khushi", "emoji": "🎉", "mood": "happy", "query": "happy upbeat bollywood songs",
-               "say": "Aur ab, poori khushi!"},
+    "dard": {"label": "Feel it", "emoji": "💧", "mood": "sad", "query": "soft sad hindi songs arijit singh",
+             "say": "First, songs that match how you feel. No rush."},
+    "gussa": {"label": "Let it out", "emoji": "🔥", "mood": "angry", "query": "intense hindi rock songs",
+              "say": "Let's let some steam out. Loud."},
+    "bechaini": {"label": "Unwind", "emoji": "🌫️", "mood": "fear", "query": "slow soothing hindi songs",
+                 "say": "Slow your breath. I'm with you, we'll go easy."},
+    "thakaan": {"label": "Rest", "emoji": "🌙", "mood": "neutral", "query": "mellow hindi acoustic songs",
+                "say": "Tired, right? Let's start soft."},
+    "sukoon": {"label": "Calm", "emoji": "🍃", "mood": "neutral", "query": "calm peaceful hindi songs",
+               "say": "Now, a little calm."},
+    "ummeed": {"label": "Hope", "emoji": "🌅", "mood": "neutral", "query": "hopeful inspiring hindi songs",
+               "say": "Now some hope. It'll be okay."},
+    "muskaan": {"label": "Smile", "emoji": "🙂", "mood": "happy", "query": "feel good hindi songs",
+                "say": "Okay, now a song to smile to."},
+    "khushi": {"label": "Joy", "emoji": "🎉", "mood": "happy", "query": "happy upbeat bollywood songs",
+               "say": "And now, pure joy!"},
     "focus": {"label": "Focus", "emoji": "🎯", "mood": "neutral", "query": "hindi lofi study music",
-              "say": "Ab dhyaan kaam par. Halka sa lofi."},
-    "josh": {"label": "Josh", "emoji": "⚡", "mood": "happy", "query": "motivational workout bollywood songs",
-             "say": "Ab josh! Chalo, utho!"},
-    "neend": {"label": "Neend", "emoji": "😴", "mood": "neutral", "query": "soft sleep music hindi lullaby",
-              "say": "Ab aankhen band, dheemi saans. Good night."},
+              "say": "Now, focus. Some soft lofi."},
+    "josh": {"label": "Energy", "emoji": "⚡", "mood": "happy", "query": "motivational workout bollywood songs",
+             "say": "Energy time! Let's go!"},
+    "neend": {"label": "Sleep", "emoji": "😴", "mood": "neutral", "query": "soft sleep music hindi lullaby",
+              "say": "Eyes closed, slow breaths. Good night."},
 }
 
 FROM = {  # shuruaat: jahan user abhi hai
@@ -46,9 +46,9 @@ TO = {  # manzil
     "focus": ["sukoon", "focus"],
     "energy": ["ummeed", "josh"],
 }
-TO_LABEL = {"happy": "😊 Khushi", "calm": "😴 Sukoon / neend", "focus": "🎯 Focus", "energy": "⚡ Josh"}
-FROM_LABEL = {"sad": "😢 Udaas", "angry": "😠 Gussa", "fear": "😟 Bechain", "tired": "🥱 Thaka hua", "neutral": "😐 Theek-thaak",
-              "happy": "🙂 Khush"}
+TO_LABEL = {"happy": "😊 Happy", "calm": "😴 Calm / sleep", "focus": "🎯 Focus", "energy": "⚡ Energy"}
+FROM_LABEL = {"sad": "😢 Sad", "angry": "😠 Angry", "fear": "😟 Anxious", "tired": "🥱 Tired", "neutral": "😐 Okay",
+              "happy": "🙂 Happy"}
 ALIASES = {
     "udaas": "sad", "dukhi": "sad", "low": "sad", "gussa": "angry", "naraz": "angry", "anxious": "fear", "bechain": "fear",
     "tension": "fear", "stressed": "fear", "stress": "fear", "thaka": "tired", "sleepy": "tired", "bored": "neutral",
@@ -80,8 +80,8 @@ def plan(start: str | None, goal: str | None, per_stage: int = 1) -> dict:
     return {
         "from": s, "to": g, "per_stage": per,
         "title": f"{FROM_LABEL.get(s, s)} → {TO_LABEL[g]}",
-        "intro": f"Chalo ek chhota safar karte hain, {steps[0]['label']} se {steps[-1]['label']} tak: "
-                 f"{len(steps)} padaav, har padaav pe {per} gaana. Beech mein kabhi bhi rok sakte ho.",
+        "intro": f"Let's take a little journey, from {steps[0]['label']} to {steps[-1]['label']}: "
+                 f"{len(steps)} stops, {per} song each. Stop anytime.",
         "steps": steps,
     }
 

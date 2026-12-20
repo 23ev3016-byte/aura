@@ -20,16 +20,16 @@ export default function InstallCard() {
     <div className="glass install-card">
       <img src="/icon-192.png" alt="" width={40} height={40} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <b>📲 Aura ko app ki tarah rakho</b>
+        <b>📲 Install Aura</b>
         <div className="install-sub">
           {iosHelp
-            ? <>Safari mein neeche <b>Share ⎋</b> dabao, phir <b>"Add to Home Screen"</b>.</>
-            : "Home screen par icon, poori screen, ek tap mein khule."}
+            ? <>Tap <b>Share ⎋</b>, then <b>"Add to Home Screen"</b>.</>
+            : "One tap from your home screen."}
         </div>
       </div>
       {state === "prompt" && <button className="chip active" onClick={() => void promptInstall()}>Install</button>}
-      {state === "ios" && !iosHelp && <button className="chip active" onClick={() => setIosHelp(true)}>Kaise?</button>}
-      <button className="chip" onClick={later} aria-label="Baad mein">✕</button>
+      {state === "ios" && !iosHelp && <button className="chip active" onClick={() => setIosHelp(true)}>How?</button>}
+      <button className="chip" onClick={later} aria-label="Later">✕</button>
     </div>
   );
 }

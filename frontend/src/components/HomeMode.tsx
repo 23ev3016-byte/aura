@@ -14,11 +14,11 @@ type Fact = { title: string; text: string; source: string; source_url: string | 
 type Card = "note" | "story" | "quote" | "know" | "call" | null;
 
 const MOODS: [string, string][] = [
-  ["homesick", "🏠 Ghar ki yaad"],
-  ["lonely", "🫂 Akela lag raha"],
-  ["sad", "🥺 Udaas"],
-  ["tired", "😮‍💨 Thaka hua"],
-  ["okay", "🙂 Theek hoon"],
+  ["homesick", "🏠 Homesick"],
+  ["lonely", "🫂 Lonely"],
+  ["sad", "🥺 Sad"],
+  ["tired", "😮‍💨 Tired"],
+  ["okay", "🙂 Okay"],
 ];
 
 type Props = {
@@ -66,7 +66,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
     try {
       return await job();
     } catch (e) {
-      setErr(navigator.onLine ? "Abhi nahi ho paaya, thodi der mein phir try karo 🙏" : "📴 Internet nahi hai — thodi der mein try karo");
+      setErr(navigator.onLine ? "Couldn't load. Try again in a bit 🙏" : "📴 You're offline. Try again soon.");
       console.warn("[home]", e);
       return null;
     } finally {
@@ -119,7 +119,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
       setContacts((await r.json()).contacts ?? []);
     });
 
-  const loading = (c: Card) => busy === c && <p className="home-dim">⏳ Ek second...</p>;
+  const loading = (c: Card) => busy === c && <p className="home-dim">⏳ One sec…</p>;
 
   return (
     <div className="home-mode" role="dialog" aria-modal="true" aria-label="Home Mode">
@@ -127,9 +127,9 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
         <div className="home-head">
           <div>
             <div className="home-title">🏠 Home Mode</div>
-            <div className="home-dim">Ghar door hai, par tum akele nahi ho 💜</div>
+            <div className="home-dim">Far from home, never alone 💜</div>
           </div>
-          <button className="chip" onClick={onClose} aria-label="Home Mode band karo">✕ Band</button>
+          <button className="chip" onClick={onClose} aria-label="Close Home Mode">✕ Close</button>
         </div>
 
         <div className="home-moods">
@@ -143,33 +143,33 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
         <div className="home-tiles">
           <button className="tile t-log" onClick={() => loadNote()} disabled={!!busy}>
             <span className="tile-icon">🎙️</span>
-            <b>Apno ki aawaz</b>
-            <small>Ghar walon ka voice note</small>
+            <b>Family voices</b>
+            <small>A voice note from home</small>
           </button>
           <button className="tile t-live" onClick={loadStory} disabled={!!busy}>
             <span className="tile-icon">📖</span>
-            <b>Kahani suno</b>
-            <small>Aura ek nayi kahani sunayegi</small>
+            <b>A story</b>
+            <small>Read aloud for you</small>
           </button>
           <button className="tile t-fun" onClick={loadQuote} disabled={!!busy}>
             <span className="tile-icon">💪</span>
-            <b>Thoda hausla</b>
-            <small>Sirf tumhare liye ek line</small>
+            <b>A little courage</b>
+            <small>One line, just for you</small>
           </button>
           <button className="tile t-know" onClick={loadFact} disabled={!!busy}>
             <span className="tile-icon">🌍</span>
-            <b>Kuch naya jaano</b>
-            <small>Aaj ke din duniya mein</small>
+            <b>On this day</b>
+            <small>Something new</small>
           </button>
           <button className="tile t-fav" onClick={loadContacts} disabled={!!busy}>
             <span className="tile-icon">📞</span>
-            <b>Ghar call karo</b>
-            <small>Ek tap mein</small>
+            <b>Call home</b>
+            <small>One tap</small>
           </button>
           <button className="tile t-song" onClick={() => onPlaySong("ghar ki yaad maa papa hindi songs", "sad")}>
             <span className="tile-icon">🎵</span>
-            <b>Ghar wale gaane</b>
-            <small>Yaadon wale gaane</small>
+            <b>Songs of home</b>
+            <small>Nostalgic songs</small>
           </button>
         </div>
 
@@ -182,20 +182,19 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
                 {loading("note")}
                 {note === null && (
                   <p>
-                    Abhi koi voice note nahi hai. <b>👨‍👩‍👦 Apne log</b> tab mein ghar walon ka voice note upload ya record karo —
-                    phir yahan sunoge. 💜
+                    No voice notes yet. Add one in <b>👨‍👩‍👦 Family</b>. 💜
                   </p>
                 )}
                 {note && (
                   <>
                     <p>
-                      {note.ai ? <>🤖 <b>{note.from}</b> jaisi <b>AI aawaz</b> (asli recording nahi)</> : <>🎙️ <b>{note.from}</b> ka voice note</>}
+                      {note.ai ? <>🤖 <b>AI voice</b> of <b>{note.from}</b> (not a real recording)</> : <>🎙️ Voice note from <b>{note.from}</b></>}
                       <span className="home-dim"> · {OCCASION_LABEL[note.occasion] ?? note.occasion}</span>
                     </p>
                     {note.transcript && <p className="home-dim">"{note.transcript}"</p>}
                     <div className="home-actions">
-                      <button className="chip active" onClick={() => onPlayNote(note)}>▶ Sunao</button>
-                      <button className="chip" onClick={() => loadNote(note.id)}>🔁 Koi aur</button>
+                      <button className="chip active" onClick={() => onPlayNote(note)}>▶ Play</button>
+                      <button className="chip" onClick={() => loadNote(note.id)}>🔁 Another</button>
                     </div>
                   </>
                 )}
@@ -209,7 +208,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
                   <>
                     <h3>📖 {story.title}</h3>
                     <p className="home-story">{story.text}</p>
-                    {story.source === "offline" && <p className="home-dim">(Net / AI na hone par Aura ki apni rakhi hui kahani)</p>}
+                    {story.source === "offline" && <p className="home-dim">(offline story)</p>}
                   </>
                 )}
               </>
@@ -236,7 +235,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
                       ) : (
                         fact.source
                       )}
-                      {fact.retold && " · Aura ne aasaan bhasha mein bataya"}
+                      {fact.retold && " · retold by Aura"}
                     </p>
                   </>
                 )}
@@ -247,7 +246,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
               <>
                 {loading("call")}
                 {contacts && contacts.length === 0 && (
-                  <p>Abhi koi number save nahi hai. <b>👨‍👩‍👦 Apne log</b> tab mein Mummy / Papa ka number jodo.</p>
+                  <p>No numbers yet. Add family in <b>👨‍👩‍👦 Family</b>.</p>
                 )}
                 {contacts?.map((c) => (
                   <div key={c.id} className="home-contact">
@@ -261,15 +260,15 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
 
             {speaking && (
               <div className="home-actions">
-                <button className="chip" onClick={stop}>⏹ Bolna roko</button>
+                <button className="chip" onClick={stop}>⏹ Stop reading</button>
               </div>
             )}
           </div>
         )}
 
         <p className="home-dim home-foot">
-          Bahut bhaari lag raha ho toh kisi apne se baat karo, ya Tele-MANAS{" "}
-          <a href="tel:14416">14416</a> (free, 24x7) par call karo.
+          Feeling heavy? Talk to someone, or call Tele-MANAS{" "}
+          <a href="tel:14416">14416</a> (free, 24x7).
         </p>
       </div>
     </div>

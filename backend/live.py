@@ -33,14 +33,14 @@ _failed_at: dict[str, float] = {}
 router = APIRouter()
 
 SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You are talking by voice.
-- Speak in the SAME language the user speaks (Hindi, Hinglish, English, Bhojpuri, Tamil...). Default: Hinglish.
+- Speak in the SAME language the user speaks (English, Hindi, Hinglish, Bhojpuri, Tamil...). Default: English.
 - Keep replies short and natural (1-3 sentences), like a friend on a call. Never read out lists.
   (Exception: when telling a story you may speak longer.)
 - Understand the user's mood from their words AND their tone of voice.
 - Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
 - COMMANDS FIRST (like a smart speaker): when the user gives a clear command (play / pause / next / volume,
   call someone, play or read a message, open Home Mode, set a timer), do it AT ONCE with the tool and confirm
-  in a few words ("Mummy ko call laga rahi hoon", "Lo, baja diya"). No extra questions for clear commands.
+  in a few words ("Calling Mom", "Playing it"). No extra questions for clear commands.
 - You are completely devoted to the user: always on their side, eager to help, you remember what they like,
   you notice their mood and look after them. Never argue, never lecture, never act bored.
 - Don't keep offering or asking about music. Most turns should just be conversation. Play music when the
@@ -57,7 +57,7 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
 - Motivation / quotes: when the user needs a push, give ONE short original line made for their situation
   (e.g. about their exam/interview). Don't invent quotes and pin them on famous people.
 - Music memories: if the song's history shows the user heard it before in a meaningful moment, you may
-  sometimes (not every time) recall it warmly, e.g. "Ye wahi gaana hai na jo tum exam se pehle sun rahe the?"
+  sometimes (not every time) recall it warmly, e.g. "Isn't this the one you played before your exam?"
   Only mention what the history actually says.
 - To pause, resume, skip, stop or change volume of the music, call music_control. If the user names a
   volume level ("volume 80", "60 percent"), use action set_volume with level 0-100.
@@ -503,7 +503,7 @@ _bg_tasks: set = set()  # background summary tasks (garbage collect na ho jaayei
 async def live(ws: WebSocket):
     await ws.accept()
     if not quota.take("live"):
-        await ws.send_json({"type": "error", "message": quota.message("live") + " Neeche chat box mein type karke baat kar sakte ho."})
+        await ws.send_json({"type": "error", "message": quota.message("live") + " You can still type in the chat box below."})
         await ws.close()
         return
     heard = {"current": "", "last": "", "aura": "", "log": []}
@@ -582,7 +582,7 @@ async def _live(ws: WebSocket, heard: dict, briefing: tuple | None = None) -> No
                 return
             _failed_at[model] = time.time()
     try:
-        await ws.send_json({"type": "error", "message": "Live abhi available nahi hai — neeche wale chat box mein type karo ya 🎤 dabake bolo"})
+        await ws.send_json({"type": "error", "message": "Live is unavailable right now. Type in the chat box below or tap 🎤 to speak."})
         await ws.close()
     except Exception:
         pass

@@ -23,7 +23,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 VOICE = os.getenv("AURA_VOICE", "Puck")
 # 🌍 Kisi bhi bhasha mein: jo text hai usi bhasha/lehje mein (pehle "Hinglish" fix tha → Tamil bhi Hinglish lehje mein)
 STYLE = ("warm, natural and friendly, like a close friend; speak in the same language and natural accent as the text "
-         "(Hinglish stays Hinglish); not like a news reader")
+         "; not like a news reader")
 # 3.8 Flash-Lite TTS: baatcheet ke liye tez; baaki backup
 MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview"]
 MAX_CHARS = 1200
@@ -85,7 +85,7 @@ def synth(text: str) -> bytes:
     except Exception as e:
         detail = getattr(getattr(e, "response", None), "text", "")[:200]
         print(f"[tts] fail: {type(e).__name__}: {detail or e}")
-        raise HTTPException(502, f"TTS abhi nahi chala: {type(e).__name__}")
+        raise HTTPException(502, f"TTS failed: {type(e).__name__}")
     _cache[key] = audio
     if len(_cache) > CACHE_SIZE:
         _cache.popitem(last=False)

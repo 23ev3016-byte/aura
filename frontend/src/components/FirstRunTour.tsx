@@ -5,52 +5,39 @@ type Step = { icon: string; title: string; body: React.ReactNode; goto?: string;
 const STEPS: Step[] = [
   {
     icon: "🎙️",
-    title: "Bas bolo, Aura sunegi",
+    title: "Just talk",
     body: (
       <>
-        <b>Live</b> tab mein "Aura Live chalu karo" dabao, phir kabhi bhi <b>"Hey Aura"</b> bolo. Jaise:
+        Open <b>Talk</b>, tap <b>Start Aura</b>, then say <b>"Hey Aura"</b>:
         <ul>
-          <li>"Koi sukoon wala gaana bajao"</li>
-          <li>"Mummy ko call karo"</li>
-          <li>"Mummy ka message padho"</li>
-          <li>"Aaj mann udaas hai"</li>
+          <li>"Play something calm"</li>
+          <li>"Call Mom"</li>
+          <li>"I'm feeling low today"</li>
         </ul>
-        Kisi bhi bhasha mein bolo. Bolna na ho toh wahin chat box mein likho.
+        Any language. Or just type.
       </>
     ),
     goto: "live",
-    cta: "Live kholo",
+    cta: "Open Talk",
   },
   {
     icon: "📷",
-    title: "Chehra dekh ke mood",
-    body: (
-      <>
-        Home par mood camera on karo. Aura tumhara mood padh ke gaane chunegi. Video tumhare phone se bahar nahi
-        jaata. Na chahiye toh 📷 se band kar do.
-      </>
-    ),
+    title: "It reads your mood",
+    body: <>Turn on the mood camera on Home. Video never leaves your phone.</>,
   },
   {
     icon: "👨‍👩‍👦",
-    title: "Apne logon ko jodo",
-    body: (
-      <>
-        <b>Apne log</b> tab mein Mummy, Papa, doston ke number jodo. Phir bas bolna "Mummy ko call karo" aur Aura
-        call laga degi. Ghar walon se voice note record karwa ke daal do: jab mann udaas ho, Aura khud poochh ke
-        sunayegi, ya padh ke batayegi.
-      </>
-    ),
+    title: "Add your people",
+    body: <>Add family in <b>Family</b>. Then "Call Mom" just works, and their voice notes play when you need them.</>,
     goto: "log",
-    cta: "Abhi jodo",
+    cta: "Add now",
   },
   {
     icon: "💜",
-    title: "Tum akele nahi ho",
+    title: "You're not alone",
     body: (
       <>
-        Aura dheere-dheere tumhe yaad rakhti hai (<b>Yaadein</b> tab mein dekho, badlo ya mita do). Mushkil waqt mein
-        Tele-MANAS <b>14416</b> (free, 24x7) ya <b>112</b>. Chalo, shuru karte hain!
+        Aura remembers you (see <b>Memories</b>). In a hard moment: Tele-MANAS <b>14416</b> (free, 24x7) or <b>112</b>.
       </>
     ),
   },
@@ -62,7 +49,7 @@ export default function FirstRunTour({ onDone, onGoto }: { onDone: () => void; o
   const s = STEPS[i];
   const last = i === STEPS.length - 1;
   return (
-    <div className="tour-backdrop" role="dialog" aria-modal="true" aria-label="Aura ka chhota tour">
+    <div className="tour-backdrop" role="dialog" aria-modal="true" aria-label="Quick tour">
       <div className="glass tour-card">
         <div style={{ fontSize: 46 }}>{s.icon}</div>
         <h3 style={{ margin: "6px 0 8px" }}>{s.title}</h3>
@@ -85,12 +72,12 @@ export default function FirstRunTour({ onDone, onGoto }: { onDone: () => void; o
             </button>
           )}
           <button className="chip tour-next" onClick={() => (last ? onDone() : setI(i + 1))}>
-            {last ? "✨ Shuru karo" : "Aage →"}
+            {last ? "✨ Let's go" : "Next →"}
           </button>
         </div>
         {!last && (
           <button className="link-btn" style={{ marginTop: 10, fontSize: 12.5, opacity: 0.7 }} onClick={onDone}>
-            Tour chhodo
+            Skip tour
           </button>
         )}
       </div>

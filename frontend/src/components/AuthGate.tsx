@@ -20,7 +20,7 @@ function loadGoogleScript(): Promise<void> {
     s.src = "https://accounts.google.com/gsi/client";
     s.async = true;
     s.onload = () => resolve();
-    s.onerror = () => reject(new Error("Google login load nahi hua (internet?)"));
+    s.onerror = () => reject(new Error("Couldn't load Google login (offline?)"));
     document.head.appendChild(s);
   });
 }
@@ -42,7 +42,7 @@ function LoginScreen({ clientId, onLogin }: { clientId: string; onLogin: (token:
         window.google.accounts.id.initialize({
           client_id: clientId,
           callback: async (resp: { credential: string }) => {
-            setMsg("⏳ Login ho raha hai...");
+            setMsg("⏳ Signing in…");
             try {
               const r = await fetch(`${API}/api/auth/google`, {
                 method: "POST",
@@ -70,12 +70,11 @@ function LoginScreen({ clientId, onLogin }: { clientId: string; onLogin: (token:
       <AuroraBg />
       <div className="glass" style={{ maxWidth: 420, padding: 28, textAlign: "center" }}>
         <div className="aura-logo" style={{ fontSize: 44 }}>Aura</div>
-        <p style={{ opacity: 0.85, margin: "8px 0 20px" }}>Tumhara mood. Tumhare gaane. Tumhara saathi.</p>
+        <p style={{ opacity: 0.85, margin: "8px 0 20px" }}>Feels you. Plays you.</p>
         <div ref={btnRef} style={{ display: "flex", justifyContent: "center", minHeight: 44 }} />
         {msg && <p style={{ marginTop: 14 }}>{msg}</p>}
         <p style={{ opacity: 0.6, fontSize: 12, marginTop: 20 }}>
-          🔒 Login sirf tumhe pehchanne ke liye hai. Tumhari yaadein, contacts aur voice notes sirf tumhare account mein
-          rehte hain — kisi aur user ko nahi dikhte.
+          🔒 Your memories, contacts and voice notes stay in your account only.
         </p>
       </div>
     </main>
@@ -112,7 +111,7 @@ function CodeLogin({ onLogin, onBack }: { onLogin: (token: string, user: Account
       <AuroraBg />
       <form className="glass" onSubmit={submit} style={{ maxWidth: 420, width: "100%", padding: 28, textAlign: "center" }}>
         <div className="aura-logo" style={{ fontSize: 44 }}>Aura</div>
-        <p style={{ opacity: 0.85, margin: "8px 0 20px" }}>Tumhara mood. Tumhare gaane. Tumhara saathi.</p>
+        <p style={{ opacity: 0.85, margin: "8px 0 20px" }}>Feels you. Plays you.</p>
         <input
           type="password"
           autoComplete="current-password"
@@ -123,16 +122,16 @@ function CodeLogin({ onLogin, onBack }: { onLogin: (token: string, user: Account
           style={{ width: "100%", padding: "12px 16px", borderRadius: 999, fontSize: 16 }}
         />
         <button className="chip" type="submit" disabled={busy} style={{ marginTop: 14, padding: "10px 22px" }}>
-          {busy ? "⏳ Check ho raha hai..." : "Andar chalo →"}
+          {busy ? "⏳ Checking…" : "Enter →"}
         </button>
         {msg && <p style={{ marginTop: 14 }}>{msg}</p>}
         {onBack && (
           <p style={{ marginTop: 12 }}>
-            <button type="button" className="link-btn" onClick={onBack}>← Naya Aura banana hai</button>
+            <button type="button" className="link-btn" onClick={onBack}>← Create a new Aura</button>
           </p>
         )}
         <p style={{ opacity: 0.6, fontSize: 12, marginTop: 20 }}>
-          🔒 Ye Aura ka private link hai. Code sirf owner ke paas hai; galat code 5 baar daalne par 15 min ke liye lock.
+          🔒 Owner access. 5 wrong tries = 15 min lock.
         </p>
       </form>
     </main>
@@ -152,8 +151,8 @@ function Welcome({ cfg, onLogin }: { cfg: Config; onLogin: (token: string, user:
   const start = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    if (!name.trim()) return setMsg("✏️ Apna naam likho");
-    if (!agree) return setMsg("☑️ Neeche wali baat padh ke tick karo");
+    if (!name.trim()) return setMsg("✏️ Enter your name");
+    if (!agree) return setMsg("☑️ Please read and tick the box");
     setBusy(true);
     setMsg(null);
     try {
@@ -178,42 +177,41 @@ function Welcome({ cfg, onLogin }: { cfg: Config; onLogin: (token: string, user:
       <form className="glass" onSubmit={start} style={{ maxWidth: 460, width: "100%", padding: 26, textAlign: "center" }}>
         <div className="aura-logo" style={{ fontSize: 44 }}>Aura</div>
         <p style={{ opacity: 0.9, margin: "8px 0 18px" }}>
-          Tumhara mood samjhe, gaane bajaye, baat kare, yaad rakhe. <br />
-          Tumhara apna saathi 💜
+          Reads your mood. Plays your music. Remembers you. 💜
         </p>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Tumhara naam?"
-          aria-label="Tumhara naam"
+          placeholder="Your name"
+          aria-label="Your name"
           maxLength={40}
           autoComplete="given-name"
           style={{ width: "100%", padding: "12px 16px", borderRadius: 999, fontSize: 16 }}
         />
         <div style={{ textAlign: "left", fontSize: 12.5, opacity: 0.85, margin: "16px 0 10px", lineHeight: 1.5 }}>
-          <b>🔒 Shuru karne se pehle, seedhi baat:</b>
+          <b>🔒 Straight talk:</b>
           <ul style={{ paddingLeft: 18, margin: "6px 0" }}>
-            <li style={li}>Tumhari yaadein, baatcheet ki summary, gaane, contacts aur voice notes Aura ke server par rehte hain (jo Aura chalane wale ke paas hai), sirf tumhare account mein. Doosre users inhe nahi dekh sakte.</li>
-            <li style={li}>Jawab dene ke liye tumhari baatein aur bheji photos <b>Google Gemini</b> ko jaati hain; mic ki aawaz text banane ke liye <b>Groq</b> ko. Gaane <b>YouTube</b> se bajte hain.</li>
-            <li style={li}>Camera se mood tumhare phone par hi padha jaata hai, video kahin nahi jaata. Contacts ke number Gemini ko nahi jaate.</li>
-            <li style={li}>Aura dost hai, doctor ya therapist nahi. Mushkil waqt mein Tele-MANAS 14416 ya 112.</li>
-            <li style={li}>Account isi phone/browser se juda hai. Browser ka data saaf kiya toh account wapas nahi milega. "Yaadein" tab se kabhi bhi sab download ya delete kar sakte ho.</li>
+            <li style={li}>Your data lives on the Aura server, in your account only.</li>
+            <li style={li}>Your words and photos go to <b>Google Gemini</b>, mic audio to <b>Groq</b>. Music plays via <b>YouTube</b>.</li>
+            <li style={li}>The camera never leaves your phone.</li>
+            <li style={li}>Aura is a friend, not a therapist. In a crisis: 14416 or 112.</li>
+            <li style={li}>Your account lives in this browser. Download or delete anytime in Memories.</li>
           </ul>
         </div>
         <label style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "center", fontSize: 14, cursor: "pointer" }}>
           <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-          Samajh gaya / gayi, theek hai
+          Got it
         </label>
         <button className="chip" type="submit" disabled={busy} style={{ marginTop: 14, padding: "12px 26px", fontSize: 16 }}>
-          {busy ? "⏳ Ban raha hai..." : "✨ Mera Aura shuru karo"}
+          {busy ? "⏳ Creating…" : "✨ Start my Aura"}
         </button>
         {msg && <p style={{ marginTop: 12 }}>{msg}</p>}
         <div style={{ marginTop: 18, fontSize: 12.5, opacity: 0.7, display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
           {cfg.client_id && (
-            <button type="button" className="link-btn" onClick={() => setOther("google")}>Google se login</button>
+            <button type="button" className="link-btn" onClick={() => setOther("google")}>Sign in with Google</button>
           )}
           {cfg.code_login && (
-            <button type="button" className="link-btn" onClick={() => setOther("code")}>Owner? Code se login</button>
+            <button type="button" className="link-btn" onClick={() => setOther("code")}>Owner? Use a code</button>
           )}
         </div>
       </form>

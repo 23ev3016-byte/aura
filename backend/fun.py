@@ -113,7 +113,7 @@ def _vision(mode: str, mime: str, data_b64: str) -> dict:
         except Exception as e:
             last = e
             print(f"[fun] {model} fail: {type(e).__name__}: {e}")
-    raise HTTPException(502, f"Gemini Vision abhi nahi chala: {last}")
+    raise HTTPException(502, f"Gemini Vision is not responding: {last}")
 
 
 def save_imported(songs: list[dict]) -> int:
@@ -142,13 +142,13 @@ class VisionIn(BaseModel):
 @router.post("/api/fun/vision")
 async def api_vision(body: VisionIn):
     if body.mode not in PROMPTS:
-        raise HTTPException(400, "mode galat hai")
+        raise HTTPException(400, "Invalid mode")
     m = re.match(r"data:(image/[\w.+-]+);base64,(.+)", body.image, re.S)
     if not m:
         raise HTTPException(400, "Image data URL chahiye")
     mime, data = m.group(1), m.group(2)
     if len(base64.b64decode(data, validate=False)) > MAX_IMAGE_BYTES:
-        raise HTTPException(413, "Image 6 MB se badi hai")
+        raise HTTPException(413, "Image is larger than 6 MB")
     quota.require("vision")
     t0 = time.perf_counter()
     out = await run_in_threadpool(_vision, body.mode, mime, data)
@@ -191,7 +191,7 @@ async def api_quick_song(body: QuickIn):
     except MusicError as e:
         raise HTTPException(e.status, e.message)
     if not song:
-        raise HTTPException(404, "Gaana nahi mila")
+        raise HTTPException(404, "Song not found")
     play_id = log_play(song, body.mood, body.query, "fun", body.context)
     print(f"[fun] ⚡ {body.query} → {song['title']}")
     return {"song": song, "play_id": play_id}
@@ -211,14 +211,14 @@ async def api_playlist_play(sid: int):
     with _conn() as con:
         r = con.execute("SELECT * FROM imported_songs WHERE id=? AND user_id=?", (sid, uid())).fetchone()
     if not r:
-        raise HTTPException(404, "Gaana list mein nahi mila")
+        raise HTTPException(404, "Song not in the list")
     q = " ".join(x for x in [r["title"], r["artist"], "song"] if x)
     try:
         song = await pick_song(q, "neutral")
     except MusicError as e:
         raise HTTPException(e.status, e.message)
     if not song:
-        raise HTTPException(404, "YouTube par nahi mila")
+        raise HTTPException(404, "Not found on YouTube")
     with _conn() as con:
         con.execute("UPDATE imported_songs SET play_count = play_count + 1 WHERE id=? AND user_id=?", (sid, uid()))
     play_id = log_play(song, None, q, "playlist", None)

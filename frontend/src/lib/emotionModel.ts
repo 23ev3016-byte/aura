@@ -12,7 +12,7 @@ export type EmotionScores = Record<Emotion, number>;
 export type Box = { x: number; y: number; width: number; height: number };
 
 export const MODELS = [
-  { url: "/models/aura-emotion-v1.int8.onnx", label: "Aura ka apna model (v1)" },
+  { url: "/models/aura-emotion-v1.int8.onnx", label: "Aura's own model (v1)" },
   { url: "/models/emotion-ferplus-8.onnx", label: "FER+ (Microsoft, backup)" },
 ] as const;
 const SIZE = 64; // FER+ ko 64x64 grayscale photo chahiye

@@ -91,13 +91,13 @@ def test_cache_one_fetch_per_topic(fake_google):
 def test_failure_gives_empty_and_honest_text():
     items = asyncio.run(news.headlines("fail topic", "hi"))
     assert items == []
-    assert "nahi mil paayi" in news.spoken(items)
+    assert "Couldn't get the news" in news.spoken(items)
 
 
 def test_spoken_uses_only_real_headlines():
     items = asyncio.run(news.headlines("sports", "hi"))
     text = news.spoken(items, "sports")
-    assert text.startswith("Khel: 1) India wins the series.") and "3) ISRO launches new satellite." in text
+    assert text.startswith("Sports: 1) India wins the series.") and "3) ISRO launches new satellite." in text
 
 
 def _think(mood="neutral", lang="hinglish"):
@@ -109,7 +109,7 @@ def test_chat_news_puts_real_headlines(monkeypatch):
     monkeypatch.setattr(main, "think", _think())
     out = client.post("/api/chat", json={"text": "aaj ki khabar sunao"}, headers=H).json()
     assert "aliens" not in out["reply"] and "India wins the series" in out["reply"]
-    assert out["news"]["label"] == "Aaj ki badi khabrein" and len(out["news"]["items"]) == 3
+    assert out["news"]["label"] == "Today's top news" and len(out["news"]["items"]) == 3
     assert out["play_music"] is False and "song" not in out
 
 
@@ -121,7 +121,7 @@ def test_chat_news_gentle_when_sad(monkeypatch):
 
 def test_api_news():
     r = client.get("/api/news?topic=khel&lang=en&n=2", headers=H).json()
-    assert r["topic"] == "sports" and r["label"] == "Khel" and len(r["items"]) == 2
+    assert r["topic"] == "sports" and r["label"] == "Sports" and len(r["items"]) == 2
 
 
 @pytest.mark.parametrize("title,dark", [

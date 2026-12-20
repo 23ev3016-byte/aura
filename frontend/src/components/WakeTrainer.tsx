@@ -10,10 +10,10 @@ const POS_SEC = 2;
 const NEG_SEC = 5;
 // Normal baatein (milte-julte shabd bhi, taaki inpar galti se na jaage)
 const NEG_LINES = [
-  "Aaj mausam kaafi achha hai, shaam ko bahar chalte hain.",
-  "Hey yaar, chai peene chalein kya? Thodi der mein aata hoon.",
-  "Mujhe kal subah jaldi uthna hai, alarm laga dena.",
-  "Arun aur Anu shaam ko aayenge, aaram se baat karenge.",
+  "The weather is really nice today, let's go out this evening.",
+  "Hey, want to grab some tea? I'll be there in a bit.",
+  "I have to wake up early tomorrow, please set an alarm.",
+  "Arun and Anu are coming over tonight, we'll chat then.",
 ];
 
 type Step = "idle" | "pos" | "neg" | "upload";
@@ -68,7 +68,7 @@ export default function WakeTrainer() {
     try {
       const { wav, peak } = await recordWav(kind === "pos" ? POS_SEC : NEG_SEC, setLevel);
       if (peak < 0.02) {
-        setMsg("🔇 Aawaz nahi aayi — mic ke paas bolo aur phir try karo");
+        setMsg("🔇 Didn't hear anything. Speak closer to the mic and retry.");
         return;
       }
       if (kind === "pos") {
@@ -82,7 +82,7 @@ export default function WakeTrainer() {
       }
     } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
-      setMsg(/denied|NotAllowed|permission/i.test(m) ? "🚫 Mic ki permission nahi mili" : "❌ " + m);
+      setMsg(/denied|NotAllowed|permission/i.test(m) ? "🚫 Mic permission denied" : "❌ " + m);
     } finally {
       setRecording(false);
       setLevel(0);
@@ -92,7 +92,7 @@ export default function WakeTrainer() {
 
   async function train() {
     setStep("upload");
-    setMsg("⏳ Tumhari aawaz se model ban raha hai (laptop par hi, ~5-10 sec)...");
+    setMsg("⏳ Training on your voice (~5–10 s)…");
     const fd = new FormData();
     pos.forEach((b, i) => fd.append("positives", b, `pos_${i}.wav`));
     neg.forEach((b, i) => fd.append("negatives", b, `neg_${i}.wav`));
@@ -103,7 +103,7 @@ export default function WakeTrainer() {
       setVoice(j.voice);
       setScores(j.base_scores);
       setStep("idle");
-      setMsg("✅ Ban gaya! Ab Aura ko sula ke (😴) asli mein \"Hey Aura\" bolke dekho.");
+      setMsg("✅ Done! Put Aura to sleep (😴) and try \"Hey Aura\".");
       window.dispatchEvent(new Event("aura-wake-reload"));
     } catch (e) {
       setMsg("❌ " + (e instanceof Error ? e.message : String(e)));
@@ -122,7 +122,7 @@ export default function WakeTrainer() {
   }
 
   async function remove() {
-    if (!window.confirm("Tumhari aawaz wala wake model hata dein?")) return;
+    if (!window.confirm("Delete your personal wake model?")) return;
     await apiFetch(`${API}/api/wake/voice`, { method: "DELETE" });
     setVoice(null);
     setScores(null);
@@ -133,24 +133,22 @@ export default function WakeTrainer() {
   return (
     <div className="glass" style={{ maxWidth: 760, margin: "14px auto 0", padding: 14, textAlign: "left" }}>
       <button onClick={() => setOpen(!open)} style={{ ...btn, background: "transparent", color: "var(--text)", padding: 0 }}>
-        🎯 "Hey Aura" ko apni aawaz sikhao {open ? "▲" : "▼"}
+        🎯 Teach "Hey Aura" your voice {open ? "▲" : "▼"}
       </button>
       {open && (
         <div style={{ marginTop: 8 }}>
           <p style={{ margin: "0 0 8px", fontSize: 13, opacity: 0.8 }}>
-            Aura tumhara "Hey Aura" theek se nahi pakadti? 8 baar "Hey Aura" aur 4 normal lines bolo — laptop par hi ek
-            chhota model banega jo tumhara lehja pehchane. Recordings kahin save nahi hoti, sirf model (numbers) rehta hai.
-            Ghar walon ki aawaz pe normal model chalta rahega.
+            Say "Hey Aura" 8 times and 4 normal lines. Aura learns your accent. Recordings aren't saved.
           </p>
 
           {voice && step === "idle" && (
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
               <span style={{ flex: 1, minWidth: 220, fontSize: 13 }}>
-                ✅ Bana hai ({new Date(voice.trained_at * 1000).toLocaleDateString("en-IN")}) · jaanch mein {voice.pos_pass}/{voice.positives} pakde
-                (normal model: {voice.base_pass}/{voice.positives}) · galat jaage: {voice.neg_false}/{voice.negatives}
+                ✅ Trained {new Date(voice.trained_at * 1000).toLocaleDateString("en-IN")} · caught {voice.pos_pass}/{voice.positives}
+                (base {voice.base_pass}/{voice.positives}) · false wakes {voice.neg_false}/{voice.negatives}
               </span>
               <button onClick={toggle} style={{ ...btn, background: voice.enabled ? "#22c55e" : "var(--chip)", color: voice.enabled ? "#111" : "var(--text)" }}>
-                {voice.enabled ? "🟢 Chalu" : "⚪ Band"}
+                {voice.enabled ? "🟢 On" : "⚪ Off"}
               </button>
               <button onClick={remove} style={{ ...btn, background: "transparent", border: "1px solid #7f1d1d", color: "#f87171" }}>🗑️</button>
             </div>
@@ -158,18 +156,18 @@ export default function WakeTrainer() {
 
           {step === "idle" && (
             <button onClick={start} style={{ ...btn, background: "linear-gradient(90deg,var(--accent),var(--accent-2))", color: "#fff" }}>
-              {voice ? "🔁 Dobara sikhao" : "🎙️ Shuru karo"}
+              {voice ? "🔁 Retrain" : "🎙️ Start"}
             </button>
           )}
 
           {step === "pos" && (
             <div>
               <p style={{ margin: "4px 0" }}>
-                <b>{pos.length + 1}/{POS_COUNT}:</b> button dabao aur 2 second mein normal tarah bolo: <b>"Hey Aura"</b>
-                {pos.length >= 3 && <span style={{ opacity: 0.7 }}> (thoda alag andaaz se bhi: dheere, tez, door se)</span>}
+                <b>{pos.length + 1}/{POS_COUNT}:</b> tap and say <b>"Hey Aura"</b>
+                {pos.length >= 3 && <span style={{ opacity: 0.7 }}> (vary it: soft, fast, far)</span>}
               </p>
               <button disabled={recording} onClick={() => record("pos")} style={{ ...btn, background: recording ? "#ef4444" : "var(--accent)", color: "#111" }}>
-                {recording ? "🔴 Bolo..." : "🎙️ Record (2 sec)"}
+                {recording ? "🔴 Speak…" : "🎙️ Record (2 s)"}
               </button>
             </div>
           )}
@@ -177,11 +175,11 @@ export default function WakeTrainer() {
           {step === "neg" && (
             <div>
               <p style={{ margin: "4px 0" }}>
-                <b>{neg.length + 1}/{NEG_LINES.length}:</b> ab normal baat — ye line padho (5 sec): <br />
+                <b>{neg.length + 1}/{NEG_LINES.length}:</b> read this line (5 s): <br />
                 <i>"{NEG_LINES[neg.length]}"</i>
               </p>
               <button disabled={recording} onClick={() => record("neg")} style={{ ...btn, background: recording ? "#ef4444" : "var(--accent)", color: "#111" }}>
-                {recording ? "🔴 Padho..." : "🎙️ Record (5 sec)"}
+                {recording ? "🔴 Read…" : "🎙️ Record (5 s)"}
               </button>
             </div>
           )}
@@ -194,7 +192,7 @@ export default function WakeTrainer() {
 
           {step === "upload" && pos.length >= POS_COUNT && neg.length >= NEG_LINES.length && !msg?.startsWith("⏳") && (
             <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-              <button onClick={train} style={{ ...btn, background: "var(--accent)", color: "#111" }}>✨ Model banao</button>
+              <button onClick={train} style={{ ...btn, background: "var(--accent)", color: "#111" }}>✨ Train</button>
               <button onClick={() => setStep("idle")} style={{ ...btn, background: "var(--chip)", color: "var(--text)" }}>Cancel</button>
             </div>
           )}
@@ -207,7 +205,7 @@ export default function WakeTrainer() {
 
           {scores && (
             <p style={{ fontSize: 12, opacity: 0.7, margin: "8px 0 0" }}>
-              Normal model ke score (har "Hey Aura" par, 0.5 = jaagna): {scores.join(" · ")}
+              Base model scores (0.5 = wake): {scores.join(" · ")}
             </p>
           )}
           {msg && <p style={{ margin: "8px 0 0" }}>{msg}</p>}

@@ -1,36 +1,16 @@
 import type { Emotion } from "./emotionModel";
 import { API, apiFetch } from "./api";
 
-// Har mood ke liye DJ ki lines (Hinglish)
+// Har mood ke liye DJ ki lines (English)
 const LINES: Record<Emotion, string[]> = {
-  happy: [
-    "Wah, aaj toh chehra khil raha hai! Is khushi ko aur badhate hain.",
-    "Smile mast hai! Chalo, thoda dance ho jaye.",
-  ],
-  neutral: [
-    "Sab shaant hai, chill vibe chal rahi hai.",
-    "Aaram ka mood lag raha hai, kuch lofi chalate hain.",
-  ],
-  sad: [
-    "Lag raha hai thoda udaas ho. Koi baat nahi, main hoon na.",
-    "Thoda heavy din tha? Ye gaana tumhare saath hai.",
-  ],
-  surprise: [
-    "Arey wah, kuch toh hua hai! Party time.",
-    "Itna hairaan? Chalo, energy badhate hain.",
-  ],
-  angry: [
-    "Thoda gussa lag raha hai. Gehri saans lo, kuch shaant sunte hain.",
-  ],
-  fear: [
-    "Ghabrao mat, sab theek hai. Kuch sukoon bhara sunte hain.",
-  ],
-  disgust: [
-    "Mood thoda off hai? Chalo ise theek karte hain.",
-  ],
-  contempt: [
-    "Thoda bore ho rahe ho? Kuch naya try karte hain.",
-  ],
+  happy: ["Love that smile! Let's keep it going.", "You're glowing today. Time to dance."],
+  neutral: ["Nice and easy. Here's a chill one.", "Calm vibes. Something smooth for you."],
+  sad: ["Rough day? I'm right here.", "This one's for you. You're not alone."],
+  surprise: ["Whoa, something happened! Let's turn it up.", "Big moment? Here's some energy."],
+  angry: ["Deep breath. Let's slow things down."],
+  fear: ["You're okay. Here's something soothing."],
+  disgust: ["Mood's off? Let's fix that."],
+  contempt: ["Bored? Let's try something new."],
 };
 
 // Indian English aawaaz dhoondo (Hinglish ke liye best), warna Hindi, warna koi bhi English
@@ -56,7 +36,7 @@ function shortTitle(title: string) {
 export function djLine(mood: Emotion, title: string) {
   const arr = LINES[mood];
   const line = arr[Math.floor(Math.random() * arr.length)];
-  return `${line} Ab sunte hain: ${shortTitle(title)}.`;
+  return `${line} Up next: ${shortTitle(title)}.`;
 }
 
 // 🔊 Aura ki asli aawaz (backend → Gemini TTS, Live wali voice). Fail ho toh browser ki aawaz.

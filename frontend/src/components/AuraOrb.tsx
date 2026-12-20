@@ -2,11 +2,11 @@
 export type OrbState = "off" | "sleeping" | "idle" | "listening" | "speaking";
 
 const LABEL: Record<OrbState, string> = {
-  off: "Aura band hai",
-  sleeping: "😴 So rahi hoon — \"Hey Aura\" bolo",
-  idle: "🎧 Sun rahi hoon...",
-  listening: "🗣️ Tum bol rahe ho...",
-  speaking: "💬 Bol rahi hoon...",
+  off: "Aura is off",
+  sleeping: "😴 Say \"Hey Aura\"",
+  idle: "🎧 Listening…",
+  listening: "🗣️ You're speaking…",
+  speaking: "💬 Speaking…",
 };
 
 type Props = { state: OrbState; size?: number; onClick?: () => void; showLabel?: boolean };

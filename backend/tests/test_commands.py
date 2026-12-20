@@ -31,12 +31,12 @@ def add_note(u, transcript, is_ai=0):
 def test_read_aloud_uses_exact_words(user):
     nid = add_note(user, "Beta  khana time pe khana,\n main tumse pyaar karti hoon")
     n = voicenotes.usable_note(nid)
-    assert voicenotes.read_aloud_text(n) == 'Mummy ka message: "Beta khana time pe khana, main tumse pyaar karti hoon"'
+    assert voicenotes.read_aloud_text(n) == 'Message from Mummy: "Beta khana time pe khana, main tumse pyaar karti hoon"'
 
 
 def test_read_aloud_says_ai_clip(user):
     n = {"from_name": "Mummy", "transcript": "Hausla rakho", "is_ai": 1}
-    assert "AI aawaz" in voicenotes.read_aloud_text(n)
+    assert "AI voice" in voicenotes.read_aloud_text(n)
 
 
 def test_read_aloud_empty_transcript():
@@ -47,7 +47,7 @@ def test_chat_read_voice_note_puts_real_words(user):
     nid = add_note(user, "Exam ke liye all the best")
     out = {"reply": "Lo, padh deti hoon", "read_voice_note": nid, "play_music": True}
     brain._apply_contacts(out)
-    assert out["reply"] == 'Mummy ka message: "Exam ke liye all the best"'
+    assert out["reply"] == 'Message from Mummy: "Exam ke liye all the best"'
     assert out["play_music"] is False
     with db._conn() as con:
         assert con.execute("SELECT play_count FROM voice_notes WHERE id=?", (nid,)).fetchone()[0] == 1
@@ -76,7 +76,7 @@ def test_chat_call_unknown_contact_is_honest(user):
     out = {"reply": "Chachu ko call laga rahi hoon", "call_contact": "Chachu"}
     brain._apply_contacts(out)
     assert "call" not in out
-    assert "number mere paas nahi" in out["reply"]
+    assert "don't have" in out["reply"]
 
 
 @pytest.mark.parametrize("said", ["Mummy", "mummy ko", "Maa", "mom", "मम्मी", "Mother", "meri mummy ko call karo"])

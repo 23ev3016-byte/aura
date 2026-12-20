@@ -13,14 +13,14 @@ export default function HelplineCard({ onClose }: { onClose?: () => void }) {
       }}
     >
       <span style={{ flex: "1 1 260px" }}>
-        ❤️ <b>Tum akele nahi ho.</b> Abhi kisi apne se baat karo, ya in numbers par call karo:
+        ❤️ <b>You're not alone.</b> Talk to someone you trust, or call:
       </span>
       <a href="tel:14416" style={{ ...link, background: "#22c55e" }}>📞 Tele-MANAS 14416 (free, 24x7)</a>
       <a href="tel:112" style={{ ...link, background: "#f87171" }}>🚨 Emergency 112</a>
       {onClose && (
         <button
           onClick={onClose}
-          aria-label="Band karo"
+          aria-label="Close"
           style={{ border: "none", background: "var(--chip)", color: "var(--text)", borderRadius: 999, padding: "8px 12px", cursor: "pointer" }}
         >
           ✕

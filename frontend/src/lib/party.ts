@@ -6,12 +6,12 @@ export type Vibe = "dance" | "feelgood" | "chill" | "uplift" | "singalong" | "re
 
 // Har vibe ki FIX YouTube query → backend ka song cache sab parties mein kaam aata hai (quota bachta hai)
 export const VIBES: Record<Vibe, { label: string; emoji: string; query: string; mood: Emotion; hype: string }> = {
-  dance: { label: "Dance", emoji: "💃", query: "bollywood dance party songs", mood: "happy", hype: "Floor garam hai! Ab full dance wala gaana!" },
-  feelgood: { label: "Feel-good", emoji: "😄", query: "feel good hindi songs", mood: "happy", hype: "Sab ke chehre pe muskaan, ek feel-good gaana!" },
-  chill: { label: "Chill", emoji: "😌", query: "chill hindi songs lofi", mood: "neutral", hype: "Thoda chill mood hai, aaram wala gaana." },
-  uplift: { label: "Uplift", emoji: "🌈", query: "happy upbeat bollywood songs", mood: "happy", hype: "Lagta hai kuch log thode chup hain. Chalo mood utha dete hain!" },
-  singalong: { label: "Sing-along", emoji: "🎤", query: "bollywood sing along songs", mood: "happy", hype: "Sab saath mein gaao!" },
-  retro: { label: "Retro", emoji: "🕺", query: "retro bollywood party songs 90s", mood: "happy", hype: "Purane zamane ki party!" },
+  dance: { label: "Dance", emoji: "💃", query: "bollywood dance party songs", mood: "happy", hype: "The floor is on fire! Full dance mode!" },
+  feelgood: { label: "Feel-good", emoji: "😄", query: "feel good hindi songs", mood: "happy", hype: "Smiles everywhere. Here's a feel-good one!" },
+  chill: { label: "Chill", emoji: "😌", query: "chill hindi songs lofi", mood: "neutral", hype: "Chill crowd. Something easy." },
+  uplift: { label: "Uplift", emoji: "🌈", query: "happy upbeat bollywood songs", mood: "happy", hype: "Some of you look quiet. Let's lift the mood!" },
+  singalong: { label: "Sing-along", emoji: "🎤", query: "bollywood sing along songs", mood: "happy", hype: "Everybody sing along!" },
+  retro: { label: "Retro", emoji: "🕺", query: "retro bollywood party songs 90s", mood: "happy", hype: "Throwback party!" },
 };
 
 export type Group = "khush" | "shaant" | "bhaari";

@@ -70,13 +70,13 @@ html body { transition: filter 1.5s; }
 
 const COPY: Record<Kind, { icon: string; title: string; sub: string; btn: string; bg: string }> = {
   morning: {
-    icon: "🌅", title: "Good morning!", btn: "☀️ Briefing suno",
-    sub: "Mausam, aaj ka plan, top khabrein, apno ka good morning aur fresh gaane",
+    icon: "🌅", title: "Good morning!", btn: "☀️ Start my day",
+    sub: "Weather, plan, news, a family hello, then music",
     bg: "linear-gradient(135deg,#f59e0b33,#f472b633)",
   },
   night: {
-    icon: "🌙", title: "Good night!", btn: "🌙 Night mode shuru karo",
-    sub: "Din kaisa gaya, kal ka plan, apno ka good night aur sleep music (apne aap band)",
+    icon: "🌙", title: "Good night!", btn: "🌙 Wind down",
+    sub: "Day recap, tomorrow's plan, sleep music",
     bg: "linear-gradient(135deg,#6366f133,#0ea5e922)",
   },
 };
@@ -110,26 +110,25 @@ function RoutineSettings({ initial, onSaved }: { initial: Settings; onSaved: () 
       body: JSON.stringify(s),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) return setMsg("❌ " + (j.detail ?? `Save nahi hua (${r.status})`));
-    setMsg("✅ Save ho gaya");
+    if (!r.ok) return setMsg("❌ " + (j.detail ?? `Couldn't save (${r.status})`));
+    setMsg("✅ Saved");
     onSaved();
   }
 
   return (
     <div className="glass" style={{ maxWidth: 760, margin: "12px auto 0", padding: 16, textAlign: "left", fontSize: 14 }}>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
-        <label>🌅 Subah <input type="time" value={s.morning_time} onChange={(e) => set("morning_time", e.target.value)} style={field} /></label>
-        <label>🌙 Raat <input type="time" value={s.night_time} onChange={(e) => set("night_time", e.target.value)} style={field} /></label>
+        <label>🌅 Morning <input type="time" value={s.morning_time} onChange={(e) => set("morning_time", e.target.value)} style={field} /></label>
+        <label>🌙 Night <input type="time" value={s.night_time} onChange={(e) => set("night_time", e.target.value)} style={field} /></label>
         <label>🔕 DND <input type="time" value={s.quiet_from} onChange={(e) => set("quiet_from", e.target.value)} style={field} />
-          {" "}se <input type="time" value={s.quiet_until} onChange={(e) => set("quiet_until", e.target.value)} style={field} /></label>
+          {" "}to <input type="time" value={s.quiet_until} onChange={(e) => set("quiet_until", e.target.value)} style={field} /></label>
       </div>
       <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}>
         <input type="checkbox" checked={s.auto_start} onChange={(e) => toggleAuto(e.target.checked)} />
-        ⏰ Time hote hi Aura khud briefing shuru kare (mic khulega)
+        ⏰ Auto-start at these times (opens the mic)
       </label>
       <p style={{ opacity: 0.65, fontSize: 12, margin: "8px 0" }}>
-        Browser ka rule: page par ek baar tap/click hua ho tabhi Aura khud bol sakti hai. Warna card aur (tab chhupa ho toh)
-        notification aayega — tap karte hi shuru. Time zone: {s.tz}
+        Needs one tap on the page first; otherwise you get a card or notification. Time zone: {s.tz}
       </p>
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
         <button onClick={save} style={{ ...small, background: "var(--accent)", color: "#111", border: "none" }}>Save</button>
@@ -173,7 +172,7 @@ export default function DailyCard({
       return;
     }
     if (document.hidden && "Notification" in window && Notification.permission === "granted" && onceToday(`notify_${kind}`)) {
-      const n = new Notification(`${COPY[kind].icon} ${COPY[kind].title}`, { body: "Tap karo — Aura briefing degi", tag: `aura-${kind}` });
+      const n = new Notification(`${COPY[kind].icon} ${COPY[kind].title}`, { body: "Tap for your briefing", tag: `aura-${kind}` });
       n.onclick = () => {
         window.focus();
         n.close();
@@ -233,7 +232,7 @@ export default function DailyCard({
             <b style={{ fontSize: 20 }}>{COPY[s].title}</b>
             <br />
             <span style={{ opacity: 0.8, fontSize: 14 }}>
-              {status?.auto ? "⏰ Briefing ka time ho gaya — tap karo. " : ""}
+              {status?.auto ? "⏰ It's time. " : ""}
               {COPY[s].sub}
             </span>
           </span>
@@ -245,7 +244,7 @@ export default function DailyCard({
             {busy ? "📍 Location..." : COPY[s].btn}
           </button>
           <button onClick={() => skip(s)} style={small}>
-            Abhi nahi
+            Not now
           </button>
         </div>
       )}

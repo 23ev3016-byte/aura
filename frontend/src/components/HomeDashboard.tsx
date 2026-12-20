@@ -12,14 +12,14 @@ type HomeData = {
 };
 
 const MOOD: Record<string, [string, string]> = {
-  happy: ["😀", "Khush lag rahe ho!"],
-  neutral: ["😌", "Shaant mood"],
-  sad: ["🥺", "Thoda udaas lag rahe ho"],
-  surprise: ["😮", "Kuch hairaan ho?"],
-  angry: ["😤", "Thoda gussa?"],
-  fear: ["😰", "Tension mein ho?"],
+  happy: ["😀", "You look happy"],
+  neutral: ["😌", "Calm"],
+  sad: ["🥺", "A bit low?"],
+  surprise: ["😮", "Surprised?"],
+  angry: ["😤", "A bit upset?"],
+  fear: ["😰", "Stressed?"],
   disgust: ["😖", "Mood off?"],
-  contempt: ["😒", "Bore ho rahe ho?"],
+  contempt: ["😒", "Bored?"],
 };
 
 function greeting(h: number): [string, string] {
@@ -29,13 +29,13 @@ function greeting(h: number): [string, string] {
   return ["Good night", "🌙"];
 }
 
-// "2026-12-13" → "Aaj" / "Kal" / "15 Dec"
+// "2026-12-13" → "Today" / "Tomorrow" / "15 Dec"
 function when(date: string) {
   const today = new Date();
   const d = new Date(date + "T00:00:00");
   const diff = Math.round((d.getTime() - new Date(today.toDateString()).getTime()) / 86400000);
-  if (diff === 0) return "Aaj";
-  if (diff === 1) return "Kal";
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Tomorrow";
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
@@ -85,19 +85,19 @@ export default function HomeDashboard({ mood, newNotes, onGoto, onPlayFavourites
             <span> · {now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</span>
           </div>
           <div className="dash-stats">
-            <span>🎵 Aaj {data?.plays_today ?? 0} gaane</span>
+            <span>🎵 {data?.plays_today ?? 0} songs today</span>
             <span>❤️ {data?.favourites ?? 0} favourites</span>
           </div>
         </div>
         <div className="dash-mood">
           <span className="dash-mood-emoji">{mood ? mEmoji : "📷"}</span>
-          <span>{mood ? mText : "Camera mood padh raha hai..."}</span>
+          <span>{mood ? mText : "Reading your mood…"}</span>
         </div>
       </div>
 
       {!!data?.events.length && (
         <div className="dash-plan">
-          <span className="dash-plan-title">📅 Aage kya hai</span>
+          <span className="dash-plan-title">📅 Coming up</span>
           {data.events.slice(0, 4).map((e, i) => (
             <span key={i} className="plan-chip">
               <b>{when(e.date)}</b> {e.content}
@@ -110,32 +110,32 @@ export default function HomeDashboard({ mood, newNotes, onGoto, onPlayFavourites
         <button className="tile t-home" onClick={onOpenHome}>
           <span className="tile-icon">🏡</span>
           <b>Home Mode</b>
-          <small>Ghar ki yaad aaye toh 💜</small>
+          <small>Missing home? 💜</small>
         </button>
         <button className="tile t-live" onClick={() => onGoto("live")}>
           <span className="tile-icon">🎙️</span>
-          <b>Aura se baat</b>
-          <small>Bolo, Aura sunegi</small>
+          <b>Talk to Aura</b>
+          <small>Just say it</small>
         </button>
         <button className="tile t-fun" onClick={() => onGoto("fun")}>
           <span className="tile-icon">🎨</span>
-          <b>Fun inputs</b>
-          <small>Emoji, doodle, hawa mein likho</small>
+          <b>Play</b>
+          <small>Emoji, doodle, air-write</small>
         </button>
         <button className="tile t-log" onClick={() => onGoto("log")}>
           <span className="tile-icon">👨‍👩‍👦</span>
-          <b>Apne log</b>
-          <small>{newNotes ? `🔔 ${newNotes} naye voice notes` : "Call, voice notes"}</small>
+          <b>Family</b>
+          <small>{newNotes ? `🔔 ${newNotes} new voice notes` : "Calls, voice notes"}</small>
         </button>
         <button className="tile t-party" onClick={onParty}>
           <span className="tile-icon">🎉</span>
           <b>Party mode</b>
-          <small>Sab ka mood, sab ke gaane</small>
+          <small>Everyone's vibe</small>
         </button>
         <button className="tile t-fav" onClick={onPlayFavourites} disabled={!data?.favourites}>
           <span className="tile-icon">❤️</span>
-          <b>Favourites chalao</b>
-          <small>{data?.top_favourite ? data.top_favourite.slice(0, 32) : "Gaane like karo 👍"}</small>
+          <b>Favourites</b>
+          <small>{data?.favourites ? `${data.favourites} songs you love` : "Like songs to fill this"}</small>
         </button>
       </div>
     </section>

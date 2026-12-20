@@ -22,8 +22,8 @@ def looks_like_crisis(text: str) -> bool:
 
 
 CRISIS_REPLY = (
-    "Mujhe tumhari bahut fikar hai. Abhi kisi apne se baat karo, ya Tele-MANAS 14416 par call karo — free hai, 24 ghante. "
-    "Agar abhi khatra hai toh 112 dabao. Main yahin hoon."
+    "I care about you a lot. Please talk to someone close right now, or call Tele-MANAS at 14416 — free, 24x7. "
+    "If you are in danger right now, call 112. I'm right here."
 )
 
 
