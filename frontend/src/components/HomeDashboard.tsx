@@ -45,10 +45,11 @@ type Props = {
   onGoto: (tab: "live" | "fun" | "log" | "yaadein") => void;
   onPlayFavourites: () => void;
   onOpenHome: () => void;
+  onParty: () => void;
 };
 
 // 🏠 Home dashboard: namaste + waqt, mood, aaj ka plan, bade rangeen tiles
-export default function HomeDashboard({ mood, newNotes, onGoto, onPlayFavourites, onOpenHome }: Props) {
+export default function HomeDashboard({ mood, newNotes, onGoto, onPlayFavourites, onOpenHome, onParty }: Props) {
   const [now, setNow] = useState(new Date());
   const [data, setData] = useState<HomeData | null>(null);
 
@@ -125,6 +126,11 @@ export default function HomeDashboard({ mood, newNotes, onGoto, onPlayFavourites
           <span className="tile-icon">👨‍👩‍👦</span>
           <b>Apne log</b>
           <small>{newNotes ? `🔔 ${newNotes} naye voice notes` : "Call, voice notes"}</small>
+        </button>
+        <button className="tile t-party" onClick={onParty}>
+          <span className="tile-icon">🎉</span>
+          <b>Party mode</b>
+          <small>Sab ka mood, sab ke gaane</small>
         </button>
         <button className="tile t-fav" onClick={onPlayFavourites} disabled={!data?.favourites}>
           <span className="tile-icon">❤️</span>

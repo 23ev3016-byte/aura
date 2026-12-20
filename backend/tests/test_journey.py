@@ -54,3 +54,11 @@ def test_chat_starts_journey_without_a_song(monkeypatch):
         "mood": "sad", "language": "hinglish", "crisis": False, "journey_goal": "happy", "journey_start": ""})
     out = client.post("/api/chat", json={"text": "mood theek karo dheere dheere"}, headers=H).json()
     assert labels(out["journey"])[0] == "Dard" and out["play_music"] is False and "song" not in out
+
+
+def test_chat_opens_party_without_a_song(monkeypatch):
+    monkeypatch.setattr(main, "think", lambda *a, **k: {
+        "reply": "Party time!", "play_music": True, "play_favourites": False, "song_query": "x",
+        "mood": "happy", "language": "hinglish", "crisis": False, "open_party": True})
+    out = client.post("/api/chat", json={"text": "dosto ke saath party hai"}, headers=H).json()
+    assert out["open_party"] is True and out["play_music"] is False and "song" not in out

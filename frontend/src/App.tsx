@@ -13,6 +13,9 @@ import HomeDashboard from "./components/HomeDashboard";
 import NewsPanel, { NewsCard } from "./components/NewsPanel";
 import InstallCard from "./components/InstallCard";
 import JourneyPanel, { JourneyBar } from "./components/JourneyPanel";
+import PartyMode from "./components/PartyMode";
+import { VIBES } from "./lib/party";
+import type { Vibe } from "./lib/party";
 import type { JourneyPlan, JourneyProgress, JourneyRequest } from "./lib/journey";
 import type { NewsResult } from "./components/NewsPanel";
 import HomeMode from "./components/HomeMode";
@@ -184,6 +187,8 @@ function App({ account, onLogout }: AppProps) {
       /* private mode */
     }
   }, [tourKey]);
+  const [partyOpen, setPartyOpen] = useState(false); // 🎉 Party mode (tile / chat / Live)
+  const [partyQuery, setPartyQuery] = useState<string | null>(null); // 🎉 agla gaana is vibe ka
   const [homeOpen, setHomeOpen] = useState(false); // 🏠 Home Mode (tile / 🤙 / hawa mein "ghar" / voice)
   const openHome = useCallback(() => setHomeOpen(true), []);
   const closeHome = useCallback(() => setHomeOpen(false), []);
@@ -224,6 +229,7 @@ function App({ account, onLogout }: AppProps) {
     }
     if (r.call) setCallCard(r.call); // 📞 call card
     if (r.open_home) setHomeOpen(true); // 🏠 "ghar ki yaad aa rahi hai" → Home Mode
+    if (r.open_party) setPartyOpen(true); // 🎉
     if (r.news) setNewsCard(r.news); // 📰 headlines + links screen par
     if (r.journey) {
       startJourney(r.journey, r.reply); // 🌈 jawab + pehla padaav player bolega
@@ -489,7 +495,7 @@ function App({ account, onLogout }: AppProps) {
       </nav>
 
       {/* Har tab par dikhne wali cheezein: call card, voice note */}
-      <div className={`aura-toasts ${homeOpen ? "on-top" : ""}`}>
+      <div className={`aura-toasts ${homeOpen || partyOpen ? "on-top" : ""}`}>
         {helpline && <HelplineCard onClose={() => setHelpline(false)} />}
         {briefingNote && (
           <div className="glass" style={{ maxWidth: 760, margin: "0 auto 14px", padding: 14, display: "flex", gap: 10, alignItems: "flex-start", textAlign: "left" }}>
@@ -528,7 +534,7 @@ function App({ account, onLogout }: AppProps) {
       {/* 🏠 Home: subah/raat card + camera mood (camera hamesha chalta rahe, isliye hidden) */}
       <section className="aura-pane" hidden={tab !== "home"}>
         <InstallCard />
-        <HomeDashboard mood={mood} newNotes={newNotes} onGoto={setTab} onPlayFavourites={playFavourites} onOpenHome={openHome} />
+        <HomeDashboard mood={mood} newNotes={newNotes} onGoto={setTab} onPlayFavourites={playFavourites} onOpenHome={openHome} onParty={() => setPartyOpen(true)} />
         <DailyCard onStart={handleBriefing} liveBusy={liveMode === "awake" || liveMode === "waking"} />
         <JourneyPanel mood={mood} onStart={(p) => startJourney(p)} />
         <NewsPanel gentle={mood === "sad" || mood === "angry" || mood === "fear"} />
@@ -558,6 +564,7 @@ function App({ account, onLogout }: AppProps) {
           onOpenHome={openHome}
           onNews={setNewsCard}
           onJourney={(p) => startJourney(p, undefined, true)}
+          onOpenParty={() => setPartyOpen(true)}
         />
         {/* 💬 Backup: Live na chale (ya mic/wake word fail) tab bhi type/mic se baat (Hard Rule 1) */}
         <AuraChat faceMood={mood} onResult={handleChat} />
@@ -590,8 +597,21 @@ function App({ account, onLogout }: AppProps) {
           onPlaySong={(q, m) => handleLiveSong(q, m)}
         />
       )}
+      {partyOpen && (
+        <PartyMode
+          onClose={() => {
+            setPartyOpen(false);
+            setPartyQuery(null);
+          }}
+          onPlay={(v: Vibe, say: string) => {
+            setPartyQuery(VIBES[v].query);
+            setRequest({ id: Date.now(), query: VIBES[v].query, reply: say, mood: VIBES[v].mood, silent: !say });
+          }}
+          onVibe={(v: Vibe) => setPartyQuery(VIBES[v].query)}
+        />
+      )}
       {gesturesOn && <GestureControl onAction={handleGesture} />}
-      <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} journey={journeyReq} onJourney={setJourneyProg} />
+      <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} journey={journeyReq} onJourney={setJourneyProg} followQuery={partyQuery} />
     </main>
   );
 }

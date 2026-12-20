@@ -135,6 +135,9 @@ async def chat(body: ChatIn):
         raise HTTPException(502, f"Gemini error: {e.response.text[:300]}")
     if out.get("crisis"):
         return out  # mushkil waqt mein gaana nahi ❤️
+    if out.get("open_party"):
+        out["play_music"] = out["play_favourites"] = False  # 🎉 party screen khud gaane chunegi
+        return out
     goal = (out.pop("journey_goal", None) or "").strip()
     start = (out.pop("journey_start", None) or "").strip()
     if goal:

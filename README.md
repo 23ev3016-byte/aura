@@ -99,6 +99,7 @@ npm test
 | 🏡 Home Mode | For when you miss home. Tap the **🏡 Home Mode** tile, show the 🤙 "call me" hand sign (gestures on), air-write **ghar / home / maa**, or just tell Aura "ghar ki yaad aa rahi hai". Inside: 🎙️ a family voice note, 📖 a new story read aloud, 💪 one hausla line, 🌍 something new from "on this day" on Wikipedia (with the source link), 📞 one-tap call home, 🎵 songs. |
 | 🎨 Fun | Emoji, colours, doodles, photo OCR (lyrics or playlists) with **📸 Camera se padho** for live capture, air-writing, hand gestures, and 📳 shake the phone for the next song. One camera stream is shared by everything; the mood camera has an on/off switch. |
 | 👨‍👩‍👦 Apne log | Contacts (.vcf import), call or WhatsApp card, family voice notes, AI voice clips (labelled). AI clips need a recorded **🤝 Ijaazat (consent)** from that person first; a switch turns them off any time, and **🚫 Ijaazat wapas** deletes them. |
+| 🏠 Home → 🎉 Party mode | Point the camera at your friends: an emoji over every face, the group mood, a 💃 dance meter, and songs that follow the vibe (dance, feel-good, chill, uplift). Tap a vibe (also sing-along, retro) to choose yourself. Or tell Aura "party hai". Nothing from the camera leaves the phone. |
 | 🏠 Home → 🌈 Mood safar | Pick how you feel now and where you want to go (khushi, sukoon / neend, focus, josh). Songs change step by step, e.g. Dard → Sukoon → Ummeed → Muskaan → Khushi, with a progress bar on every tab. Or say "dheere dheere mood theek karo" / "neend ke liye sukoon wale gaane" to Aura. |
 | 🏠 Home → 📰 Khabrein | Real headlines from Google News: pick a topic (Aaj, Desh, Duniya, Khel, Tech, Bollywood...), switch हिं / EN, tap a headline for the full story, or 🔊 Suno to hear the top 3. Or just ask Aura "aaj ki khabar sunao" / "cricket ki news" in Live or the chat box. When your mood looks low, sad and violent headlines are hidden. |
 | 🧠 Yaadein → 📈 Mood ka safar | A graph of how your mood went day by day (7 / 14 / 30 days): 😊 khush, 😌 shaant, 😔 bhaari moments, counted from songs and chats whose mood was known. Hover or tab onto a day for its numbers; **🔢 Table** shows the same data as a table. |
@@ -221,3 +222,12 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] ✕ Roko stops the journey; the current song keeps playing.
 - [ ] Chat: "bahut udaas hoon, dheere dheere mood theek karo" → a journey to Khushi starts. "neend nahi aa rahi" → journey to Neend.
 - [ ] Asking for a specific song in the middle stops the journey.
+
+## Manual test checklist (party mode)
+
+- [ ] Home → 🎉 Party mode: the camera starts, each face gets an emoji, "N log dikh rahe" and 😄/🙂/😢 counts update.
+- [ ] Everyone smiling and still → Feel-good; everyone dancing → the dance meter rises and the vibe turns Dance; confetti when it is high.
+- [ ] The playing song is not cut when the vibe changes; the next song follows the new vibe. "⏭ Is vibe ka agla" plays one now.
+- [ ] Tap a vibe chip → "✋ tumne chuni", camera no longer changes it; "📷 Auto wapas" turns it back on.
+- [ ] Deny the camera: a clear message, vibe chips still work, music plays.
+- [ ] Chat: "aaj dosto ke saath party hai" opens Party mode.

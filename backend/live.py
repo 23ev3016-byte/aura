@@ -196,6 +196,12 @@ TOOLS = [
             ),
         ),
         types.FunctionDeclaration(
+            name="open_party_mode",
+            description=("Open Party mode on the screen: the camera sees everyone's mood and how much they dance, and "
+                         "picks party songs for the group. Use when the user says party, dosto ke saath, group, dance."),
+            parameters=types.Schema(type="OBJECT", properties={"reason": types.Schema(type="STRING")}),
+        ),
+        types.FunctionDeclaration(
             name="get_news",
             description=("Get today's real news headlines (Google News). Use when the user asks for news / khabar / "
                          "headlines, in general or on a topic. Never make up news yourself."),
@@ -441,6 +447,9 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                             result = {"started": True, "steps": [st["label"] for st in jp["steps"]],
                                       "note": "Say ONE short warm line about the journey (the first song starts after you). "
                                               "Do not call play_song now."}
+                        elif fc.name == "open_party_mode":
+                            await ws.send_json({"type": "open_party"})
+                            result = {"opened": True, "note": "Say one short hype line. The party screen picks the songs."}
                         elif fc.name == "get_news":
                             topic = args.get("topic") or "top"
                             items = await news.headlines(topic, args.get("lang") or "hi", 6,

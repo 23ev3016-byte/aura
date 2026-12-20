@@ -59,10 +59,11 @@ type Props = {
   control: ControlCmd | null;
   duck: DuckState;
   journey?: JourneyRequest | null; // 🌈 mood safar
+  followQuery?: string | null; // 🎉 party: agla gaana is query se (chal raha gaana nahi kat-ta)
   onJourney?: (p: JourneyProgress) => void;
 };
 
-export default function MusicPlayer({ mood, request, control, duck, journey, onJourney }: Props) {
+export default function MusicPlayer({ mood, request, control, duck, journey, onJourney, followQuery }: Props) {
   const holderRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const moodRef = useRef(mood);
@@ -309,6 +310,11 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
     playNext(request.reply, request.silent, request.song ? { song: request.song, playId: request.playId } : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reqId]);
+
+  // 🎉 Party ki vibe badli → agla gaana nayi vibe ka
+  useEffect(() => {
+    if (followQuery && !journeyRef.current) queryRef.current = followQuery;
+  }, [followQuery]);
 
   // 🌈 Naya safar shuru
   const journeyId = journey?.id;

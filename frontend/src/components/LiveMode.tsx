@@ -32,6 +32,7 @@ type Props = {
   onOpenHome?: () => void; // 🏠 Aura ne Home Mode khola
   onNews?: (n: NewsResult) => void; // 📰 asli headlines screen par
   onJourney?: (p: JourneyPlan) => void; // 🌈 mood safar
+  onOpenParty?: () => void; // 🎉
 };
 type Line = { from: "you" | "aura"; text: string };
 
@@ -65,7 +66,7 @@ function playDing() {
   }
 }
 
-export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews, onJourney }: Props) {
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews, onJourney, onOpenParty }: Props) {
   const onFailRef = useRef(onBriefingFailed);
   onFailRef.current = onBriefingFailed;
   const pendingBriefingRef = useRef<BriefingReq | null>(null); // briefing shuru hui par Live abhi juda nahi
@@ -96,6 +97,8 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   onNewsRef.current = onNews;
   const onJourneyRef = useRef(onJourney);
   onJourneyRef.current = onJourney;
+  const onPartyRef = useRef(onOpenParty);
+  onPartyRef.current = onOpenParty;
   const newTurnRef = useRef({ you: true, aura: true });
 
   const modeRef = useRef<Mode>("off");
@@ -307,6 +310,10 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         break;
       case "helpline":
         setHelpline(true);
+        break;
+      case "open_party":
+        onPartyRef.current?.(); // 🎉
+        resetSleepTimer();
         break;
       case "journey":
         onJourneyRef.current?.(e.plan); // 🌈 player padaav-dar-padaav chalayega

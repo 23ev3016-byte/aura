@@ -23,6 +23,7 @@ export type ChatResult = {
   open_home?: boolean; // 🏠 Home Mode kholo
   news?: NewsResult; // 📰 asli headlines
   journey?: JourneyPlan; // 🌈 mood safar
+  open_party?: boolean; // 🎉 Party mode kholo
 };
 
 type Msg = { from: "you" | "aura"; text: string };
