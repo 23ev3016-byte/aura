@@ -38,6 +38,7 @@ Aura can be opened from any phone or laptop through a free Cloudflare quick tunn
 ```powershell
 powershell -ExecutionPolicy Bypass -File start-live.ps1     # builds the frontend, starts backend + tunnel, prints the link
 powershell -ExecutionPolicy Bypass -File stop-live.ps1      # stops both
+powershell -ExecutionPolicy Bypass -File restart-backend.ps1 # backend only (after code / .env / build:live changes); the link stays the same
 ```
 
 - The link (`https://<random>.trycloudflare.com`) is copied to the clipboard and saved in `backend/data/live/url.txt`. Logs are in the same folder.
