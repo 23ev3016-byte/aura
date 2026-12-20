@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { API, apiFetch } from "../lib/api";
 
-
 type Fact = {
   id: number;
   category: string;
@@ -36,18 +35,74 @@ const card: React.CSSProperties = {
 const row: React.CSSProperties = {
   display: "flex", alignItems: "flex-start", gap: 10, padding: "8px 0", borderTop: "1px solid var(--line)",
 };
-const delBtn: React.CSSProperties = {
-  marginLeft: "auto", background: "transparent", border: "1px solid var(--line)", color: "#f87171",
+const smallBtn: React.CSSProperties = {
+  background: "transparent", border: "1px solid var(--line)", color: "var(--text)",
   borderRadius: 8, padding: "2px 8px", cursor: "pointer", flexShrink: 0,
 };
+const delBtn: React.CSSProperties = { ...smallBtn, color: "#f87171" };
+const input: React.CSSProperties = {
+  padding: "8px 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--card)", color: "var(--text)",
+};
 
-// 🧠 Aura tumhare baare mein kya jaanti hai: dekho aur jo chaaho delete karo
+// ✍️ Nayi yaad / yaad sudhaaro — dono ek hi form
+function FactForm({
+  initial, onSave, onCancel, saveLabel,
+}: {
+  initial?: Fact;
+  onSave: (f: { content: string; category: string; due_date: string }) => Promise<boolean>;
+  onCancel?: () => void;
+  saveLabel: string;
+}) {
+  const [content, setContent] = useState(initial?.content ?? "");
+  const [category, setCategory] = useState(initial?.category ?? "profile");
+  const [date, setDate] = useState(initial?.due_date ?? "");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!content.trim()) return;
+    setBusy(true);
+    const ok = await onSave({ content: content.trim(), category, due_date: category === "events" ? date : "" });
+    setBusy(false);
+    if (ok && !initial) {
+      setContent("");
+      setDate("");
+    }
+  }
+
+  return (
+    <form onSubmit={submit} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, width: "100%" }}>
+      <select value={category} onChange={(e) => setCategory(e.target.value)} style={input} aria-label="Category">
+        {Object.entries(CATEGORY).map(([k, v]) => (
+          <option key={k} value={k}>{v}</option>
+        ))}
+      </select>
+      <input
+        value={content}
+        onChange={(e) => setContent(e.target.value)}
+        placeholder="Jaise: Mujhe purane Kishore Kumar gaane pasand hain"
+        style={{ ...input, flex: "1 1 240px" }}
+        aria-label="Yaad"
+      />
+      {category === "events" && (
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={input} aria-label="Date" />
+      )}
+      <button type="submit" disabled={busy || !content.trim()} className="chip">{busy ? "⏳" : saveLabel}</button>
+      {onCancel && <button type="button" onClick={onCancel} className="chip">Rehne do</button>}
+    </form>
+  );
+}
+
+// 🧠 Aura tumhare baare mein kya jaanti hai: dekho, jodo, sudhaaro, mitao
 export default function MemoryPage() {
   const [facts, setFacts] = useState<Fact[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [favs, setFavs] = useState<FavSong[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -83,46 +138,102 @@ export default function MemoryPage() {
     else setSessions((prev) => prev.filter((x) => x.id !== id));
   }
 
+  async function save(id: number | null, f: { content: string; category: string; due_date: string }): Promise<boolean> {
+    setError(null);
+    const res = await apiFetch(`${API}/api/memory${id ? `/${id}` : ""}`, {
+      method: id ? "PATCH" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(f),
+    });
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      setError(j.detail ?? `Save nahi hua (${res.status})`);
+      return false;
+    }
+    setEditing(null);
+    setAdding(false);
+    setNotice(id ? "✏️ Yaad sudhaar di" : "✅ Yaad rakh li");
+    await load();
+    return true;
+  }
+
+  // ⬇️ Apna saara data ek JSON file mein
+  async function download() {
+    const res = await apiFetch(`${API}/api/privacy/export`);
+    if (!res.ok) {
+      setError(`Download nahi hua (${res.status})`);
+      return;
+    }
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `aura-data-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // 🧹 Sab bhool jao (do baar poochh ke)
+  async function forgetAll() {
+    if (!window.confirm("Aura tumhari saari yaadein, purani baatcheet aur gaanon ki history bhool jaayegi.\n\nContacts aur voice notes 'Apne log' tab mein rahenge.\n\nAage badhein?")) return;
+    if (!window.confirm("Pakka? Ye wapas nahi aayega. (Chaaho toh pehle 'Apna data download karo' daba lo.)")) return;
+    const res = await apiFetch(`${API}/api/privacy/forget-all?confirm=haan`, { method: "POST" });
+    if (!res.ok) {
+      setError(`Nahi hua (${res.status})`);
+      return;
+    }
+    setNotice("🧹 Sab bhula diya. Nayi shuruaat!");
+    await load();
+  }
+
   const grouped = Object.keys(CATEGORY)
     .map((cat) => ({ cat, items: facts.filter((f) => f.category === cat) }))
     .filter((g) => g.items.length);
 
   return (
     <section style={{ maxWidth: 760, margin: "24px auto 0", textAlign: "left" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <h3 style={{ margin: 0 }}>🧠 Aura ki yaadein</h3>
-        <button onClick={load} style={{ ...delBtn, marginLeft: 0, color: "#ccc" }}>
-          ↻ Refresh
-        </button>
-        <span style={{ opacity: 0.6, fontSize: 12 }}>🔒 Sab kuch sirf tumhare laptop par save hai</span>
+        <button onClick={load} style={smallBtn}>↻ Refresh</button>
       </div>
 
       {error && <p style={{ color: "tomato" }}>❌ {error}</p>}
+      {notice && <p style={{ color: "var(--accent-2)" }}>{notice}</p>}
       {loading && <p style={{ opacity: 0.6 }}>⏳ Yaadein aa rahi hain...</p>}
 
       {/* 1) Pakki baatein */}
       <div style={card}>
-        <b>Jo Aura jaanti hai ({facts.length})</b>
-        {!facts.length && !loading && <p style={{ opacity: 0.6 }}>Abhi kuch yaad nahi. Aura se baat karo 🙂</p>}
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <b>Jo Aura jaanti hai ({facts.length})</b>
+          {!adding && (
+            <button className="chip" style={{ marginLeft: "auto" }} onClick={() => setAdding(true)}>➕ Khud jodo</button>
+          )}
+        </div>
+        {adding && <FactForm saveLabel="Yaad rakho" onSave={(f) => save(null, f)} onCancel={() => setAdding(false)} />}
+        {!facts.length && !loading && !adding && <p style={{ opacity: 0.6 }}>Abhi kuch yaad nahi. Aura se baat karo, ya ➕ se khud jodo 🙂</p>}
         {grouped.map((g) => (
           <div key={g.cat} style={{ marginTop: 10 }}>
             <div style={{ fontSize: 13, opacity: 0.7 }}>{CATEGORY[g.cat]}</div>
-            {g.items.map((f) => (
-              <div key={f.id} style={row}>
-                <span>
-                  {f.content}
-                  {f.due_date && (
-                    <span style={{ opacity: 0.6, fontSize: 12 }}>
-                      {" "}· 📅 {f.due_date}
-                      {f.checked_in_at ? " · ✅ poochh liya" : ""}
-                    </span>
-                  )}
-                </span>
-                <button style={delBtn} onClick={() => remove("memory", f.id, f.content)} title="Bhula do">
-                  🗑️
-                </button>
-              </div>
-            ))}
+            {g.items.map((f) =>
+              editing === f.id ? (
+                <div key={f.id} style={row}>
+                  <FactForm initial={f} saveLabel="Save" onSave={(v) => save(f.id, v)} onCancel={() => setEditing(null)} />
+                </div>
+              ) : (
+                <div key={f.id} style={row}>
+                  <span style={{ flex: 1 }}>
+                    {f.content}
+                    {f.due_date && (
+                      <span style={{ opacity: 0.6, fontSize: 12 }}>
+                        {" "}· 📅 {f.due_date}
+                        {f.checked_in_at ? " · ✅ poochh liya" : ""}
+                      </span>
+                    )}
+                  </span>
+                  <button style={smallBtn} onClick={() => setEditing(f.id)} title="Sudhaaro">✏️</button>
+                  <button style={delBtn} onClick={() => remove("memory", f.id, f.content)} title="Bhula do">🗑️</button>
+                </div>
+              ),
+            )}
           </div>
         ))}
       </div>
@@ -130,10 +241,11 @@ export default function MemoryPage() {
       {/* 2) Purani baatcheet */}
       <div style={card}>
         <b>Purani baatcheet ({sessions.length})</b>
+        <span style={{ opacity: 0.6, fontSize: 12 }}> · baat khatam hone ke ~10 min baad yahan aati hai</span>
         {!sessions.length && !loading && <p style={{ opacity: 0.6 }}>Abhi koi baatcheet save nahi hui.</p>}
         {sessions.map((s) => (
           <div key={s.id} style={row}>
-            <span>
+            <span style={{ flex: 1 }}>
               <span style={{ opacity: 0.6, fontSize: 12 }}>
                 {when(s.started_at)} · {s.source === "live" ? "🎙️ Live" : "💬 Chat"}
                 {s.mood ? ` · ${s.mood}` : ""}
@@ -141,9 +253,7 @@ export default function MemoryPage() {
               <br />
               {s.summary}
             </span>
-            <button style={delBtn} onClick={() => remove("sessions", s.id, s.summary)} title="Bhula do">
-              🗑️
-            </button>
+            <button style={delBtn} onClick={() => remove("sessions", s.id, s.summary)} title="Bhula do">🗑️</button>
           </div>
         ))}
       </div>
@@ -151,7 +261,7 @@ export default function MemoryPage() {
       {/* 3) Favourite gaane */}
       <div style={card}>
         <b>Favourite gaane ({favs.length})</b>
-        <span style={{ opacity: 0.6, fontSize: 12 }}> · jo tumne poore sune</span>
+        <span style={{ opacity: 0.6, fontSize: 12 }}> · jo tumne poore sune ya ❤️ kiye</span>
         {!favs.length && !loading && <p style={{ opacity: 0.6 }}>Koi gaana poora suno, wo yahan aayega 🎵</p>}
         {favs.map((s) => (
           <div key={s.videoId} style={row}>
@@ -161,6 +271,20 @@ export default function MemoryPage() {
             </span>
           </div>
         ))}
+      </div>
+
+      {/* 4) 🔒 Privacy — sach-sach */}
+      <div style={card}>
+        <b>🔒 Tumhara data, tumhara control</b>
+        <ul style={{ margin: "8px 0", paddingLeft: 18, fontSize: 13, opacity: 0.85, lineHeight: 1.6 }}>
+          <li>Yaadein, baatcheet ki summaries, gaane, contacts aur voice notes Aura ke server par save hain, sirf tumhare account mein.</li>
+          <li>Jawab dene ke liye Aura tumhari baat aur kuch yaadein <b>Google Gemini</b> ko bhejti hai. Mic wali aawaz text banane ke liye <b>Groq</b> ko jaati hai.</li>
+          <li>Contacts ke phone number kabhi Gemini ko nahi bheje jaate.</li>
+        </ul>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button className="chip" onClick={download}>⬇️ Apna data download karo</button>
+          <button className="chip" onClick={forgetAll} style={{ color: "#f87171" }}>🧹 Sab bhool jao</button>
+        </div>
       </div>
     </section>
   );

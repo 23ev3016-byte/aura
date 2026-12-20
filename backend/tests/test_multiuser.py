@@ -219,8 +219,10 @@ def test_chat_buffers_separate(ab):
         recall.chat_add("hi from asha", "hello asha")
     with as_user(b):
         recall.chat_add("hi from bunty", "hello bunty")
-    assert recall._chats[a]["lines"][0] == ("user", "hi from asha")
-    assert recall._chats[b]["lines"][0] == ("user", "hi from bunty")
+    with db._conn() as con:
+        first = {u: con.execute("SELECT text FROM chat_buffer WHERE user_id=? ORDER BY id", (u,)).fetchone()[0]
+                 for u in (a, b)}
+    assert first == {a: "hi from asha", b: "hi from bunty"}
 
 
 # ---------- Google login (Google ka jawab mock) ----------

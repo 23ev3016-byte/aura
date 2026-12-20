@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sqlite3
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -68,6 +69,17 @@ def init_recall() -> None:
             )"""
         )
         add_user_col(con, "sessions")  # 👤 har baatcheet kisi ek user ki
+        # 💬 Chat box ki chalu baatcheet (summary banne tak). Database mein → server restart par bhi nahi khoti
+        con.execute(
+            """CREATE TABLE IF NOT EXISTS chat_buffer (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                role TEXT NOT NULL,
+                text TEXT NOT NULL,
+                at REAL NOT NULL
+            )"""
+        )
+        con.execute("CREATE INDEX IF NOT EXISTS idx_chat_buffer_user ON chat_buffer(user_id)")
         try:
             # Keyword search ke liye full-text index (rowid = session id)
             con.execute("CREATE VIRTUAL TABLE IF NOT EXISTS sessions_fts USING fts5(summary, topics)")
@@ -123,34 +135,39 @@ def summarize(transcript: str) -> dict | None:
 
 # ---------- Save ----------
 
-def save_session(lines: list[tuple[str, str]], started_at: float, source: str, user_id: int) -> None:
+def save_session(lines: list[tuple[str, str]], started_at: float, source: str, user_id: int) -> bool:
     """lines = [("user", "..."), ("aura", "...")]. Background thread mein chalta hai, isliye user_id
     seedha milta hai (thread ko request ka user apne aap nahi pata).
+    True = kaam ho gaya (save hua ya jaan-boojh ke chhoda) · False = Gemini fail, baad mein dobara try karo.
     Yahan ki koi bhi galti chupchaap na reh jaaye, isliye poora traceback print hota hai."""
     token = set_user(user_id)
     try:
-        _save_session(lines, started_at, source)
+        return _save_session(lines, started_at, source)
     except Exception:
         print("[recall] ❌ summary save fail:")
         traceback.print_exc()
+        return False
     finally:
         reset_user(token)
 
 
-def _save_session(lines: list[tuple[str, str]], started_at: float, source: str) -> None:
+def _save_session(lines: list[tuple[str, str]], started_at: float, source: str) -> bool:
     lines = [(who, t.strip()) for who, t in lines if t and t.strip()]
     print(f"[recall] ⏳ {source} baatcheet ({len(lines)} lines) ka summary ban raha hai...")
     if not any(who == "user" for who, _ in lines):
         print("[recall] skip: user ne kuch nahi kaha")
-        return
+        return True
     transcript = "\n".join(f"{'User' if who == 'user' else 'Aura'}: {t}" for who, t in lines)
     if len(transcript) < MIN_TRANSCRIPT_CHARS:
         print("[recall] skip: baatcheet bahut chhoti thi")
-        return
+        return True
     out = summarize(transcript)
-    if not out or not out.get("worth_saving") or not out.get("summary", "").strip():
+    if out is None:
+        print("[recall] ⚠️ summary nahi bani (Gemini fail) → baad mein dobara")
+        return False
+    if not out.get("worth_saving") or not out.get("summary", "").strip():
         print("[recall] summary skip (kuch khaas nahi tha)")
-        return
+        return True
     summary = out["summary"].strip()
     topics = ", ".join(t.strip() for t in out.get("topics", []) if t.strip())
     vec = embed(f"{summary}\nTopics: {topics}")
@@ -169,6 +186,7 @@ def _save_session(lines: list[tuple[str, str]], started_at: float, source: str) 
         except sqlite3.OperationalError:
             pass
     print(f"[recall] 💾 #{cur.lastrowid} {summary}")
+    return True
 
 
 # ---------- Read ----------
@@ -259,25 +277,64 @@ def delete_session(sid: int) -> bool:
 
 # ---------- Chat box (Live ke bina) ki "baatcheet" ----------
 # Chat box har message alag bhejta hai, isliye hum khud jodte hain:
-# 10 min chup ya 12 lines → pichli baatcheet ka summary. Har user ka apna buffer.
+# 10 min chup ya 12 lines → pichli baatcheet ka summary. Har user ka apna buffer (chat_buffer table).
+# Summary bane tabhi buffer khaali hota hai: Gemini fail ho toh lines bachi rehti hain, agli baar dobara try.
 CHAT_GAP_SEC = 10 * 60
 CHAT_MAX_LINES = 12
-_chats: dict[int, dict] = {}
+GIVE_UP_SEC = 2 * 86400  # 2 din tak summary na bane toh chhod do (buffer hamesha na bhare)
+_locks: dict[int, threading.Lock] = {}
+_locks_guard = threading.Lock()
 
 
-def chat_add(user_text: str, aura_reply: str) -> tuple[list, float] | None:
-    """Naya chat message jodo. Agar pichli baatcheet poori ho gayi, use (lines, started) wapas do."""
+def _lock(user_id: int) -> threading.Lock:
+    with _locks_guard:
+        return _locks.setdefault(user_id, threading.Lock())
+
+
+def chat_add(user_text: str, aura_reply: str) -> int | None:
+    """Naya chat message buffer mein. Pichli baatcheet poori ho chuki ho (10 min chup / 12 lines) toh
+    uski aakhri line ki id wapas → caller usko background mein flush_chat() se summary banwaye."""
     now = time.time()
-    done = None
-    _chat = _chats.setdefault(uid(), {"lines": [], "started": 0.0, "last": 0.0})
-    if _chat["lines"] and (now - _chat["last"] > CHAT_GAP_SEC or len(_chat["lines"]) >= CHAT_MAX_LINES):
-        done = (_chat["lines"], _chat["started"])
-        _chat["lines"], _chat["started"] = [], now
-    if not _chat["lines"]:
-        _chat["started"] = now
-    _chat["lines"].extend([("user", user_text), ("aura", aura_reply)])
-    _chat["last"] = now
-    return done
+    u = uid()
+    with _conn() as con:
+        last = con.execute(
+            "SELECT MAX(id) AS id, MAX(at) AS at, COUNT(*) AS n FROM chat_buffer WHERE user_id=?", (u,)
+        ).fetchone()
+        done_upto = last["id"] if last["n"] and (now - last["at"] > CHAT_GAP_SEC or last["n"] >= CHAT_MAX_LINES) else None
+        con.executemany(
+            "INSERT INTO chat_buffer (user_id, role, text, at) VALUES (?,?,?,?)",
+            [(u, "user", user_text, now), (u, "aura", aura_reply, now)],
+        )
+    return done_upto
+
+
+def flush_chat(user_id: int, upto_id: int | None = None) -> bool:
+    """Is user ki buffer wali baatcheet (upto_id tak) ka summary → sessions. True = buffer khaali hua."""
+    with _lock(user_id):  # ek hi baatcheet ka do baar summary na bane
+        with _conn() as con:
+            rows = con.execute(
+                "SELECT id, role, text, at FROM chat_buffer WHERE user_id=? AND id <= ? ORDER BY id",
+                (user_id, upto_id if upto_id is not None else 2**62),
+            ).fetchall()
+        if not rows:
+            return True
+        ok = save_session([(r["role"], r["text"]) for r in rows], rows[0]["at"], "chat", user_id)
+        if not ok and time.time() - rows[0]["at"] < GIVE_UP_SEC:
+            return False  # lines bachi rahengi, agli baar dobara
+        with _conn() as con:
+            con.execute("DELETE FROM chat_buffer WHERE user_id=? AND id <= ?", (user_id, rows[-1]["id"]))
+        return True
+
+
+def flush_idle_chats() -> int:
+    """Background (har 2 min + server start par): jo chat 10 min se chup hai uska summary.
+    Pehle summary tabhi banti thi jab agla message aaye — ab chup ho jaane par bhi yaad ban jaati hai."""
+    with _conn() as con:
+        idle = con.execute(
+            "SELECT user_id, MAX(id) AS upto FROM chat_buffer GROUP BY user_id HAVING MAX(at) < ?",
+            (time.time() - CHAT_GAP_SEC,),
+        ).fetchall()
+    return sum(1 for r in idle if flush_chat(r["user_id"], r["upto"]))
 
 
 init_recall()

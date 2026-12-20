@@ -148,6 +148,28 @@ def add_fact(category: str, content: str, due_date: str | None = None) -> dict:
         return {"ok": True, "id": cur.lastrowid, "duplicate": False}
 
 
+def update_fact(fact_id: int, content: str, category: str | None = None, due_date: str | None = None) -> dict:
+    """✏️ Memory page se yaad sudhaaro (text / category / date). Date badli → "kaisa gaya?" phir se poochha jaayega."""
+    content = " ".join((content or "").split())
+    if not content:
+        return {"ok": False, "error": "Khaali yaad nahi ho sakti"}
+    with _conn() as con:
+        row = con.execute("SELECT category, due_date FROM facts WHERE id=? AND user_id=?", (fact_id, uid())).fetchone()
+        if not row:
+            return {"ok": False, "error": "Ye yaad nahi mili"}
+        cat = category if category in CATEGORIES else row["category"]
+        due = _valid_date(due_date) if due_date is not None else row["due_date"]
+        if cat != "events":
+            due = None
+        reset = due != row["due_date"]
+        con.execute(
+            "UPDATE facts SET content=?, category=?, due_date=?, updated_at=?"
+            + (", checked_in_at=NULL" if reset else "") + " WHERE id=? AND user_id=?",
+            (content, cat, due, time.time(), fact_id, uid()),
+        )
+    return {"ok": True, "id": fact_id}
+
+
 def forget_fact(fact_id: int) -> dict:
     with _conn() as con:
         cur = con.execute("DELETE FROM facts WHERE id=? AND user_id=?", (fact_id, uid()))
@@ -441,6 +463,35 @@ class FinishIn(BaseModel):
 @router.get("/api/memory")
 def api_list():
     return {"facts": list_facts()}
+
+
+class FactIn(BaseModel):
+    content: str
+    category: str = "other"
+    due_date: str | None = None
+
+
+@router.post("/api/memory")
+def api_add(body: FactIn):
+    """✍️ Khud se yaad jodo (Memory page)."""
+    res = add_fact(body.category, body.content, body.due_date)
+    if not res["ok"]:
+        raise HTTPException(400, res["error"])
+    return res
+
+
+class FactEdit(BaseModel):
+    content: str
+    category: str | None = None
+    due_date: str | None = None  # "" = date hatao
+
+
+@router.patch("/api/memory/{fact_id}")
+def api_edit(fact_id: int, body: FactEdit):
+    res = update_fact(fact_id, body.content, body.category, body.due_date)
+    if not res["ok"]:
+        raise HTTPException(404 if "mili" in res["error"] else 400, res["error"])
+    return res
 
 
 @router.delete("/api/memory/{fact_id}")

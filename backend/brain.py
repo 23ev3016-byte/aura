@@ -14,7 +14,7 @@ from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_cont
 from daily import quiet_hours
 from db import uid
 from safety import HELPLINE
-from recall import chat_add, recent_sessions, save_session, search_sessions
+from recall import chat_add, flush_chat, recent_sessions, search_sessions
 from voicenotes import get_note, mark_announced, mark_played, new_notes, new_notes_note, public_note, voicenotes_context
 
 load_dotenv(Path(__file__).parent / ".env")
@@ -169,12 +169,11 @@ def _apply_contacts(out: dict) -> None:
 
 
 def _remember_chat(text: str, reply: str) -> None:
-    """Chat box ki baatein jodo; pichli baatcheet poori ho gayi ho toh background mein summary."""
-    done = chat_add(text, reply)
-    if done:
-        lines, started = done
+    """Chat box ki baatein jodo (database mein); pichli baatcheet poori ho gayi ho toh background mein summary."""
+    upto = chat_add(text, reply)
+    if upto is not None:
         # Thread ko request ka user apne aap nahi pata → seedha do
-        threading.Thread(target=save_session, args=(lines, started, "chat", uid()), daemon=True).start()
+        threading.Thread(target=flush_chat, args=(uid(), upto), daemon=True).start()
 
 
 def think(text: str, face_mood: str | None = None, fast: bool = False) -> dict:

@@ -1,6 +1,8 @@
+import asyncio
 import os
 import sys
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 # Logs mein emoji hain → file/server par cp1252 encoding se crash hota tha. Hamesha UTF-8.
@@ -25,7 +27,8 @@ from live import router as live_router
 from memory import log_play
 from memory import router as memory_router
 from music import MusicError, pick_media, pick_song, search_songs
-from recall import delete_session, list_sessions
+from privacy import router as privacy_router
+from recall import delete_session, flush_idle_chats, list_sessions
 from stt import transcribe_bytes
 from voicenotes import router as voice_router
 from wake import router as wake_router
@@ -33,7 +36,28 @@ from wake import router as wake_router
 # .env se secret keys padho (GitHub par nahi jaati)
 load_dotenv(Path(__file__).parent / ".env")
 
-app = FastAPI(title="Aura API")
+FLUSH_EVERY_SEC = 120  # 🧠 har 2 min: jo chat 10 min se chup hai uski yaad (summary) banao
+
+
+async def _flush_loop():
+    while True:
+        try:
+            n = await asyncio.to_thread(flush_idle_chats)  # server start par bhi (purani bachi baatcheet)
+            if n:
+                print(f"[recall] 🧹 {n} chup baatcheet ki summary bani")
+        except Exception as e:  # loop kabhi na ruke
+            print(f"[recall] flush loop error: {type(e).__name__}: {e}")
+        await asyncio.sleep(FLUSH_EVERY_SEC)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task = asyncio.create_task(_flush_loop())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="Aura API", lifespan=lifespan)
 
 # 👤 Har request par "ye kaun hai" (login token → user). CORS iske bahar hai (neeche add hua = bahar wala),
 # taaki 401 jawab par bhi CORS headers lagein.
@@ -140,4 +164,5 @@ app.include_router(voice_router)  # 🎙️ family voice notes
 app.include_router(daily_router)  # 🌅 morning / 🌙 night mode
 app.include_router(fun_router)  # 🎨 doodle / photo / air-writing + imported playlist
 app.include_router(tts_router)
-app.include_router(users_router)  # 👤 login (Google) / local mode  # 🔊 Aura ki aawaz (Gemini TTS)
+app.include_router(users_router)  # 👤 login (Google) / local mode
+app.include_router(privacy_router)  # 🔒 apna data download / sab bhool jao  # 🔊 Aura ki aawaz (Gemini TTS)

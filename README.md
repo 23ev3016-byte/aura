@@ -63,7 +63,7 @@ The tests use their own temporary database and never call Gemini, YouTube or Gro
 | 🏠 Home | Mood camera, the daily plan, and the 🌅 Good morning / 🌙 Good night briefings. |
 | 🎨 Fun | Emoji, colours, doodles, photo OCR (lyrics or playlists), air-writing, hand gestures. |
 | 👨‍👩‍👦 Apne log | Contacts (.vcf import), call or WhatsApp card, family voice notes, AI voice clips (labelled). |
-| 🧠 Yaadein | What Aura remembers. Delete anything you want. |
+| 🧠 Yaadein | What Aura remembers. Add, edit or delete facts, download all your data as JSON, or tap **Sab bhool jao** to wipe memories and history. |
 
 ## Safety
 
@@ -78,3 +78,10 @@ If a message sounds like a crisis (self-harm, danger), Aura does not play music.
 - [ ] A crisis message in the chat box shows the helpline card on every tab, and no song plays.
 - [ ] Turn the internet off, then send a chat. The app shows an error message instead of crashing.
 - [ ] `npm run build` passes.
+
+### Memory Engine (Step 2)
+- [ ] Send a chat, wait more than 10 minutes without typing, then open 🧠 Yaadein → Purani baatcheet. A summary appears (the backend log shows `[recall] 💾`).
+- [ ] Send a chat, restart the backend straight away, and wait 10 minutes. The summary still appears.
+- [ ] Yaadein → ➕ Khud jodo adds a fact, ✏️ edits it, and Aura uses the change in the next chat.
+- [ ] ⬇️ Apna data download karo saves a JSON file that holds only your own data.
+- [ ] 🧹 Sab bhool jao asks twice, then clears facts, conversations and favourites. Contacts and voice notes stay.
