@@ -169,6 +169,11 @@ input::placeholder {
   top: 8px;
   z-index: 40;
 }
+/* Scroll karte waqt tabs ke peeche ka text na dikhe (phone par blur kam padta tha) */
+.aura-tabs.glass {
+  background: var(--bg-2);
+  background: color-mix(in srgb, var(--bg-2) 94%, transparent);
+}
 .aura-tabs::-webkit-scrollbar {
   display: none;
 }
