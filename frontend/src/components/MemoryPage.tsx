@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { API, apiFetch, setToken } from "../lib/api";
+import MoodHistory from "./MoodHistory";
 
 type Fact = {
   id: number;
@@ -225,6 +226,10 @@ export default function MemoryPage() {
       {error && <p style={{ color: "tomato" }}>❌ {error}</p>}
       {notice && <p style={{ color: "var(--accent-2)" }}>{notice}</p>}
       {loading && <p style={{ opacity: 0.6 }}>⏳ Yaadein aa rahi hain...</p>}
+
+      <div style={card}>
+        <MoodHistory />
+      </div>
 
       {/* 1) Pakki baatein */}
       <div style={card}>

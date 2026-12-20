@@ -99,6 +99,7 @@ npm test
 | 🏡 Home Mode | For when you miss home. Tap the **🏡 Home Mode** tile, show the 🤙 "call me" hand sign (gestures on), air-write **ghar / home / maa**, or just tell Aura "ghar ki yaad aa rahi hai". Inside: 🎙️ a family voice note, 📖 a new story read aloud, 💪 one hausla line, 🌍 something new from "on this day" on Wikipedia (with the source link), 📞 one-tap call home, 🎵 songs. |
 | 🎨 Fun | Emoji, colours, doodles, photo OCR (lyrics or playlists) with **📸 Camera se padho** for live capture, air-writing, hand gestures, and 📳 shake the phone for the next song. One camera stream is shared by everything; the mood camera has an on/off switch. |
 | 👨‍👩‍👦 Apne log | Contacts (.vcf import), call or WhatsApp card, family voice notes, AI voice clips (labelled). AI clips need a recorded **🤝 Ijaazat (consent)** from that person first; a switch turns them off any time, and **🚫 Ijaazat wapas** deletes them. |
+| 🧠 Yaadein → 📈 Mood ka safar | A graph of how your mood went day by day (7 / 14 / 30 days): 😊 khush, 😌 shaant, 😔 bhaari moments, counted from songs and chats whose mood was known. Hover or tab onto a day for its numbers; **🔢 Table** shows the same data as a table. |
 | 🧠 Yaadein | What Aura remembers. Add, edit or delete facts, download all your data as JSON, or tap **Sab bhool jao** to wipe memories and history. |
 
 ## Safety
@@ -185,3 +186,11 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] Ask to call someone who is not saved: Aura says the number is not saved (no fake "calling").
 - [ ] Record a voice note from someone. Home shows "🔔 Aapke parivaar se … ka naya message aaya hai". 📖 Padho speaks and shows the exact words; ▶ Suno plays the recording.
 - [ ] In Live: "Mummy ka message padho" → Aura reads the words (and they appear on screen with 📖); "Mummy ka message sunao" → the recording plays.
+
+## Manual test checklist (mood history graph)
+
+- [ ] Yaadein: "📈 Mood ka safar" shows 4 tiles (days with Aura, top mood, % khush, heavy days), a legend and one stacked bar per day; the last day is "Aaj".
+- [ ] Hover a bar (laptop) or Tab onto it (keyboard): a box beside the bar shows that day's khush / shaant / bhaari counts.
+- [ ] 7 din / 14 din / 30 din change the range; 🔢 Table shows the same numbers as rows.
+- [ ] New user with no plays or chats: a short "Abhi koi data nahi" note, no empty chart.
+- [ ] Phone (390 px): nothing sticks out sideways (`npm run ui:check`).

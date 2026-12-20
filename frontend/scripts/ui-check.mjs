@@ -48,7 +48,7 @@ for (const tab of ["home", "live", "fun", "log", "yaadein"]) {
     const W = document.documentElement.clientWidth;
     const out = [];
     for (const el of document.querySelectorAll("body *")) {
-      if (el.closest(".blob")) continue; // background ke rang-birange gole: jaan-boojh ke bahar
+      if (el.closest(".aurora")) continue; // background ke gole aur raat ke taare: jaan-boojh ke bahar, page pe asar nahi
       const r = el.getBoundingClientRect();
       if (!r.width || r.right <= W + 1 || getComputedStyle(el).position === "fixed") continue;
       const p = el.parentElement?.getBoundingClientRect();

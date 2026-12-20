@@ -27,6 +27,7 @@ from users import router as users_router
 from live import router as live_router
 from memory import log_play
 from memory import router as memory_router
+from moodlog import router as mood_router
 from music import MusicError, pick_media, pick_song, search_songs
 import quota
 from privacy import router as privacy_router
@@ -172,6 +173,7 @@ app.include_router(live_router)
 app.include_router(wake_router)
 app.include_router(wake_voice_router)  # 🎯 "Hey Aura" apni aawaz mein
 app.include_router(memory_router)
+app.include_router(mood_router)  # 📈 mood history graph
 app.include_router(voice_router)  # 🎙️ family voice notes
 app.include_router(daily_router)  # 🌅 morning / 🌙 night mode
 app.include_router(home_router)  # 🏠 Home Mode: kahani / hausla / kuch naya jaano
