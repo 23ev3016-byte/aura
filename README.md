@@ -1,6 +1,135 @@
-# Aura ✨
+# Aura 🎧✨
+**An AI DJ and companion that reads your mood (from your face, your voice and your words), talks back in real time, plays music to match, and keeps you close to family.**
 
-Aura is a mood-aware AI music companion. It notices how you feel (face, voice, text, gestures and more), plays matching music, talks to you like a friend, remembers you, and helps you stay close to family.
+<!-- DEMO GIF: record 15–20s (say "Hey Aura", show the mood camera picking a song), save as docs/demo.gif, then uncomment the line below -->
+<!-- <p align="center"><img src="docs/demo.gif" alt="Aura demo" width="720"></p> -->
+
+![React](https://img.shields.io/badge/React-20232A?style=flat-square&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?style=flat-square&logo=pytorch&logoColor=white)
+![Gemini Live](https://img.shields.io/badge/Gemini_Live-8E75B2?style=flat-square&logo=googlegemini&logoColor=white)
+![ONNX](https://img.shields.io/badge/ONNX_Runtime-005CED?style=flat-square&logo=onnx&logoColor=white)
+![MediaPipe](https://img.shields.io/badge/MediaPipe-0097A7?style=flat-square&logo=google&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-188_pytest_%2B_47_vitest-brightgreen?style=flat-square)
+
+---
+
+## 💡 Why Aura?
+Music apps make you search. Aura just *notices*. Smile at the camera, say "Hey Aura, I'm tired", or doodle a sad face, and Aura picks the right song, announces it like a radio DJ, and remembers what you like. It is built for people who feel low or alone, like a student who just moved to a new city: **Home Mode** brings family voices, stories and a one-tap call home into the same app. One link works on phone and laptop, and every user gets their own private Aura.
+
+---
+
+## ✨ Features
+
+**🎙️ Talk to it, like Alexa**
+- **"Hey Aura" wake word**: custom openWakeWord model, plus a small **personal model trained on your own voice** in ~3 s (logistic regression on wake-word embeddings)
+- **Real-time voice conversation** with **Gemini Live** over WebSockets (16 kHz mic in, 24 kHz voice out, adaptive jitter buffer), any language
+- **Commands first**: "Mummy ko call karo", "play Kesariya", "read Mom's message", "open Home Mode", volume, sleep timer
+- **ChatGPT-like chat box**: full text answers to everyday questions, text-only by default; naming a song plays *that* song (best title match, no random covers)
+- **Hybrid speech-to-text**: Groq Whisper in the cloud, local `faster-whisper` as fallback
+- **Indian-accent voice**: Sarvam AI (bulbul:v3) for spoken replies, Gemini TTS and the browser voice as automatic fallbacks
+
+**😊 It reads your mood, with my own models**
+- **Own face-emotion model**: ResNet-18 trained on FER2013 + FER+ labels, int8 ONNX (11 MB, ~38 ms/face) in the browser. Test set: **82.4%** accuracy (pretrained FER+: 80.1%), sad recall 47% → **65%**
+- **Own music-mood model**: small CNN on log-mel spectrograms, trained on DEAM (Creative Commons songs). It *listens to a song playing nearby* for 10 s and plays music with the same vibe (**71.6%** on held-out songs vs 36% baseline). Log-mel is re-implemented in TypeScript and matches Python to 7 decimals
+- **Knows you by face**: on-device face recognition (128-number embeddings, nothing leaves the phone), family faces only with recorded consent
+- **Hand gestures, air-writing, shake-to-skip, emoji, mood ring, doodle, camera OCR** (Gemini Vision)
+
+**🎵 It plays the right music**
+- Mood-matched YouTube songs (2–8 min, no repeats, 6 h cache to save quota)
+- **Mood journey**: songs move the mood step by step (e.g. Feel it → Calm → Hope → Smile → Joy)
+- **Party mode**: reads up to 8 faces + a dance meter from the camera, and the next song follows the room's vibe
+- **Mood history graph**: day-by-day happy / calm / low (SVG, colour-blind checked, table view)
+- **AI DJ** announces each song
+
+**🧠 It remembers you**
+- **Memory Engine**: structured facts in SQLite + conversation summaries with Gemini embeddings, hybrid search (embeddings + FTS5, reciprocal rank fusion), background summarizer, proactive check-ins ("How did the interview go?")
+- Memory page: add / edit / forget facts, download all your data, forget everything, delete account
+
+**🏠 Home Mode, family and routine**
+- Family voice notes ("Mom sent a new message: listen or read?"), original stories, encouragement lines, "on this day" facts from Wikipedia (fact-checked retelling)
+- One-command calls with a 3-second countdown, WhatsApp, "haven't talked in N days" reminders, `.vcf` import
+- Familiar voice: a few lines in a cloned family voice (IndicF5 notebook), **only with that person's recorded consent**, with an on/off switch
+- **Morning / Night mode**: weather, plan, news, family clip, music; recap, sleep timer, do-not-disturb, dim theme. Starts by time zone or by button
+
+**🛡️ Safety and privacy built in**
+- Crisis messages never get music: a helpline card with tap-to-call **Tele-MANAS 14416** and **112**, even if Gemini is down (keyword backup in English / Hinglish / Hindi)
+- Per-user data isolation, consent records, honest privacy notes, per-user daily API limits, signup limits, offline page with helplines
+
+**📱 Shareable web app**
+- Installable **PWA** (manifest, service worker, offline page), phone + laptop layouts checked automatically (`npm run ui:check`)
+- Public signup (name + privacy note) or owner access code; Google sign-in supported
+
+---
+
+## 🧠 How it works
+```
+ Browser (React + TypeScript)                          Backend (FastAPI)
+ ───────────────────────────                           ─────────────────
+ Mic ─► PCM worklet ────── WebSocket /ws/live ───────► Gemini Live bridge ──► Gemini Live API
+ Camera ─► own ResNet-18 (ONNX) ─┐                       │  tools: play_song, call, read note, news, journey…
+ Song nearby ─► log-mel ─► own CNN ┼─► mood ─► /api/chat ─► brain.py ──► Gemini (hedged fallback chain)
+ Hands ─► MediaPipe ─────────────┘                       music.py ──► YouTube Data API (cached)
+ Face ─► face-api (on device) ─► "who is it"             tts.py ──► Sarvam AI ─► Gemini TTS ─► browser
+ "Hey Aura" ─────────── WebSocket ─────────────────────► wake.py ──► openWakeWord + personal model
+                                                         memory.py / recall.py ──► SQLite + embeddings
+```
+
+---
+
+## 🛠️ Tech stack
+| Layer | Tools |
+|---|---|
+| Frontend | React 19, TypeScript, Vite, Web Audio (AudioWorklet), PWA service worker |
+| On-device AI | ONNX Runtime Web (own face-emotion + music-mood models), MediaPipe Tasks Vision, face-api |
+| Model training | PyTorch, torchvision, NumPy, SciPy (CPU), exported to int8 ONNX |
+| Backend | FastAPI, WebSockets, Uvicorn, httpx, scikit-learn |
+| AI services | Gemini Live, Gemini (chat, vision, TTS, embeddings), Sarvam AI TTS, Groq Whisper, faster-whisper, openWakeWord |
+| Data | SQLite (per-user facts, sessions, plays, contacts, notes) + FTS5 |
+| APIs | YouTube Data API v3, Open-Meteo, Google News RSS, Wikipedia |
+| Testing | pytest (188), vitest (47), puppeteer layout checks |
+
+---
+
+## 📁 Project structure
+```
+aura/
+├── backend/            # FastAPI: main, live, brain, music, tts, memory, recall, daily, home,
+│                       #   journey, news, voicenotes, wake, users, quota, safety … + tests/
+├── frontend/
+│   ├── src/components/ # LiveMode, AuraChat, MoodCamera, MusicPlayer, HomeMode, PartyMode, MoodHistory…
+│   ├── src/lib/        # liveClient, wakeClient, emotionModel, melFeatures, musicMood, faceId, party…
+│   └── public/models/  # aura-emotion-v1.int8.onnx, aura-music-mood.onnx, FER+ backup, face-api
+├── training/
+│   ├── face_emotion/   # own face-emotion model (prepare / train / export / evaluate)
+│   └── music_mood/     # own music-mood model on DEAM
+├── colab/              # IndicF5 voice-clip notebook (consent only)
+├── start-live.ps1      # one HTTPS link from the laptop (Cloudflare tunnel)
+└── CLAUDE.md           # full brief + honest status of every feature
+```
+
+---
+
+## 🗺️ Roadmap
+- [x] Mood-based music + AI DJ voice
+- [x] Real-time voice mode (Gemini Live) + "Hey Aura" wake word + own-voice training
+- [x] Memory Engine (facts + embeddings + hybrid search)
+- [x] Home Mode, Morning / Night mode, fun inputs, call family
+- [x] Train my own face-emotion model and swap it in
+- [x] Own music-mood model, mood journey, party mode, mood graph
+- [x] Mobile-friendly PWA, multi-user, public signup with limits
+- [ ] Test on many real phones and real people
+- [ ] Permanent public hosting (today: laptop + Cloudflare tunnel)
+- [ ] Streaming chat replies
+
+## 👨‍💻 Author
+**Manas Mishra** · B.Tech Electrical Engineering (EV), RGIPT · [GitHub](https://github.com/23ev3016-byte)
+
+---
+
+# 🔧 Developer guide
 
 The full brief, rules and current feature status are in [CLAUDE.md](CLAUDE.md).
 
