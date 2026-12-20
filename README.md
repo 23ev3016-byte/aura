@@ -129,3 +129,24 @@ If a message sounds like a crisis (self-harm, danger), Aura does not play music.
 - [ ] Yaadein → ➕ Khud jodo adds a fact, ✏️ edits it, and Aura uses the change in the next chat.
 - [ ] ⬇️ Apna data download karo saves a JSON file that holds only your own data.
 - [ ] 🧹 Sab bhool jao asks twice, then clears facts, conversations and favourites. Contacts and voice notes stay.
+
+## Manual test checklist (Step 7: phone and laptop layout)
+
+Automatic check first (backend and `npm run dev` running, Chrome or Edge installed):
+
+```
+cd frontend
+npm run ui:check            # opens every tab at phone size (390 px)
+UI_SHOTS=shots npm run ui:check   # also saves phone + laptop screenshots
+```
+
+Every tab should show ✅ (nothing sticks out to the side). Then by hand:
+
+- [ ] Phone (or Chrome DevTools → phone view): all 5 tabs fit in one row (icon + short name), no sideways scrolling on any tab.
+- [ ] Fun → Emoji: the emoji grid wraps to fit the screen.
+- [ ] Yaadein: long lists show 4 items, "▼ Aur dikhao" shows the rest, "▲ Kam dikhao" folds them again.
+- [ ] Open the Fun tab, then Live, then press the phone/browser Back button: you return to Fun. A link ending in `#fun` opens the Fun tab directly.
+- [ ] The music dock at the bottom does not cover the last item of a page (scroll to the end).
+- [ ] iPhone with a notch / home bar: the dock sits above the home bar.
+- [ ] Laptop: tabs show full names with the tagline under "Aura"; Home tiles in one row of five.
+- [ ] Keyboard: Tab key moves through buttons with a visible ring.

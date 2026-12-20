@@ -197,7 +197,7 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
         {tab === "emoji" && (
           <>
             <p style={{ margin: "0 0 8px", opacity: 0.7 }}>Abhi kaisa lag raha hai? Ek emoji dabao 👇</p>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(8, 1fr)", gap: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(52px, 1fr))", gap: 8 }}>
               {EMOJIS.map(([e, m, q, md]) => (
                 <button
                   key={e}

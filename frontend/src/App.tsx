@@ -34,12 +34,13 @@ type Health = { status: string; message: string };
 
 // 🗂️ Tabs: ek baar mein ek hi cheez (lamba scroll khatam)
 type Tab = "home" | "live" | "fun" | "log" | "yaadein";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "home", label: "🏠 Home" },
-  { id: "live", label: "🎙️ Aura Live" },
-  { id: "fun", label: "🎨 Fun" },
-  { id: "log", label: "👨‍👩‍👦 Apne log" },
-  { id: "yaadein", label: "🧠 Yaadein" },
+// icon + poora naam (laptop) + chhota naam (phone par paanchon ek line mein)
+const TABS: { id: Tab; icon: string; label: string; short: string }[] = [
+  { id: "home", icon: "🏠", label: "Home", short: "Home" },
+  { id: "live", icon: "🎙️", label: "Aura Live", short: "Live" },
+  { id: "fun", icon: "🎨", label: "Fun", short: "Fun" },
+  { id: "log", icon: "👨‍👩‍👦", label: "Apne log", short: "Apne" },
+  { id: "yaadein", icon: "🧠", label: "Yaadein", short: "Yaadein" },
 ];
 
 // 🎨 Themes (index.css mein html[data-theme] ke rang)
@@ -49,6 +50,12 @@ const THEMES: { id: string; name: string; dot: string }[] = [
   { id: "ocean", name: "Ocean", dot: "linear-gradient(135deg,#22d3ee,#6366f1)" },
   { id: "neon", name: "Neon", dot: "linear-gradient(135deg,#a3e635,#e879f9)" },
 ];
+// 🔗 Tab URL mein (#live, #fun...) → phone ka back button tabs ke beech chale, link se seedha tab khule
+function tabFromHash(): Tab {
+  const h = window.location.hash.replace("#", "");
+  return (TABS.some((t) => t.id === h) ? h : "home") as Tab;
+}
+
 function savedTheme() {
   try {
     return localStorage.getItem("aura_theme") || "night";
@@ -78,7 +85,16 @@ function App({ account, onLogout }: AppProps) {
   const [request, setRequest] = useState<ChatRequest | null>(null);
   const [control, setControl] = useState<ControlCmd | null>(null);
   const [duck, setDuck] = useState<DuckState>("off");
-  const [tab, setTab] = useState<Tab>("home");
+  const [tab, setTabState] = useState<Tab>(tabFromHash);
+  const setTab = useCallback((t: Tab) => {
+    setTabState(t);
+    if (window.location.hash !== `#${t}`) window.history.pushState(null, "", `#${t}`);
+  }, []);
+  useEffect(() => {
+    const onPop = () => setTabState(tabFromHash());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   const [liveMode, setLiveMode] = useState<LiveModeState>("off"); // 🔮 orb ke liye
   const [theme, setTheme] = useState(savedTheme);
   useEffect(() => {
@@ -303,7 +319,7 @@ function App({ account, onLogout }: AppProps) {
   const handleBriefing = useCallback((kind: "morning" | "night", lat?: number, lon?: number) => {
     setBriefing({ id: Date.now(), kind, lat, lon });
     setTab("live"); // orb + baatcheet dikhe
-  }, []);
+  }, [setTab]);
 
   // 🛟 Live na chala → wahi briefing bina Live ke: Aura bolti hai (TTS) → apno ki clip → gaana (+ raat ko sleep timer)
   const [briefingNote, setBriefingNote] = useState<string | null>(null);
@@ -415,8 +431,16 @@ function App({ account, onLogout }: AppProps) {
 
       <nav className="aura-tabs glass">
         {TABS.map((t) => (
-          <button key={t.id} className={`aura-tab ${tab === t.id ? "active" : ""}`} onClick={() => setTab(t.id)}>
-            {t.label}
+          <button
+            key={t.id}
+            className={`aura-tab ${tab === t.id ? "active" : ""}`}
+            onClick={() => setTab(t.id)}
+            aria-current={tab === t.id ? "page" : undefined}
+            aria-label={t.label}
+          >
+            <span className="tab-icon">{t.icon}</span>
+            <span className="tab-label">{t.label}</span>
+            <span className="tab-short">{t.short}</span>
             {t.id === "log" && newNotes > 0 && <span className="aura-badge">🔔 {newNotes}</span>}
           </button>
         ))}

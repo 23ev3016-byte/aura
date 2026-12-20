@@ -93,6 +93,8 @@ function FactForm({
   );
 }
 
+const SHOW = 4; // lambi list mein pehle itne
+
 // 🧠 Aura tumhare baare mein kya jaanti hai: dekho, jodo, sudhaaro, mitao
 export default function MemoryPage() {
   const [facts, setFacts] = useState<Fact[]>([]);
@@ -103,6 +105,9 @@ export default function MemoryPage() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
+  // 📱 Lambi list: pehle thode, "aur dikhao" par sab
+  const [allSessions, setAllSessions] = useState(false);
+  const [allFavs, setAllFavs] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -243,7 +248,7 @@ export default function MemoryPage() {
         <b>Purani baatcheet ({sessions.length})</b>
         <span style={{ opacity: 0.6, fontSize: 12 }}> · baat khatam hone ke ~10 min baad yahan aati hai</span>
         {!sessions.length && !loading && <p style={{ opacity: 0.6 }}>Abhi koi baatcheet save nahi hui.</p>}
-        {sessions.map((s) => (
+        {(allSessions ? sessions : sessions.slice(0, SHOW)).map((s) => (
           <div key={s.id} style={row}>
             <span style={{ flex: 1 }}>
               <span style={{ opacity: 0.6, fontSize: 12 }}>
@@ -256,6 +261,11 @@ export default function MemoryPage() {
             <button style={delBtn} onClick={() => remove("sessions", s.id, s.summary)} title="Bhula do">🗑️</button>
           </div>
         ))}
+        {sessions.length > SHOW && (
+          <button className="chip more-btn" onClick={() => setAllSessions(!allSessions)}>
+            {allSessions ? "▲ Kam dikhao" : `▼ Aur dikhao (${sessions.length - SHOW})`}
+          </button>
+        )}
       </div>
 
       {/* 3) Favourite gaane */}
@@ -263,7 +273,7 @@ export default function MemoryPage() {
         <b>Favourite gaane ({favs.length})</b>
         <span style={{ opacity: 0.6, fontSize: 12 }}> · jo tumne poore sune ya ❤️ kiye</span>
         {!favs.length && !loading && <p style={{ opacity: 0.6 }}>Koi gaana poora suno, wo yahan aayega 🎵</p>}
-        {favs.map((s) => (
+        {(allFavs ? favs : favs.slice(0, SHOW)).map((s) => (
           <div key={s.videoId} style={row}>
             <span>
               🎵 {s.title}
@@ -271,6 +281,11 @@ export default function MemoryPage() {
             </span>
           </div>
         ))}
+        {favs.length > SHOW && (
+          <button className="chip more-btn" onClick={() => setAllFavs(!allFavs)}>
+            {allFavs ? "▲ Kam dikhao" : `▼ Aur dikhao (${favs.length - SHOW})`}
+          </button>
+        )}
       </div>
 
       {/* 4) 🔒 Privacy — sach-sach */}
