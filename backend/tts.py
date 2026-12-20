@@ -1,5 +1,6 @@
 """🔊 Aura ki aawaz (chat box / emoji / DJ lines): Gemini TTS — Live wali aawaz, robotic browser voice nahi."""
 import hashlib
+import quota
 import io
 import os
 import wave
@@ -100,5 +101,6 @@ async def api_tts(body: TtsIn):
     text = body.text.strip()[:MAX_CHARS]
     if not text:
         raise HTTPException(400, "Khaali text")
+    quota.require("tts")
     audio = await run_in_threadpool(synth, text)
     return Response(content=audio, media_type="audio/wav")

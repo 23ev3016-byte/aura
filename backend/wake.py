@@ -24,6 +24,9 @@ THRESHOLD = float(os.getenv("WAKE_THRESHOLD", "0.5"))
 CHUNK = 1280            # 80 ms @ 16 kHz (openWakeWord ka frame size)
 LEVEL_EVERY = 12        # ~1 sec mein ek baar score UI ko bhejo
 COOLDOWN_FRAMES = 25    # wake ke baad ~2 sec tak dobara trigger nahi
+# 🖥️ Har sunne wala user server ka CPU leta hai (lagataar audio). Public link par ek saath kitne.
+MAX_STREAMS = int(os.getenv("MAX_WAKE_STREAMS", "6") or 6)
+_active = 0
 
 print(f"🗣️ Wake model: {WAKE_MODEL} | threshold {THRESHOLD}")
 
@@ -32,7 +35,20 @@ router = APIRouter()
 
 @router.websocket("/ws/wake")
 async def wake(ws: WebSocket):
+    global _active
     await ws.accept()
+    if _active >= MAX_STREAMS:
+        await ws.send_json({"type": "error", "message": "Abhi bahut log \"Hey Aura\" use kar rahe hain. ⚡ Abhi jagao button dabao."})
+        await ws.close()
+        return
+    _active += 1
+    try:
+        await _wake(ws)
+    finally:
+        _active -= 1
+
+
+async def _wake(ws: WebSocket):
     if WAKE_MODEL is None:
         await ws.send_json({"type": "error", "message": "Wake word model nahi mila (backend .env mein WAKE_MODEL dekho)"})
         await ws.close()

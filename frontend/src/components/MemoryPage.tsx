@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { API, apiFetch } from "../lib/api";
+import { API, apiFetch, setToken } from "../lib/api";
 
 type Fact = {
   id: number;
@@ -108,6 +108,8 @@ export default function MemoryPage() {
   // 📱 Lambi list: pehle thode, "aur dikhao" par sab
   const [allSessions, setAllSessions] = useState(false);
   const [allFavs, setAllFavs] = useState(false);
+  // 🎟️ Roz ki limit (owner par limit nahi → null)
+  const [usage, setUsage] = useState<[string, number, number][] | null>(null);
 
   async function load() {
     setLoading(true);
@@ -121,6 +123,11 @@ export default function MemoryPage() {
       setFacts(f.facts ?? []);
       setSessions(s.sessions ?? []);
       setFavs(p.songs ?? []);
+      const u: Record<string, { used: number; limit: number | null }> = await apiFetch(`${API}/api/usage`)
+        .then((r) => (r.ok ? r.json() : {}))
+        .catch(() => ({}));
+      const rows = Object.entries(u).filter(([, v]) => v.limit !== null).map(([k, v]) => [k, v.used, v.limit as number] as [string, number, number]);
+      setUsage(rows.length ? rows : null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -188,6 +195,20 @@ export default function MemoryPage() {
     }
     setNotice("🧹 Sab bhula diya. Nayi shuruaat!");
     await load();
+  }
+
+  // 🗑️ Poora account delete (yaadein, contacts, voice notes, sab) → login screen
+  async function deleteAccount() {
+    if (!window.confirm("Tumhara POORA Aura account delete hoga: yaadein, baatcheet, gaane, contacts, voice notes, settings — sab.\n\nAage badhein?")) return;
+    const typed = window.prompt('Pakka karne ke liye "delete" likho (pehle chaaho toh data download kar lo):');
+    if ((typed ?? "").trim().toLowerCase() !== "delete") return;
+    const res = await apiFetch(`${API}/api/privacy/delete-account?confirm=delete`, { method: "POST" });
+    if (!res.ok) {
+      setError(`Delete nahi hua (${res.status})`);
+      return;
+    }
+    setToken(null);
+    window.location.reload();
   }
 
   const grouped = Object.keys(CATEGORY)
@@ -300,7 +321,14 @@ export default function MemoryPage() {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button className="chip" onClick={download}>⬇️ Apna data download karo</button>
           <button className="chip" onClick={forgetAll} style={{ color: "#f87171" }}>🧹 Sab bhool jao</button>
+          <button className="chip" onClick={deleteAccount} style={{ color: "#f87171" }}>🗑️ Account delete karo</button>
         </div>
+        {usage && (
+          <p style={{ fontSize: 12, opacity: 0.7, margin: "10px 0 0" }}>
+            🎟️ Aaj ka use (sab users ke liye roz ki limit, taaki Aura sabke liye chale):{" "}
+            {usage.map(([k, u, l]) => `${k} ${u}/${l}`).join(" · ")}
+          </p>
+        )}
       </div>
     </section>
   );

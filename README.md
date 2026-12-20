@@ -51,6 +51,12 @@ Aura runs in one of three modes:
 
 - **Local mode** (default, `GOOGLE_CLIENT_ID` and `ACCESS_CODE` empty): one user and no login. The app works as it always has on your laptop.
 - **Code mode** (`ACCESS_CODE` set): an access-code screen first, then the owner's account. Meant for the live link above.
+- **Public signup** (`PUBLIC_SIGNUP=1`, together with code or Google mode): anyone who opens the link types a name, reads a short privacy note (what goes to Gemini, Groq and YouTube, where data is kept, that Aura is not a therapist), ticks "theek hai" and gets their own separate Aura. The owner logs in with "Owner? Code se login".
+  - Each new user has daily limits so one person cannot use up the owner's API keys (chat 150, mic 150, voice 120, Live 30, photo 30, Home Mode 60, new YouTube searches 25; change with `QUOTA_*` in `.env`). The owner has no limits. A crisis message still gets the helpline when the chat limit is used up.
+  - Abuse guards: 5 new accounts per network per day (`SIGNUP_PER_IP`), 200 users in total (`MAX_USERS`), 6 people listening for "Hey Aura" at once (`MAX_WAKE_STREAMS`; the ⚡ button always works).
+  - A signup without Google is tied to that phone/browser (a 1-year token). Clearing the browser data loses the account.
+  - "Yaadein" tab → 🗑️ **Account delete karo** removes every row of that user in every table, their voice-note files and wake-word model.
+  - Things that stay owner-only for now: making a cloned family voice (needs the Colab notebook), and the wake-word model file.
 - **Google mode** (`GOOGLE_CLIENT_ID` set): everyone signs in with Google, and each person gets separate memories, songs, contacts, voice notes and conversations. One user can never see another user's data.
 
 To turn on Google mode:

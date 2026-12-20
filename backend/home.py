@@ -5,6 +5,7 @@ World knowledge: Wikipedia ke "aaj ke din" wale asli tathya (source ke saath); G
 aasaan Hinglish mein dobara likhta hai. Net / Gemini na ho toh offline wali list.
 """
 import os
+import quota
 import random
 import re
 import time
@@ -226,16 +227,19 @@ class MoodIn(BaseModel):
 
 @router.post("/api/home/story")
 async def api_story(body: MoodIn):
+    quota.require("home")
     return await run_in_threadpool(make_story, _mood(body.mood))
 
 
 @router.post("/api/home/quote")
 async def api_quote(body: MoodIn):
+    quota.require("home")
     return await run_in_threadpool(make_quote, _mood(body.mood))
 
 
 @router.post("/api/home/knowledge")
 async def api_knowledge():
+    quota.require("home")
     return await run_in_threadpool(make_knowledge)
 
 

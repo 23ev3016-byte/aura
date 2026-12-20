@@ -3,7 +3,7 @@ import type { Emotion } from "../lib/emotionModel";
 import type { Song } from "./MusicPlayer";
 import type { Contact } from "./HomePanel";
 import type { VoiceNote } from "./VoiceNotes";
-import { API, apiFetch } from "../lib/api";
+import { API, apiFetch, errorText } from "../lib/api";
 
 
 export type ChatResult = {
@@ -53,7 +53,7 @@ export default function AuraChat({ faceMood, onResult }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: clean, face_mood: faceMood }),
       });
-      if (!res.ok) throw new Error(`Chat error ${res.status}`);
+      if (!res.ok) throw new Error(await errorText(res, "Chat error"));
       const r: ChatResult = await res.json();
       addMsg({ from: "aura", text: r.reply });
       onResult(r);
@@ -86,7 +86,7 @@ export default function AuraChat({ faceMood, onResult }: Props) {
         setBusy(true);
         try {
           const res = await apiFetch(`${API}/api/transcribe`, { method: "POST", body: form });
-          if (!res.ok) throw new Error(`Transcribe error ${res.status}`);
+          if (!res.ok) throw new Error(await errorText(res, "Transcribe error"));
           const j: { text: string } = await res.json();
           if (!j.text) throw new Error("Aawaaz samajh nahi aayi, dobara bolo 🙂");
           await send(j.text);

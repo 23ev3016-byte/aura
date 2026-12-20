@@ -10,7 +10,9 @@ _CRISIS = re.compile(
     r"don'?t\s*want\s*to\s*live|no\s*reason\s*to\s*live|"
     r"khud\s*ko\s*(maar|khatam|hurt|chot)|khudkushi|khud\s*kushi|aatm\s*hatya|atmahatya|"
     r"marna\s*chaht|mar\s*jaana\s*chaht|mar\s*jaun|mar\s*jaau|jeena\s*nahi\s*chaht|jine\s*ka\s*man\s*nahi|"
-    r"जान\s*दे|आत्महत्या|ख़ुदकुशी|खुदकुशी|मरना\s*चाह|मर\s*जाना\s*चाह|जीना\s*नहीं\s*चाह|खुद\s*को\s*(मार|खत्म|नुकसान)",
+    r"mu?jhe\s*mar\s*ja+na|mai+n?\s*mar\s*ja+(na|unga|ungi|ugi|uga)|mar\s*ja+(na|ne)\s*(hai|ka\s*man)|"
+    r"zinda\s*nahi\s*rehna|zindagi\s*khatam|jeene\s*ka\s*(koi\s*)?(matlab|fayda)\s*nahi|"
+    r"मुझे\s*मर\s*जाना|मर\s*जाना\s*है|मर\s*जाऊं|मर\s*जाऊँ|जान\s*दे|आत्महत्या|ख़ुदकुशी|खुदकुशी|मरना\s*चाह|मर\s*जाना\s*चाह|जीना\s*नहीं\s*चाह|खुद\s*को\s*(मार|खत्म|नुकसान)",
     re.I,
 )
 

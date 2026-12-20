@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { API, apiFetch } from "../lib/api";
+import { API, apiFetch, errorText } from "../lib/api";
 import { speak, speakLong, stopSpeaking } from "../lib/djVoice";
 import { CallButtons } from "./HomePanel";
 import type { Contact } from "./HomePanel";
@@ -33,7 +33,7 @@ async function post<T>(path: string, body: object = {}): Promise<T> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!r.ok) throw new Error(`Error ${r.status}`);
+  if (!r.ok) throw new Error(await errorText(r));
   return r.json();
 }
 
@@ -91,7 +91,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
   const loadNote = (skip?: number) =>
     run("note", async () => {
       const r = await apiFetch(`${API}/api/home/voice-note${skip ? `?skip=${skip}` : ""}`);
-      if (!r.ok) throw new Error(`Error ${r.status}`);
+      if (!r.ok) throw new Error(await errorText(r));
       setNote((await r.json()).note);
     });
   const loadStory = () =>
@@ -115,7 +115,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
   const loadContacts = () =>
     run("call", async () => {
       const r = await apiFetch(`${API}/api/contacts`);
-      if (!r.ok) throw new Error(`Error ${r.status}`);
+      if (!r.ok) throw new Error(await errorText(r));
       setContacts((await r.json()).contacts ?? []);
     });
 

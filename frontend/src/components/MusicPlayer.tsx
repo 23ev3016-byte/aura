@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Emotion } from "../lib/emotionModel";
 import { djLine, speak } from "../lib/djVoice";
 import { confetti } from "../lib/confetti";
-import { API, apiFetch } from "../lib/api";
+import { API, apiFetch, errorText } from "../lib/api";
 
 // kind: song (gaana) / story (📖 kahani) / podcast (🎧)
 export type Song = { videoId: string; title: string; channel: string; thumbnail: string; duration?: number; kind?: string };
@@ -208,7 +208,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
         let url = `${API}/api/songs?mood=${m}`;
         if (q) url += `&q=${encodeURIComponent(q)}`;
         const res = await apiFetch(url);
-        if (!res.ok) throw new Error(`Backend error ${res.status}`);
+        if (!res.ok) throw new Error(await errorText(res, "Backend error"));
         const data: { songs: Song[] } = await res.json();
 
         // 2) Naya gaana chuno (jo pehle nahi baja)

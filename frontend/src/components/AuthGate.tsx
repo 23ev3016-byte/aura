@@ -4,7 +4,7 @@ import AuroraBg from "./AuroraBg";
 import { API, apiFetch, getToken, setToken } from "../lib/api";
 
 export type Account = { id: number; email?: string | null; name?: string | null; picture?: string | null };
-type Config = { mode: "local" | "google" | "code"; client_id: string | null };
+type Config = { mode: "local" | "google" | "code"; client_id: string | null; signup?: boolean; code_login?: boolean };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
@@ -83,7 +83,7 @@ function LoginScreen({ clientId, onLogin }: { clientId: string; onLogin: (token:
 }
 
 // 🔑 Code login (live link par): sirf jisko secret code pata ho
-function CodeLogin({ onLogin }: { onLogin: (token: string, user: Account) => void }) {
+function CodeLogin({ onLogin, onBack }: { onLogin: (token: string, user: Account) => void; onBack?: () => void }) {
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -126,6 +126,11 @@ function CodeLogin({ onLogin }: { onLogin: (token: string, user: Account) => voi
           {busy ? "⏳ Check ho raha hai..." : "Andar chalo →"}
         </button>
         {msg && <p style={{ marginTop: 14 }}>{msg}</p>}
+        {onBack && (
+          <p style={{ marginTop: 12 }}>
+            <button type="button" className="link-btn" onClick={onBack}>← Naya Aura banana hai</button>
+          </p>
+        )}
         <p style={{ opacity: 0.6, fontSize: 12, marginTop: 20 }}>
           🔒 Ye Aura ka private link hai. Code sirf owner ke paas hai; galat code 5 baar daalne par 15 min ke liye lock.
         </p>
@@ -134,7 +139,89 @@ function CodeLogin({ onLogin }: { onLogin: (token: string, user: Account) => voi
   );
 }
 
-// 🚪 App ka darwaza: local mode → seedha App | google mode → pehle Google login | code mode → access code
+// 🌱 Naya Aura: koi bhi link khol ke naam daale, privacy padhe, aur apna alag Aura shuru kare
+function Welcome({ cfg, onLogin }: { cfg: Config; onLogin: (token: string, user: Account) => void }) {
+  const [name, setName] = useState("");
+  const [agree, setAgree] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [other, setOther] = useState<"code" | "google" | null>(null);
+  if (other === "code") return <CodeLogin onLogin={onLogin} onBack={() => setOther(null)} />;
+  if (other === "google" && cfg.client_id) return <LoginScreen clientId={cfg.client_id} onLogin={onLogin} />;
+
+  const start = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (!name.trim()) return setMsg("✏️ Apna naam likho");
+    if (!agree) return setMsg("☑️ Neeche wali baat padh ke tick karo");
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await fetch(`${API}/api/auth/guest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, agree }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.detail ?? `Error ${r.status}`);
+      onLogin(j.token, j.user);
+    } catch (err) {
+      setMsg("❌ " + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const li = { margin: "4px 0" };
+  return (
+    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 20 }}>
+      <AuroraBg />
+      <form className="glass" onSubmit={start} style={{ maxWidth: 460, width: "100%", padding: 26, textAlign: "center" }}>
+        <div className="aura-logo" style={{ fontSize: 44 }}>Aura</div>
+        <p style={{ opacity: 0.9, margin: "8px 0 18px" }}>
+          Tumhara mood samjhe, gaane bajaye, baat kare, yaad rakhe. <br />
+          Tumhara apna saathi 💜
+        </p>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Tumhara naam?"
+          aria-label="Tumhara naam"
+          maxLength={40}
+          autoComplete="given-name"
+          style={{ width: "100%", padding: "12px 16px", borderRadius: 999, fontSize: 16 }}
+        />
+        <div style={{ textAlign: "left", fontSize: 12.5, opacity: 0.85, margin: "16px 0 10px", lineHeight: 1.5 }}>
+          <b>🔒 Shuru karne se pehle, seedhi baat:</b>
+          <ul style={{ paddingLeft: 18, margin: "6px 0" }}>
+            <li style={li}>Tumhari yaadein, baatcheet ki summary, gaane, contacts aur voice notes Aura ke server par rehte hain (jo Aura chalane wale ke paas hai), sirf tumhare account mein. Doosre users inhe nahi dekh sakte.</li>
+            <li style={li}>Jawab dene ke liye tumhari baatein aur bheji photos <b>Google Gemini</b> ko jaati hain; mic ki aawaz text banane ke liye <b>Groq</b> ko. Gaane <b>YouTube</b> se bajte hain.</li>
+            <li style={li}>Camera se mood tumhare phone par hi padha jaata hai, video kahin nahi jaata. Contacts ke number Gemini ko nahi jaate.</li>
+            <li style={li}>Aura dost hai, doctor ya therapist nahi. Mushkil waqt mein Tele-MANAS 14416 ya 112.</li>
+            <li style={li}>Account isi phone/browser se juda hai. Browser ka data saaf kiya toh account wapas nahi milega. "Yaadein" tab se kabhi bhi sab download ya delete kar sakte ho.</li>
+          </ul>
+        </div>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "center", fontSize: 14, cursor: "pointer" }}>
+          <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+          Samajh gaya / gayi, theek hai
+        </label>
+        <button className="chip" type="submit" disabled={busy} style={{ marginTop: 14, padding: "12px 26px", fontSize: 16 }}>
+          {busy ? "⏳ Ban raha hai..." : "✨ Mera Aura shuru karo"}
+        </button>
+        {msg && <p style={{ marginTop: 12 }}>{msg}</p>}
+        <div style={{ marginTop: 18, fontSize: 12.5, opacity: 0.7, display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
+          {cfg.client_id && (
+            <button type="button" className="link-btn" onClick={() => setOther("google")}>Google se login</button>
+          )}
+          {cfg.code_login && (
+            <button type="button" className="link-btn" onClick={() => setOther("code")}>Owner? Code se login</button>
+          )}
+        </div>
+      </form>
+    </main>
+  );
+}
+
+// 🚪 App ka darwaza: local mode → seedha App | signup khula → Welcome | google → Google login | code → access code
 export default function AuthGate() {
   const [config, setConfig] = useState<Config | null>(null);
   const [user, setUser] = useState<Account | null>(null);
@@ -171,6 +258,18 @@ export default function AuthGate() {
         <AuroraBg />
         <div className="aura-logo">Aura</div>
       </main>
+    );
+  }
+
+  if (config && config.mode !== "local" && config.signup && !user) {
+    return (
+      <Welcome
+        cfg={config}
+        onLogin={(token, u) => {
+          setToken(token);
+          setUser(u);
+        }}
+      />
     );
   }
 

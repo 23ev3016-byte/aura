@@ -1,5 +1,6 @@
 """🎨 Fun inputs: doodle / photo (OCR) / air-writing ko Gemini Vision se samjho + 📃 imported playlist."""
 import base64
+import quota
 import json
 import os
 import re
@@ -148,6 +149,7 @@ async def api_vision(body: VisionIn):
     mime, data = m.group(1), m.group(2)
     if len(base64.b64decode(data, validate=False)) > MAX_IMAGE_BYTES:
         raise HTTPException(413, "Image 6 MB se badi hai")
+    quota.require("vision")
     t0 = time.perf_counter()
     out = await run_in_threadpool(_vision, body.mode, mime, data)
     kind = out.get("kind")

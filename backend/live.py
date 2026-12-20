@@ -1,4 +1,5 @@
 import asyncio
+import quota
 import copy
 import json
 import os
@@ -424,6 +425,10 @@ _bg_tasks: set = set()  # background summary tasks (garbage collect na ho jaayei
 @router.websocket("/ws/live")
 async def live(ws: WebSocket):
     await ws.accept()
+    if not quota.take("live"):
+        await ws.send_json({"type": "error", "message": quota.message("live") + " Neeche chat box mein type karke baat kar sakte ho."})
+        await ws.close()
+        return
     heard = {"current": "", "last": "", "aura": "", "log": []}
     started_at = time.time()
     # 🌅/🌙 ?briefing=morning&lat=..&lon=.. → jaagte hi briefing

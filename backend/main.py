@@ -28,7 +28,9 @@ from live import router as live_router
 from memory import log_play
 from memory import router as memory_router
 from music import MusicError, pick_media, pick_song, search_songs
+import quota
 from privacy import router as privacy_router
+from safety import CRISIS_REPLY, HELPLINE, looks_like_crisis
 from recall import delete_session, flush_idle_chats, list_sessions
 from stt import transcribe_bytes
 from voicenotes import router as voice_router
@@ -98,6 +100,7 @@ async def transcribe(audio: UploadFile = File(...)):
         raise HTTPException(400, "Khaali audio")
     if len(data) > 10 * 1024 * 1024:
         raise HTTPException(413, "Audio 10 MB se bada hai")
+    quota.require("stt")
     # Whisper heavy hai, isliye alag thread mein chalao (server atke nahi)
     return await run_in_threadpool(transcribe_bytes, data, audio.filename or "audio.webm")
 
@@ -113,6 +116,12 @@ class ChatIn(BaseModel):
 async def chat(body: ChatIn):
     if not body.text.strip():
         raise HTTPException(400, "Khaali text")
+    if not quota.take("chat"):
+        # Limit khatam ho tab bhi mushkil waqt mein helpline (Hard Rule 5)
+        if looks_like_crisis(body.text):
+            return {"reply": CRISIS_REPLY, "language": "hinglish", "mood": "sad", "song_query": "",
+                    "play_music": False, "play_favourites": False, "crisis": True, "helpline": HELPLINE, "model": "fallback"}
+        raise HTTPException(429, quota.message("chat"))
     try:
         t0 = time.perf_counter()
         out = await run_in_threadpool(think, body.text, body.face_mood, body.fast)

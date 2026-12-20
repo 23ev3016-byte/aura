@@ -1,5 +1,6 @@
 """🎵 YouTube se gaane dhoondhna aur chunna (main.py aur live.py dono yahi use karte hain)."""
 import html
+import quota
 import os
 import random
 import re
@@ -70,6 +71,8 @@ async def search_songs(mood: str = "neutral", q: str | None = None, kind: str = 
     cached = CACHE.get(key)
     if cached and time.time() - cached[0] < CACHE_TTL:
         return cached[1], True
+    if not quota.take("youtube"):
+        raise MusicError(429, quota.message("youtube"))
 
     async with httpx.AsyncClient(timeout=10) as client:
         # 1) Search (100 units)

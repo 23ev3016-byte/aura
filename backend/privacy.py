@@ -7,8 +7,11 @@ import time
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
 
-from db import _conn, uid
+import quota
+from db import OWNER_ID, _conn, uid
 from users import public_user
+from voicenotes import VOICE_DIR
+from wake_voice import model_path
 
 router = APIRouter()
 
@@ -49,6 +52,45 @@ def forget_all() -> dict:
             counts[table] = con.execute(f"DELETE FROM {table} WHERE user_id=?", (u,)).rowcount
     print(f"[privacy] 🧹 user #{u} ne sab bhula diya: {counts}")
     return counts
+
+
+def delete_account() -> dict:
+    """🗑️ Poora account: har table ki har row (jisme user_id hai) + voice note files + wake model.
+    Owner ka user row bachta hai (local mode usi se chalta hai), baaki users ka row bhi jaata hai."""
+    u = uid()
+    counts = {}
+    with _conn() as con:
+        files = [r[0] for r in con.execute("SELECT file FROM voice_notes WHERE user_id=?", (u,))]
+        ids = [r[0] for r in con.execute("SELECT id FROM sessions WHERE user_id=?", (u,))]
+        if ids:
+            con.executemany("DELETE FROM sessions_fts WHERE rowid=?", [(i,) for i in ids])
+        tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        for t in tables:
+            cols = [c[1] for c in con.execute(f"PRAGMA table_info({t})")]
+            if "user_id" in cols:
+                n = con.execute(f"DELETE FROM {t} WHERE user_id=?", (u,)).rowcount
+                if n:
+                    counts[t] = n
+        if u != OWNER_ID:
+            con.execute("DELETE FROM users WHERE id=?", (u,))
+    for f in files:
+        (VOICE_DIR / f).unlink(missing_ok=True)
+    model_path(u).unlink(missing_ok=True)
+    print(f"[privacy] 🗑️ user #{u} ka account delete: {counts}")
+    return counts
+
+
+@router.post("/api/privacy/delete-account")
+def api_delete_account(confirm: str = ""):
+    if confirm != "delete":  # galti se ek click mein sab na mite
+        raise HTTPException(400, 'Pakka karne ke liye ?confirm=delete bhejo')
+    return {"ok": True, "deleted": delete_account()}
+
+
+@router.get("/api/usage")
+def api_usage():
+    """Aaj kitna use hua (limits sirf naye users par; owner = None)."""
+    return quota.summary()
 
 
 @router.get("/api/privacy/export")

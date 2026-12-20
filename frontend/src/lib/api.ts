@@ -44,3 +44,14 @@ export async function apiFetch(url: string, init: RequestInit = {}): Promise<Res
   }
   return res;
 }
+
+// ❌ Backend ka saaf message (jaise "Aaj ki limit poori ho gayi...") — warna sirf status
+export async function errorText(res: Response, prefix = "Error"): Promise<string> {
+  try {
+    const j = await res.clone().json();
+    if (typeof j?.detail === "string") return j.detail;
+  } catch {
+    /* JSON nahi tha */
+  }
+  return `${prefix} ${res.status}`;
+}

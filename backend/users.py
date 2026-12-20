@@ -4,6 +4,9 @@ Teen mode:
 - local  (GOOGLE_CLIENT_ID aur ACCESS_CODE khaali): sirf ek user (owner), koi login nahi — laptop par pehle jaisa.
 - code   (ACCESS_CODE set, Google nahi): internet par khola ho (tunnel) toh ek secret code se hi andar.
   Sirf owner ka account. Galat code 5 baar → 15 min ke liye lock (us IP ke liye).
+- PUBLIC_SIGNUP=1 (code ya google mode ke saath): link wala koi bhi naam daal ke apna naya Aura banaye
+  (naya user, apna alag data). Ek IP se din mein SIGNUP_PER_IP (5) account, kul MAX_USERS (200) tak.
+  Bina Google ke account = us phone/browser ka token; token gaya toh account wapas nahi milta.
 - google (GOOGLE_CLIENT_ID set): "Sign in with Google" → backend Google se token check karta hai →
   apna signed token (30 din) deta hai. Har request ke saath ye token aata hai.
 
@@ -32,7 +35,8 @@ load_dotenv(Path(__file__).parent / ".env")
 TOKEN_DAYS = 30
 GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 # Bina login ke khulne wale raaste
-PUBLIC_PATHS = {"/api/health", "/api/auth/config", "/api/auth/google", "/api/auth/code"}
+PUBLIC_PATHS = {"/api/health", "/api/auth/config", "/api/auth/google", "/api/auth/code", "/api/auth/guest"}
+GUEST_TOKEN_DAYS = 365  # bina Google ke account: token hi chaabi hai, isliye lamba
 CODE_MAX_FAILS = 5
 CODE_LOCK_SEC = 15 * 60
 
@@ -45,6 +49,15 @@ def google_client_id() -> str:
 
 def access_code() -> str:
     return (os.getenv("ACCESS_CODE") or "").strip()
+
+
+def _env_int(name: str, default: int) -> int:
+    v = (os.getenv(name) or "").strip()
+    return int(v) if v.isdigit() else default
+
+
+def signup_open() -> bool:
+    return auth_mode() != "local" and (os.getenv("PUBLIC_SIGNUP") or "").strip() in ("1", "true", "yes")
 
 
 def auth_mode() -> str:
@@ -161,7 +174,8 @@ class GoogleIn(BaseModel):
 
 @router.get("/api/auth/config")
 def api_config():
-    return {"mode": auth_mode(), "client_id": google_client_id() or None}
+    return {"mode": auth_mode(), "client_id": google_client_id() or None, "signup": signup_open(),
+            "code_login": auth_mode() == "code"}
 
 
 @router.post("/api/auth/google")
@@ -202,6 +216,49 @@ def api_code(body: CodeIn, request: Request):
     _fails.pop(ip, None)
     print("[auth] 🔑 code login: owner")
     return {"token": make_token(OWNER_ID), "user": public_user(OWNER_ID)}
+
+
+class GuestIn(BaseModel):
+    name: str
+    agree: bool = False
+
+
+_signups: dict[str, list[float]] = {}  # IP → naye account kab bane
+
+
+@router.post("/api/auth/guest")
+def api_guest(body: GuestIn, request: Request):
+    """🌱 Naya Aura: naam + privacy ki haan → naya user, apna alag data."""
+    if not signup_open():
+        raise HTTPException(400, "Naye account abhi band hain")
+    name = " ".join(body.name.split())[:40]
+    if not name:
+        raise HTTPException(400, "Apna naam likho")
+    if not body.agree:
+        raise HTTPException(400, "Shuru karne se pehle privacy wali baat padh ke haan karo")
+    ip = _client_ip(request)
+    now = time.time()
+    recent = [t for t in _signups.get(ip, []) if now - t < 86400]
+    if len(recent) >= _env_int("SIGNUP_PER_IP", 5):
+        raise HTTPException(429, "Is network se aaj bahut account ban chuke. Kal try karo.")
+    with _conn() as con:
+        total = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        if total >= _env_int("MAX_USERS", 200):
+            raise HTTPException(503, "Aura abhi bhar gayi hai (zyada users). Thodi der baad try karo.")
+        user_id = con.execute(
+            "INSERT INTO users (name, created_at, last_login_at) VALUES (?,?,?)", (name, now, now)
+        ).lastrowid
+    _signups[ip] = recent + [now]
+    # Aura ko naam yaad rahe (prompts yaadon se naam padhte hain)
+    from memory import add_fact
+
+    t = set_user(user_id)
+    try:
+        add_fact("profile", f"User's name is {name[:1].upper() + name[1:]}")
+    finally:
+        reset_user(t)
+    print(f"[auth] 🌱 naya user #{user_id}")
+    return {"token": make_token(user_id, GUEST_TOKEN_DAYS), "user": public_user(user_id)}
 
 
 @router.get("/api/auth/me")

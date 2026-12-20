@@ -1151,3 +1151,14 @@ textarea:focus-visible {
     object-fit: cover;
   }
 }
+
+/* 🔗 Link jaisa chhota button (welcome screen) */
+.link-btn {
+  background: none;
+  border: none;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 4px;
+  font: inherit;
+}
