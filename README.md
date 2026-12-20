@@ -177,3 +177,11 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] iPhone with a notch / home bar: the dock sits above the home bar.
 - [ ] Laptop: tabs show full names with the tagline under "Aura"; Home tiles in one row of five.
 - [ ] Keyboard: Tab key moves through buttons with a visible ring.
+
+## Manual test checklist (voice commands, messages, tour)
+
+- [ ] New user on the public link: after "Mera Aura shuru karo" a 4-card tour appears once; "Tour chhodo" closes it and it does not come back on reload.
+- [ ] Apne log: add Mummy with relation Mother. In Live say "Hey Aura, Mummy ko call karo" (or type it in the chat box). On a phone: "… ko call laga rahi hoon 3, 2, 1" then the dialer opens; ✕ stops it. If the dialer does not open, the card shows a 📞 button.
+- [ ] Ask to call someone who is not saved: Aura says the number is not saved (no fake "calling").
+- [ ] Record a voice note from someone. Home shows "🔔 Aapke parivaar se … ka naya message aaya hai". 📖 Padho speaks and shows the exact words; ▶ Suno plays the recording.
+- [ ] In Live: "Mummy ka message padho" → Aura reads the words (and they appear on screen with 📖); "Mummy ka message sunao" → the recording plays.
