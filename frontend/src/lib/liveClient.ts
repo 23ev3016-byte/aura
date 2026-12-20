@@ -37,6 +37,7 @@ export class LiveClient {
   private stream: MediaStream | null = null;
   private node: AudioWorkletNode | null = null;
   private nextTime = 0;
+  private lead = 0.15; // sec ka buffer jab bolna shuru ho (net dheema ho toh khud badhta hai)
   private sources: AudioBufferSourceNode[] = [];
   private speaking = false;
 
@@ -96,7 +97,14 @@ export class LiveClient {
     const s = ctx.createBufferSource();
     s.buffer = ab;
     s.connect(ctx.destination);
-    const t = Math.max(ctx.currentTime + 0.02, this.nextTime);
+    // 🛡️ Jitter buffer: tukde net se thode aage-peeche aate hain (tunnel / phone data). Queue khaali ho gayi toh
+    // thoda aage se shuru karo; bolte-bolte khaali hui (= aawaz tooti) toh agli baar aur bada buffer (max 0.6 s).
+    const now = ctx.currentTime;
+    if (this.nextTime <= now) {
+      if (this.nextTime > 0 && now - this.nextTime < 1.5) this.lead = Math.min(0.6, this.lead + 0.1);
+      this.nextTime = now + this.lead;
+    }
+    const t = this.nextTime;
     s.start(t);
     this.nextTime = t + ab.duration;
     this.sources.push(s);
