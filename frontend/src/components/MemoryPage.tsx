@@ -327,7 +327,7 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
         <b>🔒 Your data, your control</b>
         <ul style={{ margin: "8px 0", paddingLeft: 18, fontSize: 13, opacity: 0.85, lineHeight: 1.6 }}>
           <li>Memories, chats, songs, contacts and voice notes are stored on Aura's server, in your account only.</li>
-          <li>To reply, Aura sends your words and some memories to <b>Google Gemini</b>; mic audio goes to <b>Groq</b> for text.</li>
+          <li>To reply, Aura sends your words and some memories to <b>Google Gemini</b>; mic audio goes to <b>Groq</b> for text; the text Aura speaks goes to <b>Sarvam AI</b> to make her voice.</li>
           <li>Phone numbers never go to Gemini. Wake-word audio never leaves Aura's server.</li>
         </ul>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
