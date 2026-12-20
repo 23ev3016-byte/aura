@@ -6,12 +6,14 @@ import { GESTURE_EMOJI, connectCamera, fingerOut, getRecognizer, onlyIndexOut } 
 import { API, apiFetch } from "../lib/api";
 import { shakeSupported } from "../lib/shake";
 import { isHomeWord } from "../lib/homeWords";
+import MusicListen from "./MusicListen";
 
 
-type Tab = "emoji" | "colour" | "doodle" | "photo" | "air" | "gestures" | "list";
+type Tab = "emoji" | "colour" | "listen" | "doodle" | "photo" | "air" | "gestures" | "list";
 const TABS: { id: Tab; label: string }[] = [
   { id: "emoji", label: "😀 Emoji" },
   { id: "colour", label: "🎨 Rang" },
+  { id: "listen", label: "🎧 Gaana suno" },
   { id: "doodle", label: "✏️ Doodle" },
   { id: "photo", label: "📷 Photo" },
   { id: "air", label: "☝️ Hawa mein likho" },
@@ -214,6 +216,8 @@ export default function FunPanel({ onChat, onPlaySong, gesturesOn, setGesturesOn
             </div>
           </>
         )}
+
+        {tab === "listen" && <MusicListen busy={busy} onResult={(text, showing, quick) => talk(text, showing, quick)} />}
 
         {tab === "colour" && (
           <>

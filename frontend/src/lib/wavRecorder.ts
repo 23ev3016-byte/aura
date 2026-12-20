@@ -30,12 +30,18 @@ export function peak(pcm: Int16Array): number {
 
 /** `seconds` tak record → WAV. onLevel se live aawaz ka meter. */
 export async function recordWav(seconds: number, onLevel?: (l: number) => void): Promise<{ wav: Blob; peak: number }> {
+  const pcm = await recordPcm(seconds, onLevel);
+  return { wav: encodeWav(pcm), peak: peak(pcm) };
+}
+
+/** `seconds` tak 16 kHz mono PCM. music=true → echo/noise filter band (ye filter gaane ko bigaad dete hain). */
+export async function recordPcm(seconds: number, onLevel?: (l: number) => void, music = false): Promise<Int16Array> {
   const ctx = new AudioContext({ sampleRate: 16000 });
   let stream: MediaStream | null = null;
   try {
     await ctx.audioWorklet.addModule("/pcm-recorder-worklet.js");
     stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      audio: { channelCount: 1, echoCancellation: !music, noiseSuppression: !music, autoGainControl: !music },
     });
     const src = ctx.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(ctx, "pcm-recorder");
@@ -60,7 +66,7 @@ export async function recordWav(seconds: number, onLevel?: (l: number) => void):
       o += c.length;
       if (o >= need) break;
     }
-    return { wav: encodeWav(pcm), peak: peak(pcm) };
+    return pcm;
   } finally {
     stream?.getTracks().forEach((t) => t.stop());
     ctx.close().catch(() => {});

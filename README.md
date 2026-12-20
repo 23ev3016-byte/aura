@@ -49,6 +49,10 @@ powershell -ExecutionPolicy Bypass -File stop-live.ps1      # stops both
 
 Aura reads the mood from the camera in the browser (the video never leaves the device). Since Step 8 it uses its own model, trained in [training/face_emotion/](training/face_emotion/README.md): 82.4% on the FER+ test set (the old model got 80.1%), and much better at sad, angry and fear. If the new model cannot load, the old FER+ model takes over by itself. The mood card shows which model is running (🧠).
 
+## Music mood model
+
+**🎨 Fun → 🎧 Gaana suno:** Aura listens for 10 seconds to a song playing nearby, tells its vibe (🥺 dheema/udaas, 😌 shaant, 😄 tez/khush), and plays songs with the same vibe. It is Aura's own small model, trained in [training/music_mood/](training/music_mood/README.md) on DEAM (Creative Commons songs). On 271 test songs it gets 71.6% right from 10 seconds (guessing gets 36%). The audio stays on the device. Honest limit: it can't tell "calm" from "tense", only slow ↔ calm ↔ upbeat.
+
 ## Login and multiple users
 
 Aura runs in one of three modes:
@@ -97,6 +101,7 @@ npm test
 | 🎙️ Aura Live → chat box | **Backup voice and text:** type, or tap 🎤 to speak. This uses Groq Whisper and Gemini chat, so it works even when Live is down. |
 | 🏠 Home | Mood camera, the daily plan, and the 🌅 Good morning / 🌙 Good night briefings. |
 | 🏡 Home Mode | For when you miss home. Tap the **🏡 Home Mode** tile, show the 🤙 "call me" hand sign (gestures on), air-write **ghar / home / maa**, or just tell Aura "ghar ki yaad aa rahi hai". Inside: 🎙️ a family voice note, 📖 a new story read aloud, 💪 one hausla line, 🌍 something new from "on this day" on Wikipedia (with the source link), 📞 one-tap call home, 🎵 songs. |
+| 🎨 Fun → 🎧 Gaana suno | Let a song play near the phone and tap **🎧 Gaana suno**: after 10 s Aura shows its vibe and starts a song with the same vibe. Nothing is recorded or sent. |
 | 🎨 Fun | Emoji, colours, doodles, photo OCR (lyrics or playlists) with **📸 Camera se padho** for live capture, air-writing, hand gestures, and 📳 shake the phone for the next song. One camera stream is shared by everything; the mood camera has an on/off switch. |
 | 👨‍👩‍👦 Apne log | Contacts (.vcf import), call or WhatsApp card, family voice notes, AI voice clips (labelled). AI clips need a recorded **🤝 Ijaazat (consent)** from that person first; a switch turns them off any time, and **🚫 Ijaazat wapas** deletes them. |
 | 🏠 Home → 🎉 Party mode | Point the camera at your friends: an emoji over every face, the group mood, a 💃 dance meter, and songs that follow the vibe (dance, feel-good, chill, uplift). Tap a vibe (also sing-along, retro) to choose yourself. Or tell Aura "party hai". Nothing from the camera leaves the phone. |
@@ -242,3 +247,11 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] Party mode: added people get their name under the emoji.
 - [ ] 🗑️ removes one person; "Sab bhool jao" and account delete remove all faces on this device.
 - [ ] Open Aura on another phone: no faces there (they never leave the device).
+
+## Manual test checklist (music mood: 🎧 Gaana suno)
+
+- [ ] Fun → 🎧 Gaana suno → tap the button: the mic permission is asked (only once), "Sun rahi hoon… 10s" counts down and the level bar moves.
+- [ ] A clearly slow or sad song → 🥺 Dheema; a dance song → 😄 Tez; then a matching song starts in the player and Aura replies.
+- [ ] Silence → "Kuch sunai nahi diya" and no song.
+- [ ] Mic blocked → a clear "Mic ki ijaazat nahi mili" message; the rest of the app still works.
+- [ ] Phone (390 px): nothing sticks out sideways (`npm run ui:check`).

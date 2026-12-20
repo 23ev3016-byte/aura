@@ -3,3 +3,6 @@ __pycache__/
 # datasets aur training ke beech ki files: bade hain, GitHub par nahi
 face_emotion/data/
 face_emotion/runs/
+music_mood/data/
+music_mood/runs/
+music_mood/*.log
