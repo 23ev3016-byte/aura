@@ -11,6 +11,7 @@ import AuraOrb from "./components/AuraOrb";
 import AuroraBg from "./components/AuroraBg";
 import HomeDashboard from "./components/HomeDashboard";
 import NewsPanel, { NewsCard } from "./components/NewsPanel";
+import InstallCard from "./components/InstallCard";
 import type { NewsResult } from "./components/NewsPanel";
 import HomeMode from "./components/HomeMode";
 import WakeTrainer from "./components/WakeTrainer";
@@ -508,6 +509,7 @@ function App({ account, onLogout }: AppProps) {
 
       {/* 🏠 Home: subah/raat card + camera mood (camera hamesha chalta rahe, isliye hidden) */}
       <section className="aura-pane" hidden={tab !== "home"}>
+        <InstallCard />
         <HomeDashboard mood={mood} newNotes={newNotes} onGoto={setTab} onPlayFavourites={playFavourites} onOpenHome={openHome} />
         <DailyCard onStart={handleBriefing} liveBusy={liveMode === "awake" || liveMode === "waking"} />
         <NewsPanel gentle={mood === "sad" || mood === "angry" || mood === "fear"} />

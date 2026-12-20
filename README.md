@@ -204,3 +204,11 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] Live: "Hey Aura, khabar sunao" → Aura tells 3 in short lines and the same card appears.
 - [ ] Sad face on the mood camera → Home shows "💛 ... dukh wali khabrein chhupa di hain" and no death/accident headlines.
 - [ ] No internet: "Abhi khabrein nahi mil paayi", nothing crashes.
+
+## Manual test checklist (install as an app)
+
+- [ ] Android Chrome, public link: Home shows "📲 Aura ko app ki tarah rakho" → Install → an Aura icon appears on the home screen and opens full screen.
+- [ ] iPhone Safari: the card says Kaise? → "Share → Add to Home Screen"; the icon is the Aura orb.
+- [ ] Long-press the icon (Android): shortcuts Aura Live and Apne log.
+- [ ] Turn on airplane mode and open Aura: the offline page shows with 📞 14416 and 🚨 112 buttons.
+- [ ] ✕ on the card hides it for good on that phone.
