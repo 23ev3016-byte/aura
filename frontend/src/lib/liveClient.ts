@@ -1,4 +1,4 @@
-import { WS_API } from "./api";
+import { WS_API, withToken } from "./api";
 
 export type LiveEvent =
   | { type: "ready"; model: string }
@@ -53,7 +53,7 @@ export class LiveClient {
     this.node = new AudioWorkletNode(this.micCtx, "pcm-recorder");
     src.connect(this.node);
 
-    this.ws = new WebSocket(WS_URL + query);
+    this.ws = new WebSocket(withToken(WS_URL + query)); // 👤 login token
     this.ws.binaryType = "arraybuffer";
     this.ws.onmessage = (m) => {
       if (m.data instanceof ArrayBuffer) {

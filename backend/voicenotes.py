@@ -11,7 +11,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
-from memory import _conn
+from db import _conn, add_user_col, uid
 from stt import transcribe_bytes
 
 VOICE_DIR = Path(__file__).parent / "data" / "voice"  # 🔒 data/ GitHub par nahi jaata
@@ -58,6 +58,7 @@ def init_voice() -> None:
         if "is_ai" not in cols:  # 🤖 AI se bani aawaz (asli recording nahi)
             con.execute("ALTER TABLE voice_notes ADD COLUMN is_ai INTEGER NOT NULL DEFAULT 0")
         con.execute("UPDATE voice_notes SET occasion='motivation' WHERE occasion='exam'")
+        add_user_col(con, "voice_notes")  # 👤 har note kisi ek user ke liye
 
 
 def sent_time_from_name(filename: str) -> float | None:
@@ -78,20 +79,21 @@ def _when(ts: float | None) -> str:
 
 def list_notes() -> list[dict]:
     with _conn() as con:
-        rows = con.execute("SELECT * FROM voice_notes ORDER BY created_at DESC").fetchall()
+        rows = con.execute("SELECT * FROM voice_notes WHERE user_id=? ORDER BY created_at DESC", (uid(),)).fetchall()
     return [dict(r) for r in rows]
 
 
 def get_note(nid: int) -> dict | None:
     with _conn() as con:
-        r = con.execute("SELECT * FROM voice_notes WHERE id=?", (nid,)).fetchone()
+        r = con.execute("SELECT * FROM voice_notes WHERE id=? AND user_id=?", (nid, uid())).fetchone()
     return dict(r) if r else None
 
 
 def mark_played(nid: int) -> None:
     with _conn() as con:
         con.execute(
-            "UPDATE voice_notes SET play_count = play_count + 1, last_played_at=? WHERE id=?", (time.time(), nid)
+            "UPDATE voice_notes SET play_count = play_count + 1, last_played_at=? WHERE id=? AND user_id=?",
+            (time.time(), nid, uid()),
         )
 
 
@@ -103,7 +105,8 @@ def new_notes() -> list[dict]:
     """Jo notes kabhi suna nahi gaya aur Aura ne abhi tak bataya bhi nahi."""
     with _conn() as con:
         rows = con.execute(
-            "SELECT * FROM voice_notes WHERE play_count = 0 AND announced_at IS NULL AND is_ai = 0 ORDER BY created_at"
+            "SELECT * FROM voice_notes WHERE user_id=? AND play_count = 0 AND announced_at IS NULL AND is_ai = 0"
+            " ORDER BY created_at", (uid(),)
         ).fetchall()
     return [dict(r) for r in rows]
 
@@ -111,7 +114,8 @@ def new_notes() -> list[dict]:
 def mark_announced(ids: list[int]) -> None:
     if ids:
         with _conn() as con:
-            con.executemany("UPDATE voice_notes SET announced_at=? WHERE id=?", [(time.time(), i) for i in ids])
+            u = uid()
+            con.executemany("UPDATE voice_notes SET announced_at=? WHERE id=? AND user_id=?", [(time.time(), i, u) for i in ids])
 
 
 def new_notes_note(items: list[dict]) -> str:
@@ -195,8 +199,9 @@ async def upload(audio: UploadFile = File(...), from_name: str = Form(...), occa
         transcript = ""
     with _conn() as con:
         cur = con.execute(
-            "INSERT INTO voice_notes (from_name, occasion, file, transcript, created_at, sent_at) VALUES (?,?,?,?,?,?)",
-            (from_name.strip(), occasion, name, transcript, time.time(), sent_at),
+            "INSERT INTO voice_notes (from_name, occasion, file, transcript, created_at, sent_at, user_id)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (from_name.strip(), occasion, name, transcript, time.time(), sent_at, uid()),
         )
     print(f"[voice] 🎙️ #{cur.lastrowid} {from_name} ({occasion}): {transcript[:80]}")
     return {"id": cur.lastrowid, "transcript": transcript}
@@ -231,9 +236,9 @@ async def import_ai(zipfile_: UploadFile = File(..., alias="zip"), from_name: st
             fname = f"ai_{uuid.uuid4().hex}.wav"
             (VOICE_DIR / fname).write_bytes(z.read(name))
             con.execute(
-                """INSERT INTO voice_notes (from_name, occasion, file, transcript, created_at, sent_at, is_ai)
-                   VALUES (?,?,?,?,?,?,1)""",
-                (from_name.strip() or "Mummy", occ, fname, texts.get(stem, ""), now, now),
+                """INSERT INTO voice_notes (from_name, occasion, file, transcript, created_at, sent_at, is_ai, user_id)
+                   VALUES (?,?,?,?,?,?,1,?)""",
+                (from_name.strip() or "Mummy", occ, fname, texts.get(stem, ""), now, now, uid()),
             )
             added += 1
     print(f"[voice] 🤖 {added} AI clips import ({from_name})")
@@ -264,10 +269,10 @@ def api_played(nid: int):
 def api_delete_ai():
     """🗑️ Ek click: saari AI aawaz wali clips (files + DB) hata do."""
     with _conn() as con:
-        rows = con.execute("SELECT file FROM voice_notes WHERE is_ai = 1").fetchall()
+        rows = con.execute("SELECT file FROM voice_notes WHERE is_ai = 1 AND user_id=?", (uid(),)).fetchall()
         for r in rows:
             (VOICE_DIR / r[0]).unlink(missing_ok=True)
-        con.execute("DELETE FROM voice_notes WHERE is_ai = 1")
+        con.execute("DELETE FROM voice_notes WHERE is_ai = 1 AND user_id=?", (uid(),))
     print(f"[voice] 🗑️ {len(rows)} AI clips delete")
     return {"deleted": len(rows)}
 
@@ -279,7 +284,7 @@ def api_delete(nid: int):
         raise HTTPException(404, "Note nahi mila")
     (VOICE_DIR / n["file"]).unlink(missing_ok=True)
     with _conn() as con:
-        con.execute("DELETE FROM voice_notes WHERE id=?", (nid,))
+        con.execute("DELETE FROM voice_notes WHERE id=? AND user_id=?", (nid, uid()))
     return {"ok": True}
 
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Emotion } from "../lib/emotionModel";
-import { API } from "../lib/api";
+import { API, apiFetch } from "../lib/api";
 
 
 type HomeData = {
@@ -58,7 +58,7 @@ export default function HomeDashboard({ mood, newNotes, onGoto, onPlayFavourites
 
   useEffect(() => {
     const load = () =>
-      fetch(`${API}/api/daily/home`)
+      apiFetch(`${API}/api/daily/home`)
         .then((r) => r.json())
         .then(setData)
         .catch(() => {});

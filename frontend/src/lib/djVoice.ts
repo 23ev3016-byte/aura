@@ -1,5 +1,5 @@
 import type { Emotion } from "./emotionModel";
-import { API } from "./api";
+import { API, apiFetch } from "./api";
 
 // Har mood ke liye DJ ki lines (Hinglish)
 const LINES: Record<Emotion, string[]> = {
@@ -116,7 +116,7 @@ export async function speak(text: string): Promise<void> {
   try {
     const ctrl = new AbortController();
     const t = window.setTimeout(() => ctrl.abort(), 8000); // 8 sec mein na aaye toh browser wali aawaz
-    const r = await fetch(TTS_URL, {
+    const r = await apiFetch(TTS_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),

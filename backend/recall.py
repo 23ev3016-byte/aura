@@ -15,7 +15,8 @@ import httpx
 import numpy as np
 from dotenv import load_dotenv
 
-from memory import _conn, _when
+from db import _conn, add_user_col, reset_user, set_user, uid
+from memory import _when
 
 load_dotenv(Path(__file__).parent / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
@@ -66,6 +67,7 @@ def init_recall() -> None:
                 embedding BLOB
             )"""
         )
+        add_user_col(con, "sessions")  # 👤 har baatcheet kisi ek user ki
         try:
             # Keyword search ke liye full-text index (rowid = session id)
             con.execute("CREATE VIRTUAL TABLE IF NOT EXISTS sessions_fts USING fts5(summary, topics)")
@@ -121,14 +123,18 @@ def summarize(transcript: str) -> dict | None:
 
 # ---------- Save ----------
 
-def save_session(lines: list[tuple[str, str]], started_at: float, source: str) -> None:
-    """lines = [("user", "..."), ("aura", "...")]. Background thread mein chalta hai.
+def save_session(lines: list[tuple[str, str]], started_at: float, source: str, user_id: int) -> None:
+    """lines = [("user", "..."), ("aura", "...")]. Background thread mein chalta hai, isliye user_id
+    seedha milta hai (thread ko request ka user apne aap nahi pata).
     Yahan ki koi bhi galti chupchaap na reh jaaye, isliye poora traceback print hota hai."""
+    token = set_user(user_id)
     try:
         _save_session(lines, started_at, source)
     except Exception:
         print("[recall] ❌ summary save fail:")
         traceback.print_exc()
+    finally:
+        reset_user(token)
 
 
 def _save_session(lines: list[tuple[str, str]], started_at: float, source: str) -> None:
@@ -150,10 +156,10 @@ def _save_session(lines: list[tuple[str, str]], started_at: float, source: str) 
     vec = embed(f"{summary}\nTopics: {topics}")
     with _conn() as con:
         cur = con.execute(
-            """INSERT INTO sessions (source, started_at, ended_at, summary, mood, topics, embedding)
-               VALUES (?,?,?,?,?,?,?)""",
+            """INSERT INTO sessions (source, started_at, ended_at, summary, mood, topics, embedding, user_id)
+               VALUES (?,?,?,?,?,?,?,?)""",
             (source, started_at, time.time(), summary, out.get("mood"), topics,
-             vec.astype(np.float32).tobytes() if vec is not None else None),
+             vec.astype(np.float32).tobytes() if vec is not None else None, uid()),
         )
         try:
             con.execute(
@@ -174,7 +180,7 @@ def _fmt(r: sqlite3.Row) -> str:
 def recent_sessions(n: int = 3) -> list[str]:
     with _conn() as con:
         rows = con.execute(
-            "SELECT started_at, summary FROM sessions ORDER BY started_at DESC LIMIT ?", (n,)
+            "SELECT started_at, summary FROM sessions WHERE user_id=? ORDER BY started_at DESC LIMIT ?", (uid(), n)
         ).fetchall()
     return [_fmt(r) for r in reversed(rows)]  # purana → naya
 
@@ -190,11 +196,14 @@ def search_sessions(query: str, k: int = 3) -> list[str]:
     if not query:
         return []
     scores: dict[int, float] = {}
+    u = uid()
     with _conn() as con:
         # 1) Meaning se
         qv = embed(query)
         if qv is not None:
-            rows = con.execute("SELECT id, embedding FROM sessions WHERE embedding IS NOT NULL").fetchall()
+            rows = con.execute(
+                "SELECT id, embedding FROM sessions WHERE user_id=? AND embedding IS NOT NULL", (u,)
+            ).fetchall()
             if rows:
                 ids = [r["id"] for r in rows]
                 mat = np.vstack([np.frombuffer(r["embedding"], dtype=np.float32) for r in rows])
@@ -207,8 +216,11 @@ def search_sessions(query: str, k: int = 3) -> list[str]:
         if fq:
             try:
                 rows = con.execute(
-                    "SELECT rowid FROM sessions_fts WHERE sessions_fts MATCH ? ORDER BY bm25(sessions_fts) LIMIT 10",
-                    (fq,),
+                    """SELECT sessions_fts.rowid AS rowid FROM sessions_fts
+                       JOIN sessions s ON s.id = sessions_fts.rowid
+                       WHERE sessions_fts MATCH ? AND s.user_id = ?
+                       ORDER BY bm25(sessions_fts) LIMIT 10""",
+                    (fq, u),
                 ).fetchall()
                 for rank, r in enumerate(rows):
                     scores[r["rowid"]] = scores.get(r["rowid"], 0) + 1 / (RRF_K + rank + 1)
@@ -218,7 +230,8 @@ def search_sessions(query: str, k: int = 3) -> list[str]:
             return []
         best = sorted(scores, key=scores.get, reverse=True)[:k]
         rows = con.execute(
-            f"SELECT id, started_at, summary FROM sessions WHERE id IN ({','.join('?' * len(best))})", best
+            f"SELECT id, started_at, summary FROM sessions WHERE user_id=? AND id IN ({','.join('?' * len(best))})",
+            [u, *best],
         ).fetchall()
     by_id = {r["id"]: r for r in rows}
     return [_fmt(by_id[i]) for i in best if i in by_id]
@@ -227,33 +240,36 @@ def search_sessions(query: str, k: int = 3) -> list[str]:
 def list_sessions() -> list[dict]:
     with _conn() as con:
         rows = con.execute(
-            "SELECT id, source, started_at, ended_at, summary, mood, topics FROM sessions ORDER BY started_at DESC"
+            "SELECT id, source, started_at, ended_at, summary, mood, topics FROM sessions"
+            " WHERE user_id=? ORDER BY started_at DESC", (uid(),)
         ).fetchall()
     return [dict(r) for r in rows]
 
 
 def delete_session(sid: int) -> bool:
     with _conn() as con:
-        cur = con.execute("DELETE FROM sessions WHERE id=?", (sid,))
-        try:
-            con.execute("DELETE FROM sessions_fts WHERE rowid=?", (sid,))
-        except sqlite3.OperationalError:
-            pass
+        cur = con.execute("DELETE FROM sessions WHERE id=? AND user_id=?", (sid, uid()))
+        if cur.rowcount:  # sirf apni baatcheet ka index hatao
+            try:
+                con.execute("DELETE FROM sessions_fts WHERE rowid=?", (sid,))
+            except sqlite3.OperationalError:
+                pass
     return cur.rowcount > 0
 
 
 # ---------- Chat box (Live ke bina) ki "baatcheet" ----------
 # Chat box har message alag bhejta hai, isliye hum khud jodte hain:
-# 10 min chup ya 12 lines → pichli baatcheet ka summary.
+# 10 min chup ya 12 lines → pichli baatcheet ka summary. Har user ka apna buffer.
 CHAT_GAP_SEC = 10 * 60
 CHAT_MAX_LINES = 12
-_chat = {"lines": [], "started": 0.0, "last": 0.0}
+_chats: dict[int, dict] = {}
 
 
 def chat_add(user_text: str, aura_reply: str) -> tuple[list, float] | None:
     """Naya chat message jodo. Agar pichli baatcheet poori ho gayi, use (lines, started) wapas do."""
     now = time.time()
     done = None
+    _chat = _chats.setdefault(uid(), {"lines": [], "started": 0.0, "last": 0.0})
     if _chat["lines"] and (now - _chat["last"] > CHAT_GAP_SEC or len(_chat["lines"]) >= CHAT_MAX_LINES):
         done = (_chat["lines"], _chat["started"])
         _chat["lines"], _chat["started"] = [], now

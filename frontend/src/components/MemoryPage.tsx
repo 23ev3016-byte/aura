@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { API } from "../lib/api";
+import { API, apiFetch } from "../lib/api";
 
 
 type Fact = {
@@ -54,9 +54,9 @@ export default function MemoryPage() {
     setError(null);
     try {
       const [f, s, p] = await Promise.all([
-        fetch(`${API}/api/memory`).then((r) => r.json()),
-        fetch(`${API}/api/sessions`).then((r) => r.json()),
-        fetch(`${API}/api/plays/favourites`).then((r) => r.json()),
+        apiFetch(`${API}/api/memory`).then((r) => r.json()),
+        apiFetch(`${API}/api/sessions`).then((r) => r.json()),
+        apiFetch(`${API}/api/plays/favourites`).then((r) => r.json()),
       ]);
       setFacts(f.facts ?? []);
       setSessions(s.sessions ?? []);
@@ -74,7 +74,7 @@ export default function MemoryPage() {
 
   async function remove(kind: "memory" | "sessions", id: number, label: string) {
     if (!window.confirm(`Ye bhula dein?\n\n"${label}"`)) return;
-    const res = await fetch(`${API}/api/${kind}/${id}`, { method: "DELETE" });
+    const res = await apiFetch(`${API}/api/${kind}/${id}`, { method: "DELETE" });
     if (!res.ok) {
       setError(`Delete nahi hua (${res.status})`);
       return;

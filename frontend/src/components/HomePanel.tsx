@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { parseVcf } from "../lib/vcard";
 import type { VCardContact } from "../lib/vcard";
 import VoiceNotes from "./VoiceNotes";
-import { API } from "../lib/api";
+import { API, apiFetch } from "../lib/api";
 
 
 export type Contact = { id: number; name: string; relation: string | null; phone: string };
@@ -10,7 +10,7 @@ type FullContact = Contact & { remind_days: number; last_talked: string };
 
 // Button dabaya → backend ko batao ki baat hui (reminder reset)
 function markCalled(id: number) {
-  fetch(`${API}/api/contacts/${id}/called`, { method: "POST", keepalive: true }).catch(() => {});
+  apiFetch(`${API}/api/contacts/${id}/called`, { method: "POST", keepalive: true }).catch(() => {});
 }
 
 const btn: React.CSSProperties = {
@@ -101,7 +101,7 @@ function ImportVcf({ existing, onDone }: { existing: string[]; onDone: () => voi
         skipped++; // pehle se list mein hai
         continue;
       }
-      const r = await fetch(`${API}/api/contacts`, {
+      const r = await apiFetch(`${API}/api/contacts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: c.name, relation: relation || null, phone: c.phones[0], remind_days: 4 }),
@@ -195,7 +195,7 @@ export default function HomePanel() {
 
   async function load() {
     try {
-      const r = await fetch(`${API}/api/contacts`);
+      const r = await apiFetch(`${API}/api/contacts`);
       setContacts((await r.json()).contacts ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -209,7 +209,7 @@ export default function HomePanel() {
   async function add(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const r = await fetch(`${API}/api/contacts`, {
+    const r = await apiFetch(`${API}/api/contacts`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, relation: relation || null, phone, remind_days: days }),
@@ -228,7 +228,7 @@ export default function HomePanel() {
 
   async function remove(c: FullContact) {
     if (!window.confirm(`${c.name} ko list se hata dein?`)) return;
-    await fetch(`${API}/api/contacts/${c.id}`, { method: "DELETE" });
+    await apiFetch(`${API}/api/contacts/${c.id}`, { method: "DELETE" });
     load();
   }
 

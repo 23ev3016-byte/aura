@@ -7,7 +7,9 @@ import xml.etree.ElementTree as ET
 import httpx
 from fastapi import APIRouter
 
-from memory import _conn, call_note, checkin_note, due_calls, due_checkins, list_facts
+from db import _conn, uid
+from memory import call_note, checkin_note, due_calls, due_checkins, list_facts
+from users import account_name
 from voicenotes import new_notes, new_notes_note
 
 router = APIRouter()
@@ -32,7 +34,20 @@ WEATHER = {
 
 def init_daily() -> None:
     with _conn() as con:
-        con.execute("CREATE TABLE IF NOT EXISTS daily_runs (day TEXT, kind TEXT, at REAL, PRIMARY KEY (day, kind))")
+        con.execute(
+            "CREATE TABLE IF NOT EXISTS daily_runs (user_id INTEGER NOT NULL DEFAULT 1, day TEXT, kind TEXT, at REAL,"
+            " PRIMARY KEY (user_id, day, kind))"
+        )
+        # 👤 Purani table (bina user_id, key = day+kind) → nayi table mein copy (purane runs owner ke)
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(daily_runs)")}
+        if "user_id" not in cols:
+            con.execute("ALTER TABLE daily_runs RENAME TO daily_runs_old")
+            con.execute(
+                "CREATE TABLE daily_runs (user_id INTEGER NOT NULL DEFAULT 1, day TEXT, kind TEXT, at REAL,"
+                " PRIMARY KEY (user_id, day, kind))"
+            )
+            con.execute("INSERT INTO daily_runs (user_id, day, kind, at) SELECT 1, day, kind, at FROM daily_runs_old")
+            con.execute("DROP TABLE daily_runs_old")
 
 
 # ---------- ⏰ Waqt ----------
@@ -65,12 +80,15 @@ def current_slot() -> str | None:
 
 def is_done(kind: str) -> bool:
     with _conn() as con:
-        return con.execute("SELECT 1 FROM daily_runs WHERE day=? AND kind=?", (_run_day(kind), kind)).fetchone() is not None
+        return con.execute(
+            "SELECT 1 FROM daily_runs WHERE user_id=? AND day=? AND kind=?", (uid(), _run_day(kind), kind)
+        ).fetchone() is not None
 
 
 def mark_done(kind: str) -> None:
     with _conn() as con:
-        con.execute("INSERT OR IGNORE INTO daily_runs (day, kind, at) VALUES (?,?,?)", (_run_day(kind), kind, time.time()))
+        con.execute("INSERT OR IGNORE INTO daily_runs (user_id, day, kind, at) VALUES (?,?,?,?)",
+                    (uid(), _run_day(kind), kind, time.time()))
 
 
 # ---------- 📰 Khabrein ----------
@@ -139,7 +157,7 @@ def pick_clip(occasion: str) -> dict | None:
     """Subah/raat wali clip: jo sabse kam suni gayi (asli note ho toh wahi pehle, warna AI)."""
     with _conn() as con:
         rows = [dict(r) for r in con.execute(
-            "SELECT * FROM voice_notes WHERE occasion=? ORDER BY is_ai, play_count", (occasion,)).fetchall()]
+            "SELECT * FROM voice_notes WHERE user_id=? AND occasion=? ORDER BY is_ai, play_count", (uid(), occasion)).fetchall()]
     if not rows:
         return None
     least = min(r["play_count"] for r in rows if r["is_ai"] == rows[0]["is_ai"])
@@ -261,10 +279,12 @@ def api_home():
     from memory import favourite_songs
     start = time.mktime(time.strptime(_day(), "%Y-%m-%d"))
     with _conn() as con:
-        today_plays = con.execute("SELECT COUNT(*) FROM plays WHERE started_at >= ?", (start,)).fetchone()[0]
+        today_plays = con.execute(
+            "SELECT COUNT(*) FROM plays WHERE user_id=? AND started_at >= ?", (uid(), start)
+        ).fetchone()[0]
     favs = favourite_songs(30)
     return {
-        "name": user_name(),
+        "name": user_name() or account_name(),  # yaadon wala naam, warna Google account ka
         "events": [{"content": e["content"], "date": e["due_date"]} for e in events_between(_day(), _day(7))],
         "plays_today": today_plays,
         "favourites": len(favs),

@@ -1,4 +1,4 @@
-import { WS_API } from "./api";
+import { WS_API, withToken } from "./api";
 
 type WakeMsg =
   | { type: "ready"; model: string }
@@ -47,7 +47,7 @@ export class WakeClient {
     this.node = new AudioWorkletNode(this.ctx, "pcm-recorder");
     src.connect(this.node);
 
-    this.ws = new WebSocket(WAKE_URL);
+    this.ws = new WebSocket(withToken(WAKE_URL)); // 👤 login token
     this.ws.binaryType = "arraybuffer";
     this.ws.onmessage = (m) => {
       const d = JSON.parse(m.data) as WakeMsg;

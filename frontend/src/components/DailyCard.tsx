@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { API } from "../lib/api";
+import { API, apiFetch } from "../lib/api";
 
 type Kind = "morning" | "night";
 type Status = { slot: Kind | null; suggest: Kind | null; quiet: boolean; night_theme: boolean };
@@ -60,7 +60,7 @@ export default function DailyCard({ onStart }: { onStart: (kind: Kind, lat?: num
 
   async function load() {
     try {
-      const r = await fetch(`${API}/api/daily/status`);
+      const r = await apiFetch(`${API}/api/daily/status`);
       setStatus(await r.json());
     } catch {
       /* backend band → card nahi */
@@ -88,7 +88,7 @@ export default function DailyCard({ onStart }: { onStart: (kind: Kind, lat?: num
 
   async function skip(kind: Kind) {
     setStatus((s) => (s ? { ...s, suggest: null } : s));
-    await fetch(`${API}/api/daily/${kind}/skip`, { method: "POST" }).catch(() => {});
+    await apiFetch(`${API}/api/daily/${kind}/skip`, { method: "POST" }).catch(() => {});
   }
 
   const small: React.CSSProperties = {

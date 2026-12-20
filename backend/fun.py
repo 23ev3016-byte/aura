@@ -12,7 +12,8 @@ from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from memory import _conn, log_play
+from db import _conn, add_user_col, uid
+from memory import log_play
 from music import MusicError, pick_song
 
 load_dotenv(Path(__file__).parent / ".env")
@@ -84,6 +85,7 @@ def init_fun() -> None:
                 play_count INTEGER NOT NULL DEFAULT 0
             )"""
         )
+        add_user_col(con, "imported_songs")  # 👤 har user ki apni list
 
 
 def _vision(mode: str, mime: str, data_b64: str) -> dict:
@@ -117,14 +119,15 @@ def save_imported(songs: list[dict]) -> int:
     """Playlist ke gaane (duplicate chhod ke) apni list mein."""
     with _conn() as con:
         have = {(r["title"].lower(), (r["artist"] or "").lower())
-                for r in con.execute("SELECT title, artist FROM imported_songs")}
+                for r in con.execute("SELECT title, artist FROM imported_songs WHERE user_id=?", (uid(),))}
         added = 0
         for s in songs[:50]:
             title = (s.get("title") or "").strip()
             artist = (s.get("artist") or "").strip() or None
             if not title or (title.lower(), (artist or "").lower()) in have:
                 continue
-            con.execute("INSERT INTO imported_songs (title, artist, added_at) VALUES (?,?,?)", (title, artist, time.time()))
+            con.execute("INSERT INTO imported_songs (title, artist, added_at, user_id) VALUES (?,?,?,?)",
+                        (title, artist, time.time(), uid()))
             have.add((title.lower(), (artist or "").lower()))
             added += 1
     return added
@@ -197,14 +200,14 @@ async def api_quick_song(body: QuickIn):
 @router.get("/api/fun/playlist")
 def api_playlist():
     with _conn() as con:
-        rows = con.execute("SELECT * FROM imported_songs ORDER BY added_at DESC, id").fetchall()
+        rows = con.execute("SELECT * FROM imported_songs WHERE user_id=? ORDER BY added_at DESC, id", (uid(),)).fetchall()
     return {"songs": [dict(r) for r in rows]}
 
 
 @router.post("/api/fun/playlist/{sid}/play")
 async def api_playlist_play(sid: int):
     with _conn() as con:
-        r = con.execute("SELECT * FROM imported_songs WHERE id=?", (sid,)).fetchone()
+        r = con.execute("SELECT * FROM imported_songs WHERE id=? AND user_id=?", (sid, uid())).fetchone()
     if not r:
         raise HTTPException(404, "Gaana list mein nahi mila")
     q = " ".join(x for x in [r["title"], r["artist"], "song"] if x)
@@ -215,7 +218,7 @@ async def api_playlist_play(sid: int):
     if not song:
         raise HTTPException(404, "YouTube par nahi mila")
     with _conn() as con:
-        con.execute("UPDATE imported_songs SET play_count = play_count + 1 WHERE id=?", (sid,))
+        con.execute("UPDATE imported_songs SET play_count = play_count + 1 WHERE id=? AND user_id=?", (sid, uid()))
     play_id = log_play(song, None, q, "playlist", None)
     return {"song": song, "play_id": play_id, "query": q}
 
@@ -223,14 +226,14 @@ async def api_playlist_play(sid: int):
 @router.delete("/api/fun/playlist/{sid}")
 def api_playlist_delete(sid: int):
     with _conn() as con:
-        con.execute("DELETE FROM imported_songs WHERE id=?", (sid,))
+        con.execute("DELETE FROM imported_songs WHERE id=? AND user_id=?", (sid, uid()))
     return {"ok": True}
 
 
 @router.delete("/api/fun/playlist")
 def api_playlist_clear():
     with _conn() as con:
-        n = con.execute("DELETE FROM imported_songs").rowcount
+        n = con.execute("DELETE FROM imported_songs WHERE user_id=?", (uid(),)).rowcount
     return {"deleted": n}
 
 

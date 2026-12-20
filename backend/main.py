@@ -19,6 +19,8 @@ from brain import think
 from daily import router as daily_router
 from fun import router as fun_router
 from tts import router as tts_router
+from users import AuthMiddleware
+from users import router as users_router
 from live import router as live_router
 from memory import log_play
 from memory import router as memory_router
@@ -32,6 +34,10 @@ from wake import router as wake_router
 load_dotenv(Path(__file__).parent / ".env")
 
 app = FastAPI(title="Aura API")
+
+# 👤 Har request par "ye kaun hai" (login token → user). CORS iske bahar hai (neeche add hua = bahar wala),
+# taaki 401 jawab par bhi CORS headers lagein.
+app.add_middleware(AuthMiddleware)
 
 # Kaunse frontend address backend ko bula sakte hain (.env: ALLOWED_ORIGINS, comma se alag)
 ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
@@ -133,4 +139,5 @@ app.include_router(memory_router)
 app.include_router(voice_router)  # 🎙️ family voice notes
 app.include_router(daily_router)  # 🌅 morning / 🌙 night mode
 app.include_router(fun_router)  # 🎨 doodle / photo / air-writing + imported playlist
-app.include_router(tts_router)  # 🔊 Aura ki aawaz (Gemini TTS)
+app.include_router(tts_router)
+app.include_router(users_router)  # 👤 login (Google) / local mode  # 🔊 Aura ki aawaz (Gemini TTS)

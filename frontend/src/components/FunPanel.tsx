@@ -3,7 +3,7 @@ import type { ChatResult } from "./AuraChat";
 import type { Song } from "./MusicPlayer";
 import { GESTURE_MAP } from "./GestureControl";
 import { GESTURE_EMOJI, fingerOut, getRecognizer, onlyIndexOut, openCamera } from "../lib/hands";
-import { API } from "../lib/api";
+import { API, apiFetch } from "../lib/api";
 
 
 type Tab = "emoji" | "colour" | "doodle" | "photo" | "air" | "gestures" | "list";
@@ -114,7 +114,7 @@ function shrink(src: string, max = 1280): Promise<string> {
 }
 
 async function vision(image: string, mode: "doodle" | "photo" | "airwrite"): Promise<VisionOut> {
-  const r = await fetch(`${API}/api/fun/vision`, {
+  const r = await apiFetch(`${API}/api/fun/vision`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ image, mode }),
@@ -554,7 +554,7 @@ function ImportedList({ onPlaySong }: { onPlaySong: (song: Song, playId: number,
 
   async function load() {
     try {
-      const r = await fetch(`${API}/api/fun/playlist`);
+      const r = await apiFetch(`${API}/api/fun/playlist`);
       setSongs((await r.json()).songs ?? []);
     } catch {
       /* backend band */
@@ -567,7 +567,7 @@ function ImportedList({ onPlaySong }: { onPlaySong: (song: Song, playId: number,
   async function play(s: Imported) {
     setMsg(`⏳ "${s.title}" dhoondh rahi hoon...`);
     try {
-      const r = await fetch(`${API}/api/fun/playlist/${s.id}/play`, { method: "POST" });
+      const r = await apiFetch(`${API}/api/fun/playlist/${s.id}/play`, { method: "POST" });
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail ?? `Error ${r.status}`);
       onPlaySong(j.song, j.play_id, j.query);
@@ -579,12 +579,12 @@ function ImportedList({ onPlaySong }: { onPlaySong: (song: Song, playId: number,
   }
 
   async function remove(s: Imported) {
-    await fetch(`${API}/api/fun/playlist/${s.id}`, { method: "DELETE" });
+    await apiFetch(`${API}/api/fun/playlist/${s.id}`, { method: "DELETE" });
     load();
   }
   async function clearAll() {
     if (!window.confirm(`Saare ${songs.length} gaane list se hata dein?`)) return;
-    await fetch(`${API}/api/fun/playlist`, { method: "DELETE" });
+    await apiFetch(`${API}/api/fun/playlist`, { method: "DELETE" });
     load();
   }
   function shuffle() {

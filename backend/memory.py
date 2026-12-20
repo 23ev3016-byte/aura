@@ -1,13 +1,11 @@
 import re
-import sqlite3
 import time
-from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-# 🔒 Personal data: ye file GitHub par nahi jaati (.gitignore mein data/)
-DB_PATH = Path(__file__).parent / "data" / "aura.db"
+# 🔒 Personal data: data/aura.db GitHub par nahi jaata. Har query sirf abhi wale user (uid) ki.
+from db import _conn, add_user_col, uid
 
 CATEGORIES = ["profile", "people", "likes", "dislikes", "goals", "events", "other"]
 CATEGORY_LABEL = {
@@ -24,13 +22,6 @@ COMPLETE_RATIO = 0.8   # gaane ka itna hissa suna → "poora suna" maana jaayega
 SKIP_SECONDS = 30      # isse kam suna → "skip kiya"
 
 router = APIRouter()
-
-
-def _conn() -> sqlite3.Connection:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(DB_PATH)
-    con.row_factory = sqlite3.Row
-    return con
 
 
 def init_db() -> None:
@@ -87,6 +78,9 @@ def init_db() -> None:
             con.execute("ALTER TABLE facts ADD COLUMN due_date TEXT")
         if "checked_in_at" not in cols:
             con.execute("ALTER TABLE facts ADD COLUMN checked_in_at REAL")
+        # 👤 Multi-user: har yaad / gaana / contact kisi ek user ka
+        for t in ("facts", "plays", "contacts"):
+            add_user_col(con, t)
         # Purani events ki date unke text se nikaalo ("... on 12 Dec" → 2026-12-12)
         for r in con.execute("SELECT id, content, created_at FROM facts WHERE category='events' AND due_date IS NULL").fetchall():
             d = date_from_text(r["content"], r["created_at"])
@@ -142,28 +136,29 @@ def add_fact(category: str, content: str, due_date: str | None = None) -> dict:
     with _conn() as con:
         # Same baat dobara save na ho
         row = con.execute(
-            "SELECT id FROM facts WHERE lower(content) = lower(?)", (content,)
+            "SELECT id FROM facts WHERE user_id=? AND lower(content) = lower(?)", (uid(), content)
         ).fetchone()
         if row:
             con.execute("UPDATE facts SET updated_at=? WHERE id=?", (now, row["id"]))
             return {"ok": True, "id": row["id"], "duplicate": True}
         cur = con.execute(
-            "INSERT INTO facts (category, content, created_at, updated_at, due_date) VALUES (?,?,?,?,?)",
-            (category, content, now, now, due),
+            "INSERT INTO facts (category, content, created_at, updated_at, due_date, user_id) VALUES (?,?,?,?,?,?)",
+            (category, content, now, now, due, uid()),
         )
         return {"ok": True, "id": cur.lastrowid, "duplicate": False}
 
 
 def forget_fact(fact_id: int) -> dict:
     with _conn() as con:
-        cur = con.execute("DELETE FROM facts WHERE id=?", (fact_id,))
+        cur = con.execute("DELETE FROM facts WHERE id=? AND user_id=?", (fact_id, uid()))
     return {"ok": cur.rowcount > 0, "id": fact_id}
 
 
 def list_facts() -> list[dict]:
     with _conn() as con:
         rows = con.execute(
-            "SELECT id, category, content, created_at, updated_at, due_date, checked_in_at FROM facts ORDER BY updated_at DESC"
+            "SELECT id, category, content, created_at, updated_at, due_date, checked_in_at FROM facts"
+            " WHERE user_id=? ORDER BY updated_at DESC", (uid(),)
         ).fetchall()
     return [dict(r) for r in rows]
 
@@ -182,9 +177,10 @@ def due_checkins() -> list[dict]:
     with _conn() as con:
         rows = con.execute(
             f"""SELECT id, content, due_date FROM facts
-               WHERE category='events' AND due_date IS NOT NULL AND due_date {op} ? AND checked_in_at IS NULL
+               WHERE user_id=? AND category='events' AND due_date IS NOT NULL AND due_date {op} ?
+                 AND checked_in_at IS NULL
                ORDER BY due_date""",
-            (today,),
+            (uid(), today),
         ).fetchall()
     return [dict(r) for r in rows]
 
@@ -193,7 +189,8 @@ def mark_checked_in(fact_ids: list[int]) -> None:
     if not fact_ids:
         return
     with _conn() as con:
-        con.executemany("UPDATE facts SET checked_in_at=? WHERE id=?", [(time.time(), i) for i in fact_ids])
+        u = uid()
+        con.executemany("UPDATE facts SET checked_in_at=? WHERE id=? AND user_id=?", [(time.time(), i, u) for i in fact_ids])
 
 
 def checkin_note(items: list[dict]) -> str:
@@ -216,7 +213,7 @@ def _days_ago(ts: float | None) -> str:
 
 def list_contacts() -> list[dict]:
     with _conn() as con:
-        rows = con.execute("SELECT * FROM contacts ORDER BY name").fetchall()
+        rows = con.execute("SELECT * FROM contacts WHERE user_id=? ORDER BY name", (uid(),)).fetchall()
     return [dict(r) for r in rows]
 
 
@@ -228,21 +225,21 @@ def add_contact(name: str, relation: str | None, phone: str, remind_days: int = 
         digits = "+91" + digits[-10:]  # India default
     with _conn() as con:
         cur = con.execute(
-            "INSERT INTO contacts (name, relation, phone, remind_days, created_at) VALUES (?,?,?,?,?)",
-            (name.strip(), (relation or "").strip() or None, digits, max(1, int(remind_days)), time.time()),
+            "INSERT INTO contacts (name, relation, phone, remind_days, created_at, user_id) VALUES (?,?,?,?,?,?)",
+            (name.strip(), (relation or "").strip() or None, digits, max(1, int(remind_days)), time.time(), uid()),
         )
     return {"ok": True, "id": cur.lastrowid}
 
 
 def delete_contact(cid: int) -> bool:
     with _conn() as con:
-        return con.execute("DELETE FROM contacts WHERE id=?", (cid,)).rowcount > 0
+        return con.execute("DELETE FROM contacts WHERE id=? AND user_id=?", (cid, uid())).rowcount > 0
 
 
 def mark_contacted(cid: int) -> bool:
     with _conn() as con:
         return con.execute(
-            "UPDATE contacts SET last_contact_at=? WHERE id=?", (time.time(), cid)
+            "UPDATE contacts SET last_contact_at=? WHERE id=? AND user_id=?", (time.time(), cid, uid())
         ).rowcount > 0
 
 
@@ -291,7 +288,8 @@ def due_calls() -> list[dict]:
 def mark_reminded(ids: list[int]) -> None:
     if ids:
         with _conn() as con:
-            con.executemany("UPDATE contacts SET reminded_at=? WHERE id=?", [(time.time(), i) for i in ids])
+            u = uid()
+            con.executemany("UPDATE contacts SET reminded_at=? WHERE id=? AND user_id=?", [(time.time(), i, u) for i in ids])
 
 
 def call_note(items: list[dict]) -> str:
@@ -311,11 +309,11 @@ def log_play(song: dict, mood: str | None, query: str | None, source: str, conte
     with _conn() as con:
         cur = con.execute(
             """INSERT INTO plays (video_id, title, channel, thumbnail, duration, mood, query, source,
-                                  context, started_at, kind) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                                  context, started_at, kind, user_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 song["videoId"], song["title"], song.get("channel"), song.get("thumbnail"),
                 song.get("duration"), mood, query, source, (context or "")[:300] or None, time.time(),
-                song.get("kind") or "song",
+                song.get("kind") or "song", uid(),
             ),
         )
         return cur.lastrowid
@@ -323,7 +321,7 @@ def log_play(song: dict, mood: str | None, query: str | None, source: str, conte
 
 def finish_play(play_id: int, listened_sec: float, ended: bool) -> dict:
     with _conn() as con:
-        row = con.execute("SELECT duration FROM plays WHERE id=?", (play_id,)).fetchone()
+        row = con.execute("SELECT duration FROM plays WHERE id=? AND user_id=?", (play_id, uid())).fetchone()
         if not row:
             return {"ok": False}
         dur = row["duration"] or 0
@@ -338,7 +336,7 @@ def finish_play(play_id: int, listened_sec: float, ended: bool) -> dict:
 def recent_video_ids(n: int) -> list[str]:
     with _conn() as con:
         rows = con.execute(
-            "SELECT video_id FROM plays ORDER BY started_at DESC LIMIT ?", (n,)
+            "SELECT video_id FROM plays WHERE user_id=? ORDER BY started_at DESC LIMIT ?", (uid(), n)
         ).fetchall()
     return [r["video_id"] for r in rows]
 
@@ -350,10 +348,10 @@ def favourite_songs(n: int) -> list[dict]:
             """SELECT video_id, title, channel, thumbnail, duration,
                       SUM(IFNULL(completed, 0) = 1) AS full_listens, MAX(IFNULL(liked, 0)) AS is_liked,
                       MAX(started_at) AS last_at
-               FROM plays WHERE IFNULL(kind, 'song') = 'song' GROUP BY video_id
+               FROM plays WHERE user_id=? AND IFNULL(kind, 'song') = 'song' GROUP BY video_id
                HAVING full_listens >= 1 OR is_liked = 1
                ORDER BY is_liked DESC, full_listens DESC, last_at DESC LIMIT ?""",
-            (n,),
+            (uid(), n),
         ).fetchall()
     return [
         {"videoId": r["video_id"], "title": r["title"], "channel": r["channel"],
@@ -368,8 +366,8 @@ def song_history(video_id: str, exclude_play_id: int | None = None) -> str:
     with _conn() as con:
         rows = con.execute(
             """SELECT started_at, mood, context, completed FROM plays
-               WHERE video_id=? AND id != ? ORDER BY started_at DESC""",
-            (video_id, exclude_play_id or -1),
+               WHERE user_id=? AND video_id=? AND id != ? ORDER BY started_at DESC""",
+            (uid(), video_id, exclude_play_id or -1),
         ).fetchall()
     if not rows:
         return "First time playing this song for the user."
@@ -390,7 +388,7 @@ def music_context() -> str:
     favs = favourite_songs(8)
     with _conn() as con:
         recent = con.execute(
-            "SELECT title, mood, started_at FROM plays ORDER BY started_at DESC LIMIT 5"
+            "SELECT title, mood, started_at FROM plays WHERE user_id=? ORDER BY started_at DESC LIMIT 5", (uid(),)
         ).fetchall()
     lines = []
     if favs:
@@ -509,8 +507,8 @@ def api_called(cid: int):
 def like_play(play_id: int) -> dict | None:
     """👍 Ye gaana pasand aaya → favourites mein (title wapas, taaki screen par dikha sakein)."""
     with _conn() as con:
-        con.execute("UPDATE plays SET liked=1 WHERE id=?", (play_id,))
-        r = con.execute("SELECT title FROM plays WHERE id=?", (play_id,)).fetchone()
+        con.execute("UPDATE plays SET liked=1 WHERE id=? AND user_id=?", (play_id, uid()))
+        r = con.execute("SELECT title FROM plays WHERE id=? AND user_id=?", (play_id, uid())).fetchone()
     return dict(r) if r else None
 
 

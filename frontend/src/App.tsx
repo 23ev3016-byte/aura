@@ -24,7 +24,8 @@ import type { LiveState } from "./components/LiveMode";
 import type { Emotion } from "./lib/emotionModel";
 import { onTtsSpeaking, speak } from "./lib/djVoice";
 import type { Quick } from "./components/FunPanel";
-import { API } from "./lib/api";
+import { API, apiFetch } from "./lib/api";
+import type { Account } from "./components/AuthGate";
 
 type Health = { status: string; message: string };
 
@@ -65,7 +66,10 @@ const MOOD_GLOW: Record<string, [string, string]> = {
   neutral: ["rgba(185, 163, 255, 0.35)", "rgba(249, 168, 212, 0.25)"],
 };
 
-function App() {
+// account: Google se login hua user (local mode mein null) · onLogout: login screen par wapas
+type AppProps = { account?: Account | null; onLogout?: () => void };
+
+function App({ account, onLogout }: AppProps) {
   const [backendOk, setBackendOk] = useState<boolean | null>(null);
   const [mood, setMood] = useState<Emotion | null>(null);
   const [request, setRequest] = useState<ChatRequest | null>(null);
@@ -100,7 +104,7 @@ function App() {
   // Har 30 sec mein dekho: koi naya (bina suna) voice note?
   useEffect(() => {
     const check = () =>
-      fetch(`${API}/api/voice-notes`)
+      apiFetch(`${API}/api/voice-notes`)
         .then((r) => r.json())
         // 🤖 AI clips "naye" nahi ginte — sirf apno ke asli, bina sune notes
         .then((j: { notes?: { play_count: number; is_ai?: number }[] }) =>
@@ -113,7 +117,7 @@ function App() {
   }, [playingNote, tab]);
 
   useEffect(() => {
-    fetch(`${API}/api/health`)
+    apiFetch(`${API}/api/health`)
       .then((res) => res.json())
       .then((data: Health) => setBackendOk(data.status === "ok"))
       .catch(() => setBackendOk(false));
@@ -198,7 +202,7 @@ function App() {
     async (text: string, quick?: Quick): Promise<ChatResult | null> => {
       // ⚡ quick: gaana turant shuru, Aura ka jawab saath-saath (gaane ke upar, dheema karke bolegi)
       if (quick) {
-        fetch(`${API}/api/fun/quick-song`, {
+        apiFetch(`${API}/api/fun/quick-song`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ...quick, context: text }),
@@ -208,7 +212,7 @@ function App() {
           .catch(() => {});
       }
       try {
-        const res = await fetch(`${API}/api/chat`, {
+        const res = await apiFetch(`${API}/api/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text, face_mood: moodRef.current, fast: true, no_music: !!quick }), // ⚡ tez model
@@ -275,11 +279,11 @@ function App() {
   // ❤️ Favourites tile: ek random favourite gaana (database mein bhi likho, taaki ginti bane)
   const playFavourites = useCallback(async () => {
     try {
-      const r = await fetch(`${API}/api/plays/favourites`);
+      const r = await apiFetch(`${API}/api/plays/favourites`);
       const favs: Song[] = (await r.json()).songs ?? [];
       if (!favs.length) return;
       const song = favs[Math.floor(Math.random() * favs.length)];
-      const lr = await fetch(`${API}/api/plays`, {
+      const lr = await apiFetch(`${API}/api/plays`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...song, mood: "happy", query: "favourites", source: "favourites" }),
@@ -328,6 +332,13 @@ function App() {
             ))}
           </div>
           {backendOk === null ? "⏳ connecting" : backendOk ? "🟢 connected" : "🔴 backend offline"}
+          {account && (
+            <div className="account-chip" title={account.email ?? ""}>
+              {account.picture && <img src={account.picture} alt="" referrerPolicy="no-referrer" />}
+              <span>{(account.name ?? account.email ?? "Tum").split(" ")[0]}</span>
+              <button className="chip" onClick={onLogout} title="Logout">Logout</button>
+            </div>
+          )}
           {gesturesOn && <div>✋ gestures on</div>}
         </div>
       </header>

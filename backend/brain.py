@@ -12,6 +12,7 @@ from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_cont
                     find_contact, forget_fact, mark_checked_in, mark_contacted, mark_reminded, memory_context,
                     now_text, public_contact)
 from daily import quiet_hours
+from db import uid
 from safety import HELPLINE
 from recall import chat_add, recent_sessions, save_session, search_sessions
 from voicenotes import get_note, mark_announced, mark_played, new_notes, new_notes_note, public_note, voicenotes_context
@@ -172,7 +173,8 @@ def _remember_chat(text: str, reply: str) -> None:
     done = chat_add(text, reply)
     if done:
         lines, started = done
-        threading.Thread(target=save_session, args=(lines, started, "chat"), daemon=True).start()
+        # Thread ko request ka user apne aap nahi pata → seedha do
+        threading.Thread(target=save_session, args=(lines, started, "chat", uid()), daemon=True).start()
 
 
 def think(text: str, face_mood: str | None = None, fast: bool = False) -> dict:

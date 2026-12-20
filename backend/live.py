@@ -14,6 +14,7 @@ from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_cont
                     find_contact, forget_fact, log_play, mark_checked_in, mark_contacted, mark_reminded,
                     memory_context, now_text, public_contact, song_history)
 from daily import briefing_note, mark_done, quiet_hours
+from db import uid
 from music import MusicError, pick_media, pick_song
 from safety import HELPLINE
 from recall import recent_sessions, save_session, search_sessions
@@ -429,7 +430,7 @@ async def live(ws: WebSocket):
         _flush_turn(heard)
         print(f"[live] baatcheet khatam: {len(heard['log'])} lines")
         if heard["log"]:
-            t = asyncio.create_task(asyncio.to_thread(save_session, heard["log"], started_at, "live"))
+            t = asyncio.create_task(asyncio.to_thread(save_session, heard["log"], started_at, "live", uid()))
             _bg_tasks.add(t)
             t.add_done_callback(_bg_tasks.discard)
 

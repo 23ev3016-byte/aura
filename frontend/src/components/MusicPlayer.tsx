@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Emotion } from "../lib/emotionModel";
 import { djLine, speak } from "../lib/djVoice";
 import { confetti } from "../lib/confetti";
-import { API } from "../lib/api";
+import { API, apiFetch } from "../lib/api";
 
 // kind: song (gaana) / story (📖 kahani) / podcast (🎧)
 export type Song = { videoId: string; title: string; channel: string; thumbnail: string; duration?: number; kind?: string };
@@ -167,7 +167,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
     playRef.current = null;
     const pos = Number(playerRef.current?.getCurrentTime?.() ?? 0);
     const listened = ended ? cur.duration || pos : pos;
-    fetch(`${API}/api/plays/${cur.id}/finish`, {
+    apiFetch(`${API}/api/plays/${cur.id}/finish`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ listened, ended }),
@@ -178,7 +178,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
   // Naya gaana database mein likho (face/chat wale; Live wale backend khud likhta hai)
   async function logPlay(s: Song, m: string, q: string | null): Promise<number | null> {
     try {
-      const r = await fetch(`${API}/api/plays`, {
+      const r = await apiFetch(`${API}/api/plays`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...s, mood: m, query: q, source: q ? "chat" : "face" }),
@@ -207,7 +207,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
         // 1) Backend se gaane: query ho toh usse, warna mood se
         let url = `${API}/api/songs?mood=${m}`;
         if (q) url += `&q=${encodeURIComponent(q)}`;
-        const res = await fetch(url);
+        const res = await apiFetch(url);
         if (!res.ok) throw new Error(`Backend error ${res.status}`);
         const data: { songs: Song[] } = await res.json();
 
@@ -342,7 +342,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
     const vid = song.videoId;
     confetti(from?.x, from?.y);
     setLiked(vid);
-    fetch(`${API}/api/plays/${cur.id}/like`, { method: "POST" })
+    apiFetch(`${API}/api/plays/${cur.id}/like`, { method: "POST" })
       .then((r) => r.json())
       .then((j) => setToast(`❤️ "${(j.title ?? "Ye gaana").slice(0, 40)}" favourites mein`))
       .catch(() => {

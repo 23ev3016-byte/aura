@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { API } from "../lib/api";
+import { API, apiFetch, withToken } from "../lib/api";
 
 
 export type VoiceNote = { id: number; from: string; occasion: string; ai?: boolean };
@@ -32,7 +32,7 @@ function day(ts: number) {
 }
 
 export function noteUrl(id: number) {
-  return `${API}/api/voice-notes/${id}/audio`;
+  return withToken(`${API}/api/voice-notes/${id}/audio`); // <audio> header nahi bhejta
 }
 
 const btn: React.CSSProperties = {
@@ -63,7 +63,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
 
   async function load() {
     try {
-      const r = await fetch(`${API}/api/voice-notes`);
+      const r = await apiFetch(`${API}/api/voice-notes`);
       setNotes((await r.json()).notes ?? []);
     } catch {
       /* backend band ho toh list khaali */
@@ -115,7 +115,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
     fd.append("from_name", from.trim());
     fd.append("occasion", occasion);
     try {
-      const r = await fetch(`${API}/api/voice-notes`, { method: "POST", body: fd });
+      const r = await apiFetch(`${API}/api/voice-notes`, { method: "POST", body: fd });
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail ?? `Error ${r.status}`);
       setMsg(j.transcript ? `✅ Save ho gaya. Aura ne suna: "${j.transcript}"` : "✅ Save ho gaya (text nahi ban paaya)");
@@ -132,7 +132,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
 
   async function remove(n: FullNote) {
     if (!window.confirm(`${n.from_name} ka ye voice note hata dein?`)) return;
-    await fetch(`${API}/api/voice-notes/${n.id}`, { method: "DELETE" });
+    await apiFetch(`${API}/api/voice-notes/${n.id}`, { method: "DELETE" });
     load();
   }
 
@@ -146,7 +146,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
     fd.append("zip", z, z.name);
     fd.append("from_name", aiFrom.trim() || "Mummy");
     try {
-      const r = await fetch(`${API}/api/voice-notes/import-ai`, { method: "POST", body: fd });
+      const r = await apiFetch(`${API}/api/voice-notes/import-ai`, { method: "POST", body: fd });
       const j = await r.json();
       if (!r.ok) throw new Error(j.detail ?? `Error ${r.status}`);
       setMsg(`✅ ${j.added} AI clips aa gayi (🤖 label ke saath)`);
@@ -162,7 +162,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
 
   async function removeAllAi() {
     if (!window.confirm(`Saari ${aiNotes.length} AI aawaz wali clips hamesha ke liye hata dein?`)) return;
-    await fetch(`${API}/api/voice-notes/ai`, { method: "DELETE" });
+    await apiFetch(`${API}/api/voice-notes/ai`, { method: "DELETE" });
     setMsg("🗑️ AI aawaz ki saari clips hata di");
     load();
   }
@@ -197,7 +197,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
           preload="none"
           onPlay={() => {
             // Suna → "NEW" hatao
-            if (!n.play_count) fetch(`${API}/api/voice-notes/${n.id}/played`, { method: "POST" }).then(load);
+            if (!n.play_count) apiFetch(`${API}/api/voice-notes/${n.id}/played`, { method: "POST" }).then(load);
           }}
         />
         <button onClick={() => remove(n)} style={{ ...btn, background: "transparent", border: "1px solid var(--line)", color: "#f87171" }}>

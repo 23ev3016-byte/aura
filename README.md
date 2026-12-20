@@ -29,6 +29,31 @@ Open http://localhost:5173 and allow the camera and microphone.
 
 To point the frontend at another backend address, copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_API_URL`. Also add the frontend's address to `ALLOWED_ORIGINS` in `backend/.env`.
 
+## Login and multiple users
+
+Aura runs in one of two modes:
+
+- **Local mode** (default, `GOOGLE_CLIENT_ID` empty): one user and no login. The app works as it always has on your laptop.
+- **Google mode** (`GOOGLE_CLIENT_ID` set): everyone signs in with Google, and each person gets separate memories, songs, contacts, voice notes and conversations. One user can never see another user's data.
+
+To turn on Google mode:
+1. In Google Cloud Console, go to **APIs & Services → Credentials → Create credentials → OAuth client ID** and choose **Web application**.
+2. Under **Authorized JavaScript origins**, add `http://localhost:5173` (and later your deployed frontend address).
+3. In `backend/.env`, set `GOOGLE_CLIENT_ID=<the client id>` and `OWNER_EMAIL=<your Google email>`.
+   The owner's account receives all data saved before multi-user support was added.
+4. Restart the backend. The app now shows a "Sign in with Google" screen.
+
+When the backend starts for the first time after this update, it adds a `user_id` to every table and gives all old data to the owner (user #1). Take a backup of `backend/data/aura.db` before that first start.
+
+## Tests
+
+```powershell
+cd backend
+pip install -r requirements-dev.txt
+.venv\Scripts\python -m pytest -q
+```
+The tests use their own temporary database and never call Gemini, YouTube or Groq.
+
 ## Features you can try
 
 | Where | Try this |

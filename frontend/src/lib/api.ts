@@ -1,4 +1,44 @@
-// 🔗 Backend ka address — sirf yahin. Phone / deploy ke liye frontend/.env mein VITE_API_URL badlo.
+// 🔗 Backend ka address — sirf yahin. Phone / deploy ke liye frontend/.env.local mein VITE_API_URL badlo.
 export const API = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 // WebSocket: http → ws, https → wss
 export const WS_API = API.replace(/^http/, "ws");
+
+// 👤 Login token (Google login ke baad backend deta hai). Local mode mein khaali rehta hai.
+const TOKEN_KEY = "aura_token";
+
+export function getToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setToken(token: string | null) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    /* private mode: is tab tak hi login rahega */
+  }
+}
+
+// <audio src> aur WebSocket header nahi bhej sakte → token URL mein
+export function withToken(url: string): string {
+  const t = getToken();
+  if (!t) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(t)}`;
+}
+
+// Har backend call isi se: token apne aap lagta hai. 401 = login khatam → login screen
+export async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  const t = getToken();
+  if (t) headers.set("Authorization", `Bearer ${t}`);
+  const res = await fetch(url, { ...init, headers });
+  if (res.status === 401) {
+    setToken(null);
+    window.dispatchEvent(new Event("aura-logout"));
+  }
+  return res;
+}

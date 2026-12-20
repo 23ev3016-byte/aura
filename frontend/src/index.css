@@ -141,6 +141,22 @@ input::placeholder {
   text-align: right;
 }
 
+/* 👤 Login wala user (sirf Google mode) */
+.account-chip {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--text);
+  font-weight: 600;
+}
+.account-chip img {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+
 /* ---------- Tabs ---------- */
 .aura-tabs {
   display: flex;
