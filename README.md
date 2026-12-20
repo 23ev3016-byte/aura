@@ -99,6 +99,7 @@ npm test
 | 🏡 Home Mode | For when you miss home. Tap the **🏡 Home Mode** tile, show the 🤙 "call me" hand sign (gestures on), air-write **ghar / home / maa**, or just tell Aura "ghar ki yaad aa rahi hai". Inside: 🎙️ a family voice note, 📖 a new story read aloud, 💪 one hausla line, 🌍 something new from "on this day" on Wikipedia (with the source link), 📞 one-tap call home, 🎵 songs. |
 | 🎨 Fun | Emoji, colours, doodles, photo OCR (lyrics or playlists) with **📸 Camera se padho** for live capture, air-writing, hand gestures, and 📳 shake the phone for the next song. One camera stream is shared by everything; the mood camera has an on/off switch. |
 | 👨‍👩‍👦 Apne log | Contacts (.vcf import), call or WhatsApp card, family voice notes, AI voice clips (labelled). AI clips need a recorded **🤝 Ijaazat (consent)** from that person first; a switch turns them off any time, and **🚫 Ijaazat wapas** deletes them. |
+| 🏠 Home → 🌈 Mood safar | Pick how you feel now and where you want to go (khushi, sukoon / neend, focus, josh). Songs change step by step, e.g. Dard → Sukoon → Ummeed → Muskaan → Khushi, with a progress bar on every tab. Or say "dheere dheere mood theek karo" / "neend ke liye sukoon wale gaane" to Aura. |
 | 🏠 Home → 📰 Khabrein | Real headlines from Google News: pick a topic (Aaj, Desh, Duniya, Khel, Tech, Bollywood...), switch हिं / EN, tap a headline for the full story, or 🔊 Suno to hear the top 3. Or just ask Aura "aaj ki khabar sunao" / "cricket ki news" in Live or the chat box. When your mood looks low, sad and violent headlines are hidden. |
 | 🧠 Yaadein → 📈 Mood ka safar | A graph of how your mood went day by day (7 / 14 / 30 days): 😊 khush, 😌 shaant, 😔 bhaari moments, counted from songs and chats whose mood was known. Hover or tab onto a day for its numbers; **🔢 Table** shows the same data as a table. |
 | 🧠 Yaadein | What Aura remembers. Add, edit or delete facts, download all your data as JSON, or tap **Sab bhool jao** to wipe memories and history. |
@@ -212,3 +213,11 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] Long-press the icon (Android): shortcuts Aura Live and Apne log.
 - [ ] Turn on airplane mode and open Aura: the offline page shows with 📞 14416 and 🚨 112 buttons.
 - [ ] ✕ on the card hides it for good on that phone.
+
+## Manual test checklist (mood journey)
+
+- [ ] Home → 🌈 Mood safar: pick 😢 Udaas and 😊 Khushi → Safar shuru. Aura says the intro, the bar shows 💧 Dard highlighted, the player label says "🌈 💧 Dard (1/5)".
+- [ ] When the song ends (or ⏭), the next stage starts with its own line; after the last one the bar says "✨ Safar poora!".
+- [ ] ✕ Roko stops the journey; the current song keeps playing.
+- [ ] Chat: "bahut udaas hoon, dheere dheere mood theek karo" → a journey to Khushi starts. "neend nahi aa rahi" → journey to Neend.
+- [ ] Asking for a specific song in the middle stops the journey.

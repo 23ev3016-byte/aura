@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { NewsResult } from "./NewsPanel";
+import type { JourneyPlan } from "../lib/journey";
 import { LiveClient } from "../lib/liveClient";
 import type { LiveEvent } from "../lib/liveClient";
 import { WakeClient } from "../lib/wakeClient";
@@ -30,6 +31,7 @@ type Props = {
   onBriefingFailed?: (b: BriefingReq) => void; // 🛟 Live na chala → App bina Live ke briefing sunaye
   onOpenHome?: () => void; // 🏠 Aura ne Home Mode khola
   onNews?: (n: NewsResult) => void; // 📰 asli headlines screen par
+  onJourney?: (p: JourneyPlan) => void; // 🌈 mood safar
 };
 type Line = { from: "you" | "aura"; text: string };
 
@@ -63,7 +65,7 @@ function playDing() {
   }
 }
 
-export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews }: Props) {
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews, onJourney }: Props) {
   const onFailRef = useRef(onBriefingFailed);
   onFailRef.current = onBriefingFailed;
   const pendingBriefingRef = useRef<BriefingReq | null>(null); // briefing shuru hui par Live abhi juda nahi
@@ -92,6 +94,8 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   onHomeRef.current = onOpenHome;
   const onNewsRef = useRef(onNews);
   onNewsRef.current = onNews;
+  const onJourneyRef = useRef(onJourney);
+  onJourneyRef.current = onJourney;
   const newTurnRef = useRef({ you: true, aura: true });
 
   const modeRef = useRef<Mode>("off");
@@ -303,6 +307,10 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         break;
       case "helpline":
         setHelpline(true);
+        break;
+      case "journey":
+        onJourneyRef.current?.(e.plan); // 🌈 player padaav-dar-padaav chalayega
+        resetSleepTimer();
         break;
       case "news":
         onNewsRef.current?.({ label: e.label, items: e.items }); // 📰

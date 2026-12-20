@@ -1,4 +1,5 @@
 import asyncio
+import journey
 import news
 import quota
 import copy
@@ -177,6 +178,21 @@ TOOLS = [
                                          description="play = the real recording, read = you read the exact words"),
                 },
                 required=["id"],
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="start_journey",
+            description=("Start a mood journey: songs that move step by step from how the user feels now to where they "
+                         "want to be (e.g. sad → happy: Dard → Sukoon → Ummeed → Muskaan → Khushi). Use when the user "
+                         "asks to slowly lift their mood, calm down / sleep, focus, or get energy, or agrees to it."),
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={
+                    "start": types.Schema(type="STRING", description="How they feel now: sad, angry, fear, tired, neutral, happy"),
+                    "goal": types.Schema(type="STRING", description=(
+                        "Where to go: happy (feel better / cheer up), calm (relax, sleep), focus (study, work), energy (gym, josh)")),
+                },
+                required=["goal"],
             ),
         ),
         types.FunctionDeclaration(
@@ -419,6 +435,12 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                                           "note": "It starts right after you finish speaking. Say just one short line."}
                             else:
                                 result = {"error": "No usable voice note with that id (AI voices need consent and must be switched on)."}
+                        elif fc.name == "start_journey":
+                            jp = journey.plan(args.get("start"), args.get("goal"))
+                            await ws.send_json({"type": "journey", "plan": jp})
+                            result = {"started": True, "steps": [st["label"] for st in jp["steps"]],
+                                      "note": "Say ONE short warm line about the journey (the first song starts after you). "
+                                              "Do not call play_song now."}
                         elif fc.name == "get_news":
                             topic = args.get("topic") or "top"
                             items = await news.headlines(topic, args.get("lang") or "hi", 6,

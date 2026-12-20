@@ -12,6 +12,8 @@ import AuroraBg from "./components/AuroraBg";
 import HomeDashboard from "./components/HomeDashboard";
 import NewsPanel, { NewsCard } from "./components/NewsPanel";
 import InstallCard from "./components/InstallCard";
+import JourneyPanel, { JourneyBar } from "./components/JourneyPanel";
+import type { JourneyPlan, JourneyProgress, JourneyRequest } from "./lib/journey";
 import type { NewsResult } from "./components/NewsPanel";
 import HomeMode from "./components/HomeMode";
 import WakeTrainer from "./components/WakeTrainer";
@@ -112,6 +114,17 @@ function App({ account, onLogout }: AppProps) {
   }, [theme]);
   const [callCard, setCallCard] = useState<Contact | null>(null);
   const [newsCard, setNewsCard] = useState<NewsResult | null>(null); // 📰 chat / Live ki khabrein
+  const [journeyReq, setJourneyReq] = useState<JourneyRequest | null>(null); // 🌈 player ko naya safar
+  const [journeyProg, setJourneyProg] = useState<JourneyProgress>(null); // 🌈 kaunsa padaav
+  const startJourney = useCallback((plan: JourneyPlan, say?: string, silent?: boolean) => {
+    setJourneyReq({ id: Date.now(), plan, say, silent });
+  }, []);
+  const stopJourney = useCallback(() => {
+    setJourneyProg((p) => {
+      if (p && !p.done) setJourneyReq({ id: Date.now(), plan: { ...p.plan, steps: [] } }); // player ko bolo: band
+      return null;
+    });
+  }, []);
   const [helpline, setHelpline] = useState(false); // ❤️ crisis: har tab par dikhe
   // 🎙️ Family voice note: pehle "pending" (Aura bol rahi ho toh ruko), phir "playing"
   const [pendingNote, setPendingNote] = useState<VoiceNote | null>(null);
@@ -212,6 +225,10 @@ function App({ account, onLogout }: AppProps) {
     if (r.call) setCallCard(r.call); // 📞 call card
     if (r.open_home) setHomeOpen(true); // 🏠 "ghar ki yaad aa rahi hai" → Home Mode
     if (r.news) setNewsCard(r.news); // 📰 headlines + links screen par
+    if (r.journey) {
+      startJourney(r.journey, r.reply); // 🌈 jawab + pehla padaav player bolega
+      return;
+    }
     if (r.voice_note) {
       // Pehle Aura ka jawab, phir apno ki aawaz
       const note = r.voice_note;
@@ -224,7 +241,7 @@ function App({ account, onLogout }: AppProps) {
       return;
     }
     setRequest({ id: Date.now(), query: r.song_query, reply: r.reply, mood: r.mood, song: r.song, playId: r.play_id });
-  }, []);
+  }, [startJourney]);
 
   function stopNote() {
     noteAudioRef.current?.pause();
@@ -482,6 +499,7 @@ function App({ account, onLogout }: AppProps) {
         )}
         {callCard && <CallCard contact={callCard} onClose={() => setCallCard(null)} />}
         {newsCard && <NewsCard news={newsCard} onClose={() => setNewsCard(null)} />}
+        {journeyProg && <JourneyBar progress={journeyProg} onStop={stopJourney} />}
         {/* 🔔 Naya family message: ▶ Suno / 📖 Padho */}
         <NewNoteBanner refresh={newNotes} onPlay={setPendingNote} />
         {tourOpen && <FirstRunTour onDone={finishTour} onGoto={(t) => setTab(t as Tab)} />}
@@ -512,6 +530,7 @@ function App({ account, onLogout }: AppProps) {
         <InstallCard />
         <HomeDashboard mood={mood} newNotes={newNotes} onGoto={setTab} onPlayFavourites={playFavourites} onOpenHome={openHome} />
         <DailyCard onStart={handleBriefing} liveBusy={liveMode === "awake" || liveMode === "waking"} />
+        <JourneyPanel mood={mood} onStart={(p) => startJourney(p)} />
         <NewsPanel gentle={mood === "sad" || mood === "angry" || mood === "fear"} />
         <div className="glass" style={{ margin: "18px 0 0", padding: 16 }}>
           <div style={{ fontWeight: 700, marginBottom: 10, color: "var(--text-dim)" }}>📷 Mood camera</div>
@@ -538,6 +557,7 @@ function App({ account, onLogout }: AppProps) {
           onBriefingFailed={runFallbackBriefing}
           onOpenHome={openHome}
           onNews={setNewsCard}
+          onJourney={(p) => startJourney(p, undefined, true)}
         />
         {/* 💬 Backup: Live na chale (ya mic/wake word fail) tab bhi type/mic se baat (Hard Rule 1) */}
         <AuraChat faceMood={mood} onResult={handleChat} />
@@ -571,7 +591,7 @@ function App({ account, onLogout }: AppProps) {
         />
       )}
       {gesturesOn && <GestureControl onAction={handleGesture} />}
-      <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} />
+      <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} journey={journeyReq} onJourney={setJourneyProg} />
     </main>
   );
 }

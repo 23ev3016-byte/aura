@@ -4,6 +4,7 @@ import type { Song } from "./MusicPlayer";
 import type { Contact } from "./HomePanel";
 import type { VoiceNote } from "./VoiceNotes";
 import type { NewsResult } from "./NewsPanel";
+import type { JourneyPlan } from "../lib/journey";
 import { API, apiFetch, errorText } from "../lib/api";
 
 
@@ -21,6 +22,7 @@ export type ChatResult = {
   voice_note?: VoiceNote; // "haan sunao" → family voice note
   open_home?: boolean; // 🏠 Home Mode kholo
   news?: NewsResult; // 📰 asli headlines
+  journey?: JourneyPlan; // 🌈 mood safar
 };
 
 type Msg = { from: "you" | "aura"; text: string };

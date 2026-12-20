@@ -60,6 +60,12 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - read_voice_note: the #id of a family voice note whose words the user wants READ to them ("padho",
   "padh ke sunao", "kya likha hai"). The app puts the exact words into your reply, so just write one short
   intro line. Otherwise 0.
+- journey_goal: if the user wants a "mood journey" / to slowly feel better / calm down to sleep / get focused /
+  get energy through a series of songs (or agrees when you offer it): happy, calm, focus or energy
+  ("mood theek karo" / feel better / cheer up = happy; sleep / neend / relax = calm; padhai = focus;
+  gym / josh = energy). Then set
+  journey_start to how they feel now (sad, angry, fear, tired, neutral, happy), play_music = false, and reply
+  with one warm line; the app plays the songs step by step. Otherwise leave both empty.
 - news_topic: if the user asks for news / khabar / headlines, put the topic here: "top" for general news, or
   india, world, sports, tech, business, entertainment, science, health, or a search word ("cricket").
   The app fetches the REAL headlines and puts them in your reply, so never invent news yourself; write
@@ -117,6 +123,8 @@ SCHEMA = {
         "read_voice_note": {"type": "INTEGER"},
         "open_home_mode": {"type": "BOOLEAN"},
         "news_topic": {"type": "STRING"},
+        "journey_goal": {"type": "STRING"},
+        "journey_start": {"type": "STRING"},
     },
     "required": ["reply", "language", "mood", "song_query", "play_music", "play_favourites", "crisis"],
 }

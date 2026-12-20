@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { JourneyPlan, JourneyProgress, JourneyRequest } from "../lib/journey";
 import type { Emotion } from "../lib/emotionModel";
 import { djLine, speak } from "../lib/djVoice";
 import { confetti } from "../lib/confetti";
@@ -57,15 +58,21 @@ type Props = {
   request: ChatRequest | null;
   control: ControlCmd | null;
   duck: DuckState;
+  journey?: JourneyRequest | null; // 🌈 mood safar
+  onJourney?: (p: JourneyProgress) => void;
 };
 
-export default function MusicPlayer({ mood, request, control, duck }: Props) {
+export default function MusicPlayer({ mood, request, control, duck, journey, onJourney }: Props) {
   const holderRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const moodRef = useRef(mood);
   moodRef.current = mood;
   const playedRef = useRef<Set<string>>(new Set());
   const queryRef = useRef<string | null>(null); // chat/Live se aayi query (yaad rahegi)
+  // 🌈 Safar: kaunsa padaav (i), us padaav mein kitne gaane baj chuke (n)
+  const journeyRef = useRef<{ plan: JourneyPlan; i: number; n: number } | null>(null);
+  const onJourneyRef = useRef(onJourney);
+  onJourneyRef.current = onJourney;
 
   const baseVolRef = useRef(100); // user ka chuna hua volume (ducking ke baad yahin wapas)
   const duckRef = useRef(duck);
@@ -191,8 +198,30 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
   }
 
   async function playNext(say?: string, silent = false, given?: { song: Song; playId?: number }) {
-    const m = moodRef.current ?? "neutral";
-    const q = queryRef.current;
+    let m: Emotion = moodRef.current ?? "neutral";
+    let q = queryRef.current;
+    let stepLabel: string | null = null;
+    const j = given ? null : journeyRef.current;
+    if (j && j.i >= j.plan.steps.length) {
+      // 🌈 Safar poora → aakhri padaav ki vibe chalti rahe
+      journeyRef.current = null;
+      onJourneyRef.current?.({ plan: j.plan, step: j.plan.steps.length - 1, done: true });
+      if (!say && !silent) say = `Safar poora hua, ${j.plan.steps[j.plan.steps.length - 1].label} tak pahunch gaye. Ab yahi vibe chalti rahegi.`;
+    } else if (j) {
+      const st = j.plan.steps[j.i];
+      q = st.query;
+      m = st.mood;
+      queryRef.current = st.query;
+      setChatMode(true);
+      stepLabel = `🌈 ${st.emoji} ${st.label} (${j.i + 1}/${j.plan.steps.length})`;
+      if (j.n === 0 && !say) say = st.say; // naya padaav → Aura ki ek line
+      onJourneyRef.current?.({ plan: j.plan, step: j.i, done: false });
+      j.n += 1;
+      if (j.n >= j.plan.per_stage) {
+        j.i += 1;
+        j.n = 0;
+      }
+    }
     setLoading(true);
     setError(null);
     finishCurrent(); // pichla gaana jitna suna, utna save
@@ -224,7 +253,7 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
       kindRef.current = next.kind ?? "song";
       const kindTag = KIND_ICON[kindRef.current];
       // Title neeche alag dikhta hai → yahan sirf "kis liye" (pehle "Podcast: <title>" do baar aata tha)
-      setLabel(kindTag ?? (q ? `"${q}"` : `${m} mood`));
+      setLabel(kindTag ?? stepLabel ?? (q ? `"${q}"` : `${m} mood`));
 
       // 3) DJ bole (Live mode mein chup, kyunki Aura khud bol rahi hai)
       playerRef.current?.pauseVideo?.();
@@ -270,11 +299,32 @@ export default function MusicPlayer({ mood, request, control, duck }: Props) {
   const reqId = request?.id;
   useEffect(() => {
     if (!request) return;
+    if (journeyRef.current) {
+      // Naya gaana maanga → safar ruk gaya
+      onJourneyRef.current?.(null);
+      journeyRef.current = null;
+    }
     queryRef.current = request.query;
     setChatMode(true);
     playNext(request.reply, request.silent, request.song ? { song: request.song, playId: request.playId } : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reqId]);
+
+  // 🌈 Naya safar shuru
+  const journeyId = journey?.id;
+  useEffect(() => {
+    if (!journey) return;
+    if (!journey.plan.steps.length) {
+      // ✕ Roko (khaali plan) → safar band, gaana chalta rahe
+      journeyRef.current = null;
+      onJourneyRef.current?.(null);
+      return;
+    }
+    journeyRef.current = { plan: journey.plan, i: 0, n: 0 };
+    const first = journey.plan.steps[0].say;
+    playNext(journey.silent ? undefined : `${journey.say ?? journey.plan.intro} ${first}`, journey.silent);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journeyId]);
 
   // Live se music control (pause/resume/next/volume)
   const ctrlId = control?.id;

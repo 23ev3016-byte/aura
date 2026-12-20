@@ -28,6 +28,8 @@ from live import router as live_router
 from memory import log_play
 from memory import router as memory_router
 from moodlog import router as mood_router
+import journey
+from journey import router as journey_router
 import news
 from news import router as news_router
 from music import MusicError, pick_media, pick_song, search_songs
@@ -133,6 +135,13 @@ async def chat(body: ChatIn):
         raise HTTPException(502, f"Gemini error: {e.response.text[:300]}")
     if out.get("crisis"):
         return out  # mushkil waqt mein gaana nahi ❤️
+    goal = (out.pop("journey_goal", None) or "").strip()
+    start = (out.pop("journey_start", None) or "").strip()
+    if goal:
+        # 🌈 Gaane player khud padaav-dar-padaav chalayega
+        out["journey"] = journey.plan(start or out.get("mood") or body.face_mood, goal)
+        out["play_music"] = out["play_favourites"] = False
+        return out
     topic = (out.pop("news_topic", None) or "").strip()
     if topic:
         # 📰 Asli headlines, Gemini ki apni nahi. Bhaari mood → dukh wali khabrein hata do
@@ -186,6 +195,7 @@ app.include_router(wake_voice_router)  # 🎯 "Hey Aura" apni aawaz mein
 app.include_router(memory_router)
 app.include_router(mood_router)  # 📈 mood history graph
 app.include_router(news_router)  # 📰 khabrein (Google News RSS)
+app.include_router(journey_router)  # 🌈 mood safar
 app.include_router(voice_router)  # 🎙️ family voice notes
 app.include_router(daily_router)  # 🌅 morning / 🌙 night mode
 app.include_router(home_router)  # 🏠 Home Mode: kahani / hausla / kuch naya jaano
