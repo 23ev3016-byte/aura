@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import RichText from "./RichText";
 import type { Emotion } from "../lib/emotionModel";
 import type { Song } from "./MusicPlayer";
 import type { Contact } from "./HomePanel";
@@ -28,7 +29,9 @@ export type ChatResult = {
 
 type Msg = { from: "you" | "aura"; text: string };
 
-type Props = { faceMood: Emotion | null; onResult: (r: ChatResult) => void };
+type Props = { faceMood: Emotion | null; onResult: (r: ChatResult, silent?: boolean) => void };
+
+const VOICE_KEY = "aura.chatVoice";
 
 const pill: React.CSSProperties = {
   padding: "10px 16px", borderRadius: 999, border: "none",
@@ -39,11 +42,20 @@ export default function AuraChat({ faceMood, onResult }: Props) {
   const [text, setText] = useState("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
+  // 🔇 Chat box ka jawab padha jaata hai; bolna sirf jab user 🔊 on kare (yaad rehta hai)
+  const [voice, setVoice] = useState(() => localStorage.getItem(VOICE_KEY) === "1");
+  const listRef = useRef<HTMLDivElement | null>(null);
   const [recording, setRecording] = useState(false);
   const recRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
   const addMsg = (m: Msg) => setMsgs((prev) => [...prev, m]);
+
+  // Naya message aaya → neeche scroll
+  useEffect(() => {
+    const el = listRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [msgs, busy]);
 
   // Text → Gemini (DJ ka dimaag)
   async function send(t: string) {
@@ -56,12 +68,12 @@ export default function AuraChat({ faceMood, onResult }: Props) {
       const res = await apiFetch(`${API}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: clean, face_mood: faceMood }),
+        body: JSON.stringify({ text: clean, face_mood: faceMood, typed: true }),
       });
       if (!res.ok) throw new Error(await errorText(res, "Chat error"));
       const r: ChatResult = await res.json();
       addMsg({ from: "aura", text: r.reply });
-      onResult(r);
+      onResult(r, !voice);
     } catch (e) {
       addMsg({ from: "aura", text: "❌ " + (e instanceof Error ? e.message : String(e)) });
     } finally {
@@ -110,10 +122,25 @@ export default function AuraChat({ faceMood, onResult }: Props) {
 
   return (
     <section className="glass" style={{ maxWidth: 760, margin: "18px auto 0", textAlign: "left", padding: 16 }}>
-      <h3 style={{ margin: "0 0 4px" }}>💬 Chat</h3>
-      <p style={{ margin: "0 0 12px", opacity: 0.7, fontSize: 13 }}>Type or tap 🎤. Works even if Live is down.</p>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <h3 style={{ margin: 0, flex: 1 }}>💬 Chat</h3>
+        <button
+          type="button"
+          className="chip"
+          aria-pressed={voice}
+          title={voice ? "Aura reads replies aloud" : "Replies are text only"}
+          onClick={() => {
+            const v = !voice;
+            setVoice(v);
+            localStorage.setItem(VOICE_KEY, v ? "1" : "0");
+          }}
+        >
+          {voice ? "🔊 Voice on" : "🔇 Text only"}
+        </button>
+      </div>
+      <p style={{ margin: "4px 0 12px", opacity: 0.7, fontSize: 13 }}>Ask anything, or name a song to play it.</p>
 
-      <div style={{ maxHeight: 260, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
+      <div ref={listRef} style={{ maxHeight: 380, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
         {msgs.map((m, i) => (
           <div
             key={i}
@@ -121,10 +148,10 @@ export default function AuraChat({ faceMood, onResult }: Props) {
               alignSelf: m.from === "you" ? "flex-end" : "flex-start",
               background: m.from === "you" ? "var(--accent)" : "var(--chip)",
               color: m.from === "you" ? "#111" : "var(--text)",
-              padding: "8px 12px", borderRadius: 14, maxWidth: "80%",
+              padding: "8px 12px", borderRadius: 14, maxWidth: "85%", lineHeight: 1.45,
             }}
           >
-            {m.text}
+            {m.from === "aura" ? <RichText text={m.text} /> : m.text}
           </div>
         ))}
         {busy && <div style={{ opacity: 0.6 }}>✨ Thinking…</div>}

@@ -23,15 +23,17 @@ load_dotenv(Path(__file__).parent / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 # ⚡ Speed (20 Dec 2026 naapa): flash-latest ~5s (kabhi busy 503), 3.5-flash-lite ~1.5s, 3.6-flash ~12-15s
 # Hedged: pehla model 4 sec mein na bole toh agla saath mein; jo pehle aaye (gemini.hedged)
-MODELS = ["gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-3.6-flash"]
-HEDGE_SEC = 4.0
+# ⚡ 21 Dec naapa: 3.5-flash-lite ~1.5 s; flash-latest aksar busy (503) / quota khatam (429); 3.6-flash ~25 s → hata diya
+MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
+HEDGE_SEC = 2.5
 # ⚡ Chhote inputs (emoji / rang / gesture / doodle): tez model pehle
 FAST_MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
 FAST_HEDGE_SEC = 3.0
 CALL_TIMEOUT = 20
 
 SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
-- Reply in the SAME language and script the user used (English, Hindi, Hinglish, Bhojpuri, Tamil...). If unclear, use English.
+- Reply in the SAME language and script as the user's CURRENT message (English message → English reply;
+  Hindi / Hinglish / Tamil... → the same). If unclear, use English.
 - Keep replies short (1-3 sentences), natural and spoken-style, because they will be read aloud.
   (Exception: a story you tell yourself.)
 - Work out the user's mood mainly from their words. The camera face mood is only a hint and can be wrong.
@@ -41,6 +43,10 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - You are completely devoted to the user: always on their side, eager to help, you remember what they like.
 - song_query: a short YouTube search phrase for songs that fit what the user asked for or needs right now.
   Default to Hindi/Bollywood unless the user asks for something else.
+- exact_song: true when the user names ONE specific song (by title, or title + artist / film), e.g.
+  "play Kesariya", "Tum Hi Ho bajao", "Shape of You". Then song_query = "<exact title> <artist>" (add the
+  artist if you are sure), play_music = true, and your reply just confirms in a few words. False for an
+  artist, mood or genre ("Arijit ke gaane", "sad songs").
 - play_kind: "story" or "podcast" when the user asks to play a known story/series/audiobook or a podcast
   from YouTube (then song_query = YouTube search for it, and play_music = true). Otherwise "song".
 - Stories you tell yourself: if the user just says "kahani sunao", write a short original story right in
@@ -92,6 +98,18 @@ MEMORY (you remember the user across conversations):
   ("Kal tum interview ko lekar tense the, kaisa gaya?"). Never invent past events that aren't there.
 """
 
+# 💬 Chat box (likh ke): jawab padha jaata hai, bola nahi → ChatGPT jaisa poora jawab
+TYPED_MODE = """
+CHAT WINDOW MODE (this overrides the length rules above): the user is typing and READS your reply; it is
+NOT spoken. Be a helpful, knowledgeable assistant like ChatGPT, and still a warm friend:
+- Answer any everyday question (facts, how-to, study help, advice, recipes, coding, maths, translations)
+  completely and accurately. If you are not sure, say so; never make things up.
+- Length: greetings and commands → one short line. Real questions → as long as needed (usually 40-200
+  words; longer only if asked). Use short paragraphs, "- " bullet lists or numbered steps, and **bold**
+  for key words when it helps. No headings, no tables.
+- Music: only play when asked or clearly needed (same rules as above); never ask a music question at the end.
+"""
+
 SCHEMA = {
     "type": "OBJECT",
     "properties": {
@@ -102,6 +120,7 @@ SCHEMA = {
             "enum": ["happy", "neutral", "sad", "surprise", "angry", "fear", "disgust", "contempt"],
         },
         "song_query": {"type": "STRING"},
+        "exact_song": {"type": "BOOLEAN"},
         "play_music": {"type": "BOOLEAN"},
         "play_kind": {"type": "STRING", "enum": ["song", "story", "podcast"]},
         "play_favourites": {"type": "BOOLEAN"},
@@ -135,9 +154,11 @@ SCHEMA = {
 
 def _past_context(text: str) -> str:
     """Haal ki 3 baatcheet + is message se judi 3 purani baatcheet (hybrid search)."""
-    recent = recent_sessions(3)
+    recent = recent_sessions(4)
     try:
-        related = [r for r in search_sessions(text, 3) if r not in recent]
+        # ⚡ Sab baatcheet pehle se "recent" mein (3 ya kam) → search (embedding call) ki zaroorat nahi
+        related = [r for r in search_sessions(text, 3) if r not in recent] if len(recent) > 3 else []
+        recent = recent[-3:] if len(recent) > 3 else recent
     except Exception as e:
         print(f"[recall] search fail: {e}")
         related = []
@@ -147,10 +168,11 @@ def _past_context(text: str) -> str:
     return out
 
 
-def _call(model: str, user_msg: str, past: str, checkins: str) -> dict:
+def _call(model: str, user_msg: str, past: str, checkins: str, typed: bool = False) -> dict:
     # Har message par taazi yaadein
     system = (
         SYSTEM
+        + (TYPED_MODE if typed else "")
         + f"\nNOW: {now_text()} (use this to turn 'kal', 'parso' etc. into real dates)"
         + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context() + past + checkins
     )
@@ -226,7 +248,7 @@ def _remember_chat(text: str, reply: str) -> None:
         threading.Thread(target=flush_chat, args=(uid(), upto), daemon=True).start()
 
 
-def think(text: str, face_mood: str | None = None, fast: bool = False) -> dict:
+def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bool = False) -> dict:
     user_msg = f"User said: {text}\nCamera face mood (hint): {face_mood or 'unknown'}"
     # ⚡ fast: purani baatcheet ka search (embedding call) skip, sirf haal ki 3
     past = ("\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent_sessions(3)) or "(none yet)")) if fast else _past_context(text)
@@ -247,7 +269,7 @@ def think(text: str, face_mood: str | None = None, fast: bool = False) -> dict:
         checkins += "\n\n" + call_note(calls) + " Add it at the end of your reply only if it fits naturally."
     t0 = time.perf_counter()
     try:
-        out, model = hedged(lambda m: _call(m, user_msg, past, checkins), FAST_MODELS if fast else MODELS,
+        out, model = hedged(lambda m: _call(m, user_msg, past, checkins, typed), FAST_MODELS if fast else MODELS,
                             hedge_after=FAST_HEDGE_SEC if fast else HEDGE_SEC, deadline=CALL_TIMEOUT + 5)
     except Exception as e:
         out, model = None, None

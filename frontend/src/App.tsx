@@ -234,11 +234,13 @@ function App({ account, onLogout }: AppProps) {
   }, []);
 
   // Type/mic wala chat: Gemini ka jawab aaya
-  const handleChat = useCallback((r: ChatResult) => {
+  // silent = 💬 chat box "🔇 Text only": jawab screen par hai, bolo mat
+  const handleChat = useCallback((r: ChatResult, silent = false) => {
+    const say = (t: string) => (silent ? Promise.resolve() : speak(t));
     if (r.crisis) {
       // Mushkil waqt mein sirf baat, gaana nahi ❤️ + screen par asli numbers
       setHelpline(true);
-      speak(r.reply);
+      say(r.reply);
       return;
     }
     if (r.call) setCallCard(r.call); // 📞 call card
@@ -246,21 +248,21 @@ function App({ account, onLogout }: AppProps) {
     if (r.open_party) setPartyOpen(true); // 🎉
     if (r.news) setNewsCard(r.news); // 📰 headlines + links screen par
     if (r.journey) {
-      startJourney(r.journey, r.reply); // 🌈 jawab + pehla padaav player bolega
+      startJourney(r.journey, r.reply, silent); // 🌈 jawab + pehla padaav player bolega
       return;
     }
     if (r.voice_note) {
       // Pehle Aura ka jawab, phir apno ki aawaz
       const note = r.voice_note;
-      speak(r.reply).then(() => setPendingNote(note));
+      say(r.reply).then(() => setPendingNote(note));
       return;
     }
     if (!r.song) {
       // Sirf baatcheet: jawab bolo, gaana wahi chalne do
-      speak(r.reply);
+      say(r.reply);
       return;
     }
-    setRequest({ id: Date.now(), query: r.song_query, reply: r.reply, mood: r.mood, song: r.song, playId: r.play_id });
+    setRequest({ id: Date.now(), query: r.song_query, reply: r.reply, mood: r.mood, song: r.song, playId: r.play_id, silent });
   }, [startJourney]);
 
   function stopNote() {

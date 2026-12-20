@@ -143,12 +143,34 @@ async def pick_media(kind: str, query: str) -> dict | None:
     return _fresh_first(items)
 
 
-async def pick_song(query: str, mood: str = "neutral", favourites: bool = False) -> dict | None:
-    """Ek gaana chuno. favourites=True → user ki history se, warna YouTube search se."""
+def _words(s: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9\u0900-\u097f]+", s.lower()) if len(w) > 1]
+
+
+def best_match(songs: list[dict], query: str) -> dict | None:
+    """🎯 "Kesariya bajao" → wahi gaana: query ke sabse zyada shabd title mein; barabar ho toh YouTube ka order.
+    Cover / remix / lofi / slowed tabhi jab maanga ho."""
+    if not songs:
+        return None
+    want = _words(query)
+    extra = {"cover", "remix", "lofi", "slowed", "reverb", "karaoke", "instrumental", "8d", "mashup", "reaction"}
+    def score(i_s):
+        i, s = i_s
+        title = set(_words(s["title"]))
+        hit = sum(1 for w in want if w in title)
+        unwanted = sum(1 for w in extra if w in title and w not in want)
+        return (hit - 2 * unwanted, -i)
+    return max(enumerate(songs), key=score)[1]
+
+
+async def pick_song(query: str, mood: str = "neutral", favourites: bool = False, exact: bool = False) -> dict | None:
+    """Ek gaana chuno. favourites=True → user ki history se; exact=True → wahi naam wala gaana; warna random."""
     if favourites:
         song = _fresh_first(favourite_songs(20))
         if song:
             return song
         # Abhi koi favourite nahi → search par wapas
     songs, _ = await search_songs(mood, query or None)
+    if exact and query:
+        return best_match(songs, query)  # 🎯 jo maanga wahi (haal mein baja ho tab bhi)
     return _fresh_first(songs)

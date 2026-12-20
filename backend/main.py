@@ -115,12 +115,13 @@ class ChatIn(BaseModel):
     face_mood: str | None = None
     fast: bool = False  # ⚡ emoji / rang / gesture jaise chhote inputs
     no_music: bool = False  # gaana pehle hi shuru ho chuka (⚡ quick-song) → sirf jawab
+    typed: bool = False  # 💬 chat box: jawab padha jaata hai → ChatGPT jaisa poora jawab
 
 
 @app.post("/api/chat")
 async def chat(body: ChatIn):
     if not body.text.strip():
-        raise HTTPException(400, "Khaali text")
+        raise HTTPException(400, "Empty text")
     if not quota.take("chat"):
         # Limit khatam ho tab bhi mushkil waqt mein helpline (Hard Rule 5)
         if looks_like_crisis(body.text):
@@ -129,7 +130,7 @@ async def chat(body: ChatIn):
         raise HTTPException(429, quota.message("chat"))
     try:
         t0 = time.perf_counter()
-        out = await run_in_threadpool(think, body.text, body.face_mood, body.fast)
+        out = await run_in_threadpool(think, body.text, body.face_mood, body.fast, body.typed)
         t_brain = time.perf_counter() - t0
     except httpx.HTTPStatusError as e:
         raise HTTPException(502, f"Gemini error: {e.response.text[:300]}")
@@ -166,7 +167,8 @@ async def chat(body: ChatIn):
         if kind in ("story", "podcast"):
             song = await pick_media(kind, out.get("song_query", ""))  # 📖 / 🎧 lambi videos
         else:
-            song = await pick_song(out.get("song_query", ""), out.get("mood", "neutral"), bool(out.get("play_favourites")))
+            song = await pick_song(out.get("song_query", ""), out.get("mood", "neutral"), bool(out.get("play_favourites")),
+                                   exact=bool(out.get("exact_song")))
     except MusicError as e:
         print(f"[music] {e.message}")
         song = None

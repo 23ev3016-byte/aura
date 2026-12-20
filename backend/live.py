@@ -106,6 +106,7 @@ TOOLS = [
                     "query": types.Schema(type="STRING", description="Short YouTube search phrase, e.g. 'soothing hindi acoustic songs'"),
                     "mood": types.Schema(type="STRING", description="User mood: happy, neutral, sad, surprise, angry, fear"),
                     "favourites": types.Schema(type="BOOLEAN", description="True to play from the user's own favourite songs"),
+                    "exact": types.Schema(type="BOOLEAN", description="True when the user named ONE specific song (title, or title + artist); then query = '<title> <artist>'"),
                 },
                 required=["query"],
             ),
@@ -299,7 +300,7 @@ async def _play_song(ws: WebSocket, args: dict, context: str) -> dict:
     query = args.get("query", "")
     mood = args.get("mood", "neutral")
     try:
-        song = await pick_song(query, mood, bool(args.get("favourites")))
+        song = await pick_song(query, mood, bool(args.get("favourites")), exact=bool(args.get("exact")))
     except MusicError as e:
         print(f"[music] {e.message}")
         return {"error": "Music service unavailable right now. Tell the user briefly."}

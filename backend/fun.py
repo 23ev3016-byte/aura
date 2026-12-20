@@ -214,7 +214,7 @@ async def api_playlist_play(sid: int):
         raise HTTPException(404, "Song not in the list")
     q = " ".join(x for x in [r["title"], r["artist"], "song"] if x)
     try:
-        song = await pick_song(q, "neutral")
+        song = await pick_song(q, "neutral", exact=True)  # 🎯 list ka wahi gaana
     except MusicError as e:
         raise HTTPException(e.status, e.message)
     if not song:

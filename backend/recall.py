@@ -218,11 +218,12 @@ def search_sessions(query: str, k: int = 3) -> list[str]:
     u = uid()
     with _conn() as con:
         # 1) Meaning se
-        qv = embed(query)
+        # ⚡ Pehle dekho kuch hai bhi; khaali ho toh embedding call (~0.5–1 s) mat karo
+        rows = con.execute(
+            "SELECT id, embedding FROM sessions WHERE user_id=? AND embedding IS NOT NULL", (u,)
+        ).fetchall()
+        qv = embed(query) if rows else None
         if qv is not None:
-            rows = con.execute(
-                "SELECT id, embedding FROM sessions WHERE user_id=? AND embedding IS NOT NULL", (u,)
-            ).fetchall()
             if rows:
                 ids = [r["id"] for r in rows]
                 mat = np.vstack([np.frombuffer(r["embedding"], dtype=np.float32) for r in rows])
