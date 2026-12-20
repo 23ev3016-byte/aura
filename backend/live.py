@@ -13,7 +13,7 @@ from google.genai import types
 from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_context, due_calls, due_checkins,
                     find_contact, forget_fact, log_play, mark_checked_in, mark_contacted, mark_reminded,
                     memory_context, now_text, public_contact, song_history)
-from daily import briefing_note, mark_done, quiet_hours
+from daily import apply_marks, briefing_note, quiet_hours
 from db import uid
 from music import MusicError, pick_media, pick_song
 from safety import HELPLINE
@@ -450,10 +450,7 @@ async def _live(ws: WebSocket, heard: dict, briefing: tuple | None = None) -> No
                     # 🌅/🌙 Briefing: mausam + plan + khabrein / recap → Aura ek script ke hisaab se bolegi
                     kind, lat, lon = briefing
                     b = await briefing_note(kind, lat, lon)
-                    mark_checked_in(b["marks"]["checkins"])
-                    mark_reminded(b["marks"]["calls"])
-                    mark_announced(b["marks"]["notes"])
-                    mark_done(kind)
+                    apply_marks(b["data"])  # check-ins / reminders / naye notes bata diye + aaj ka mode ho gaya
                     # Do hisse: pehle sirf baat; clip/gaana tab jab user bol le (ya chup rahe)
                     heard["next"] = {"note": b["note2"], "need": b["after_turns"]}
                     heard["user_turns"] = 0

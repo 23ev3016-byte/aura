@@ -1,25 +1,43 @@
-"""🌅 Morning / 🌙 Night mode: briefing ka data (mausam, khabrein, plan) + Do-not-disturb + din mein ek baar."""
+"""🌅 Morning / 🌙 Night mode: briefing ka data (mausam, khabrein, plan) + Do-not-disturb + din mein ek baar.
+
+Waqt hamesha user ke apne shehar ka (clock.py) — subah/raat ka time, auto-start aur DND user khud chunta hai.
+Live na chale toh /fallback: wahi briefing likh ke (Gemini, warna bina AI ka template) → browser bolta hai.
+"""
 import asyncio
+import json
+import os
 import random
+import re
 import time
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import httpx
-from fastapi import APIRouter
+from dotenv import load_dotenv
+from fastapi import APIRouter, HTTPException
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel
 
+import clock
 from db import _conn, uid
-from memory import call_note, checkin_note, due_calls, due_checkins, list_facts
+from memory import (call_note, checkin_note, due_calls, due_checkins, list_facts, mark_checked_in,
+                    mark_reminded)
 from users import account_name
-from voicenotes import new_notes, new_notes_note
+from voicenotes import mark_announced, mark_played, new_notes, new_notes_note, public_note
+
+load_dotenv(Path(__file__).parent / ".env")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
 
 router = APIRouter()
 
-MORNING_HOURS = (5, 11)    # 5:00 se 10:59 tak "subah"
-NIGHT_FROM, NIGHT_UNTIL = 22, 3   # 10 PM se raat 2:59 tak "raat" (12 ke baad bhi pichli raat hi ginegi)
-QUIET_FROM, QUIET_UNTIL = 23, 6   # 🔕 Do-not-disturb: 11 PM – 6 AM
+MORNING_WINDOW_MIN = 4 * 60   # subah ka time + 4 ghante tak "subah" (card dikhega)
+NIGHT_UNTIL = "03:00"         # raat ka time se 3 AM tak "raat" (12 ke baad bhi pichli raat hi ginegi)
+AUTO_START_MIN = 60           # apne aap shuru sirf pehle 1 ghante mein (11 baje app khola toh card, dhamaka nahi)
 NEWS_URL = "https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi"   # Google News, Hindi, India
 NEWS_TTL = 30 * 60
 SLEEP_TIMER_MIN = 30
+KINDS = ("morning", "night")
 
 _news_cache: dict = {"at": 0.0, "items": []}
 
@@ -50,32 +68,47 @@ def init_daily() -> None:
             con.execute("DROP TABLE daily_runs_old")
 
 
-# ---------- ⏰ Waqt ----------
+# ---------- ⏰ Waqt (user ke shehar ka) ----------
 
 def quiet_hours() -> bool:
-    """🔕 Raat 11 se subah 6: call / voice-note ki announcements chup (subah briefing mein bataayenge)."""
-    h = time.localtime().tm_hour
-    return h >= QUIET_FROM or h < QUIET_UNTIL
+    """🔕 DND (default 11 PM – 6 AM): call / voice-note ki announcements chup (subah briefing mein bataayenge)."""
+    s = clock.get_settings()
+    return clock.in_window(clock.now_minutes(), clock.minutes(s["quiet_from"]), clock.minutes(s["quiet_until"]))
 
 
 def _day(offset_days: int = 0) -> str:
-    return time.strftime("%Y-%m-%d", time.localtime(time.time() + offset_days * 86400))
+    return clock.today(offset_days)
+
+
+def _after_midnight_night() -> bool:
+    """Raat 12 se 3 baje tak: abhi bhi 'kal raat' chal rahi hai."""
+    return clock.now_minutes() < clock.minutes(NIGHT_UNTIL)
 
 
 def _run_day(kind: str) -> str:
     # Raat 12:30 baje ki "night" pichle din ki raat hai
-    if kind == "night" and time.localtime().tm_hour < NIGHT_UNTIL:
+    if kind == "night" and _after_midnight_night():
         return _day(-1)
     return _day()
 
 
+def _windows() -> dict[str, tuple[int, int]]:
+    s = clock.get_settings()
+    m = clock.minutes(s["morning_time"])
+    return {"morning": (m, m + MORNING_WINDOW_MIN), "night": (clock.minutes(s["night_time"]), clock.minutes(NIGHT_UNTIL))}
+
+
 def current_slot() -> str | None:
-    h = time.localtime().tm_hour
-    if MORNING_HOURS[0] <= h < MORNING_HOURS[1]:
-        return "morning"
-    if h >= NIGHT_FROM or h < NIGHT_UNTIL:
-        return "night"
+    t = clock.now_minutes()
+    for kind, (start, end) in _windows().items():
+        if clock.in_window(t, start, end):
+            return kind
     return None
+
+
+def minutes_into_slot(kind: str) -> int:
+    start = _windows()[kind][0]
+    return (clock.now_minutes() - start) % 1440
 
 
 def is_done(kind: str) -> bool:
@@ -173,26 +206,48 @@ def _clip_line(clip: dict | None, label: str) -> str:
     return f"call play_voice_note with id {clip['id']} — {label} from {who}{tag}. Introduce it in one short line first."
 
 
-# ---------- 🗒️ Briefing (Aura ke liye system note) ----------
+# ---------- 🗒️ Briefing ka data (Live aur fallback dono yahi use karte hain) ----------
 
-async def briefing_note(kind: str, lat: float | None, lon: float | None) -> dict:
-    """Do hisse: note1 abhi (baat), note2 baad mein (clip/gaana) — warna Aura saare tools pehle hi chala deti hai.
-    after_turns: user itni baar bole tab note2. marks: jo bata diya unki ids."""
+async def briefing_data(kind: str, lat: float | None, lon: float | None) -> dict:
     quiet = quiet_hours()
     due = due_checkins()
     calls = [] if (kind == "night" and quiet) else due_calls()
     fresh = [] if (kind == "night" and quiet) else new_notes()
-    marks = {"checkins": [c["id"] for c in due], "calls": [c["id"] for c in calls], "notes": [n["id"] for n in fresh]}
+    d = {"kind": kind, "due": due, "calls": calls, "fresh": fresh, "news": [], "name": user_name() or account_name()}
+    if kind == "morning":
+        d["news"], d["weather"] = await asyncio.gather(get_news(6), get_weather(lat, lon, "today"))
+        d["focus_day"] = _day()
+        d["events"] = events_between(_day(), _day(3))
+    else:
+        tomorrow = _day() if _after_midnight_night() else _day(1)
+        d["weather"] = await get_weather(lat, lon, "today" if tomorrow == _day() else "tomorrow")
+        d["focus_day"] = tomorrow
+        d["events"] = events_between(tomorrow, _day(3))
+    d["clip"] = pick_clip(kind)
+    return d
+
+
+def apply_marks(d: dict) -> None:
+    """Jo bata diya (check-in, call reminder, naya note) → dobara na bataayein. Aur aaj ka mode 'ho gaya'."""
+    mark_checked_in([c["id"] for c in d["due"]])
+    mark_reminded([c["id"] for c in d["calls"]])
+    mark_announced([n["id"] for n in d["fresh"]])
+    mark_done(d["kind"])
+
+
+async def briefing_note(kind: str, lat: float | None, lon: float | None) -> dict:
+    """Live ke liye: do hisse — note1 abhi (baat), note2 baad mein (clip/gaana), warna Aura saare tools pehle hi
+    chala deti hai. after_turns: user itni baar bole tab note2. data: apply_marks ke liye."""
+    d = await briefing_data(kind, lat, lon)
     extras = "\n".join(x for x in [
-        checkin_note(due) if due else "", call_note(calls) if calls else "", new_notes_note(fresh) if fresh else ""] if x)
+        checkin_note(d["due"]) if d["due"] else "", call_note(d["calls"]) if d["calls"] else "",
+        new_notes_note(d["fresh"]) if d["fresh"] else ""] if x)
+    tag = "TODAY" if kind == "morning" else "TOMORROW"
+    plan = "\n".join(f"  - {e['content']} (date: {e['due_date']}{', ' + tag if e['due_date'] == d['focus_day'] else ''})"
+                     for e in d["events"]) or "  (nothing saved for the next few days)"
+    weather, news, clip = d["weather"], d["news"], d["clip"]
 
     if kind == "morning":
-        news, weather = await asyncio.gather(get_news(6), get_weather(lat, lon, "today"))
-        today, soon = _day(), _day(3)
-        evs = events_between(today, soon)
-        clip = pick_clip("morning")
-        plan = "\n".join(f"  - {e['content']} (date: {e['due_date']}{', TODAY' if e['due_date'] == today else ''})"
-                         for e in evs) or "  (nothing saved for the next few days)"
         first = [
             "Greet the user by name with a warm good morning (one line).",
             (f"Weather {weather}. Say it in ONE simple line + one practical tip (jacket, umbrella, water)."
@@ -209,15 +264,9 @@ async def briefing_note(kind: str, lat: float | None, lon: float | None) -> dict
             _clip_line(clip, "a good-morning message"),
             "Then call play_song with a fresh, upbeat Hindi morning song query (mood happy), e.g. 'fresh morning hindi songs'.",
         ]
-        head = "MORNING BRIEFING — the user just tapped 'Good morning'."
+        head = "MORNING BRIEFING — it is the user's morning briefing time."
         after_turns = 1
     else:
-        tomorrow = _day(1) if time.localtime().tm_hour >= NIGHT_UNTIL else _day()
-        weather = await get_weather(lat, lon, "tomorrow" if tomorrow != _day() else "today")
-        evs = events_between(tomorrow, _day(3))
-        clip = pick_clip("night")
-        plan = "\n".join(f"  - {e['content']} (date: {e['due_date']}{', TOMORROW' if e['due_date'] == tomorrow else ''})"
-                         for e in evs) or "  (nothing saved)"
         first = [
             "Greet them softly for the night (one line).",
             "Day recap: ask warmly how their day went (ONE question), then LISTEN. React like a close friend; "
@@ -234,7 +283,7 @@ async def briefing_note(kind: str, lat: float | None, lon: float | None) -> dict
             "Tell them the music will stop by itself.",
             "End with a soft good night. Keep your voice calm and slow.",
         ]
-        head = "NIGHT MODE — the user just tapped 'Good night'."
+        head = "NIGHT MODE — it is the user's night routine time."
         after_turns = 2
 
     def fmt(items: list[str]) -> str:
@@ -245,25 +294,180 @@ async def briefing_note(kind: str, lat: float | None, lon: float | None) -> dict
              f"part 2 comes later.\n{fmt(first)}]")
     note2 = (f"[System note, not from the user: {head.split(' —')[0]} PART 2 — continue naturally from the conversation "
              f"(don't greet again):\n{fmt(second)}]")
-    return {"note1": note1, "note2": note2, "after_turns": after_turns, "marks": marks}
+    return {"note1": note1, "note2": note2, "after_turns": after_turns, "data": d}
+
+
+# ---------- 🛟 Fallback: Live na chale toh bhi briefing (Hard Rule 1) ----------
+
+SAY_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {"say": {"type": "STRING"}, "song_query": {"type": "STRING"}},
+    "required": ["say", "song_query"],
+}
+
+
+def _facts_for_prompt(d: dict) -> str:
+    lines = [f"Kind: {d['kind']}", f"Today's date: {_day()}", f"User's name: {d['name'] or 'unknown'}"]
+    if d.get("weather"):
+        lines.append(f"Weather ({'today' if d['kind'] == 'morning' else 'tomorrow'}): {d['weather']}")
+    if d["events"]:
+        lines.append("Upcoming plan: " + "; ".join(f"{e['content']} ({e['due_date']})" for e in d["events"]))
+    if d["news"]:
+        lines.append("Headlines: " + " | ".join(d["news"][:5]))
+    if d["due"]:
+        lines.append("These events ALREADY HAPPENED (past, not today) — ask in one line how they went: "
+                     + "; ".join(f"{c['content']} ({c['due_date']})" for c in d["due"]))
+    if d["calls"]:
+        lines.append("Gently suggest calling: " + ", ".join(c["name"] for c in d["calls"]))
+    if d["fresh"]:
+        lines.append("New voice notes from: " + ", ".join(n["from_name"] for n in d["fresh"]) + " (they are in the 'Apne log' tab)")
+    if d["clip"]:
+        who = d["clip"]["from_name"] + (" (AI voice, not a real recording — say so)" if d["clip"].get("is_ai") else "")
+        lines.append(f"Right after you finish speaking, a {'good-morning' if d['kind'] == 'morning' else 'good-night'} "
+                     f"clip from {who} plays, and THEN the music starts. Introduce the clip in your last line.")
+    return "\n".join(lines)
+
+
+def _ai_script(d: dict) -> dict | None:
+    prompt = (
+        "You are Aura, a warm AI friend. Live voice is down, so write what you will SAY out loud as one short "
+        + ("morning briefing" if d["kind"] == "morning" else "night message")
+        + " in natural Hinglish (Roman script), like a friend, not a news anchor. 60-110 words. No lists, no emojis. "
+        + "Get dates right: compare every date with today's date. "
+        + ("Mention the weather in one line, today's plan, and the 3 biggest headlines in one short line each. "
+           if d["kind"] == "morning" else
+           "Ask how their day went (they can reply in the chat box), mention tomorrow's plan and weather, and say "
+           f"soft sleep music is starting and will stop by itself in {SLEEP_TIMER_MIN} minutes. ")
+        + "Only use the facts below; skip anything missing. song_query = a short YouTube search for "
+        + ("fresh upbeat Hindi morning songs." if d["kind"] == "morning" else "soft Hindi sleep / lofi songs.")
+        + "\n\nFACTS:\n" + _facts_for_prompt(d)
+    )
+    for model in FALLBACK_MODELS:
+        try:
+            r = httpx.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                headers={"x-goog-api-key": GEMINI_API_KEY},
+                json={"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                      "generationConfig": {"responseMimeType": "application/json", "responseSchema": SAY_SCHEMA,
+                                           "temperature": 0.7}},
+                timeout=20,
+            )
+            r.raise_for_status()
+            out = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+            if out.get("say", "").strip():
+                return out
+        except Exception as e:
+            print(f"[daily] fallback {model} fail: {type(e).__name__}: {str(e)[:120]}")
+    return None
+
+
+def template_script(d: dict) -> dict:
+    """Gemini bhi na chale: bina AI ke seedhi lines — briefing kabhi khaali nahi jaati."""
+    name = f" {d['name']}" if d["name"] else ""
+    parts = []
+    if d["kind"] == "morning":
+        parts.append(f"Good morning{name}!")
+        if d.get("weather"):
+            parts.append(f"Mausam: {d['weather']}.")
+        if d["events"]:
+            parts.append("Aane wala plan: " + "; ".join(f"{e['content']} ({e['due_date']})" for e in d["events"]) + ".")
+        if d["news"]:
+            parts.append("Aaj ki khabrein: " + ". ".join(h.rsplit(" (", 1)[0] for h in d["news"][:3]) + ".")
+    else:
+        parts.append(f"Good night{name}! Aaj ka din kaisa gaya? Chat box mein batao, main sun rahi hoon.")
+        if d["events"]:
+            parts.append("Kal ka plan: " + "; ".join(f"{e['content']} ({e['due_date']})" for e in d["events"]) + ".")
+        if d.get("weather"):
+            parts.append(f"Kal ka mausam: {d['weather']}.")
+    for c in d["due"]:
+        parts.append(f"Aur haan, {c['content']} — kaisa raha?")
+    for c in d["calls"]:
+        parts.append(f"{c['name']} se kaafi din se baat nahi hui, ek call kar lo?")
+    for n in d["fresh"]:
+        parts.append(f"{n['from_name']} ka naya voice note aaya hai, Apne log tab mein suno.")
+    if d["kind"] == "morning":
+        parts.append("Chalo, ek fresh gaana sunte hain!")
+        song = "fresh morning hindi songs"
+    else:
+        parts.append(f"Ab soft sleep music, {SLEEP_TIMER_MIN} minute mein apne aap band ho jaayega. Good night!")
+        song = "soft hindi sleep lofi songs"
+    return {"say": " ".join(parts), "song_query": song}
+
+
+class FallbackIn(BaseModel):
+    lat: float | None = None
+    lon: float | None = None
+
+
+@router.post("/api/daily/{kind}/fallback")
+async def api_fallback(kind: str, body: FallbackIn):
+    if kind not in KINDS:
+        raise HTTPException(400, "kind = morning / night")
+    d = await briefing_data(kind, body.lat, body.lon)
+    script = await run_in_threadpool(_ai_script, d)
+    source = "ai" if script else "template"
+    script = script or template_script(d)
+    apply_marks(d)
+    clip = d["clip"]
+    if clip:
+        mark_played(clip["id"])
+    print(f"[daily] 🛟 {kind} fallback ({source}): {script['say'][:80]}")
+    return {
+        "say": script["say"],
+        "song_query": script.get("song_query") or template_script(d)["song_query"],
+        "mood": "happy" if kind == "morning" else "neutral",
+        "clip": public_note(clip) if clip else None,
+        "sleep_minutes": SLEEP_TIMER_MIN if kind == "night" else 0,
+        "source": source,
+    }
 
 
 # ---------- API ----------
 
 @router.get("/api/daily/status")
-def api_status():
+def api_status(tz: str | None = None):
+    """Har minute browser poochhta hai. tz = browser ka time zone (badla ho toh save)."""
+    if clock.valid_tz(tz) and tz != clock.get_settings()["tz"]:
+        clock.save_settings({"tz": tz})
+    s = clock.get_settings()
     slot = current_slot()
+    suggest = slot if slot and not is_done(slot) else None
+    quiet = quiet_hours()
     return {
         "slot": slot,
-        "suggest": slot if slot and not is_done(slot) else None,   # card dikhana hai?
-        "quiet": quiet_hours(),
-        "night_theme": time.localtime().tm_hour >= NIGHT_FROM or time.localtime().tm_hour < QUIET_UNTIL,
+        "suggest": suggest,   # card dikhana hai?
+        # ⏰ abhi apne aap shuru karna hai? (sirf user ne on kiya ho + slot ka pehla ghanta)
+        "auto": suggest if suggest and s["auto_start"] and minutes_into_slot(suggest) < AUTO_START_MIN else None,
+        "quiet": quiet,
+        "night_theme": slot == "night" or quiet,
+        "settings": s,
     }
+
+
+class SettingsIn(BaseModel):
+    tz: str | None = None
+    morning_time: str | None = None
+    night_time: str | None = None
+    auto_start: bool | None = None
+    quiet_from: str | None = None
+    quiet_until: str | None = None
+
+
+@router.get("/api/daily/settings")
+def api_get_settings():
+    return clock.get_settings()
+
+
+@router.put("/api/daily/settings")
+def api_put_settings(body: SettingsIn):
+    try:
+        return clock.save_settings(body.model_dump())
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 def user_name() -> str | None:
     """Yaadon mein se naam: 'User's name is Manas' → Manas."""
-    import re
     for f in list_facts():
         if f["category"] != "profile":
             continue
@@ -277,10 +481,9 @@ def user_name() -> str | None:
 def api_home():
     """🏠 Home dashboard: naam, aane wale events, aaj kitne gaane, favourites."""
     from memory import favourite_songs
-    start = time.mktime(time.strptime(_day(), "%Y-%m-%d"))
     with _conn() as con:
         today_plays = con.execute(
-            "SELECT COUNT(*) FROM plays WHERE user_id=? AND started_at >= ?", (uid(), start)
+            "SELECT COUNT(*) FROM plays WHERE user_id=? AND started_at >= ?", (uid(), clock.day_start_ts())
         ).fetchone()[0]
     favs = favourite_songs(30)
     return {
@@ -296,7 +499,7 @@ def api_home():
 @router.post("/api/daily/{kind}/skip")
 def api_skip(kind: str):
     """Card par 'Abhi nahi' → aaj dobara mat dikhao."""
-    if kind in ("morning", "night"):
+    if kind in KINDS:
         mark_done(kind)
     return {"ok": True}
 

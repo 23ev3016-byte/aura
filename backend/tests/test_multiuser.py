@@ -5,6 +5,7 @@ Chalao:  cd backend  →  .venv\\Scripts\\python -m pytest -q
 import asyncio
 import sqlite3
 import time
+import uuid
 from contextlib import contextmanager
 
 import pytest
@@ -28,7 +29,7 @@ def make_user(name: str) -> int:
     with db._conn() as con:
         return con.execute(
             "INSERT INTO users (google_sub, email, name, created_at) VALUES (?,?,?,?)",
-            (f"sub-{name}-{time.time()}", f"{name}@example.com", name, time.time()),
+            (f"sub-{name}-{uuid.uuid4().hex}", f"{name}@example.com", name, time.time()),
         ).lastrowid
 
 

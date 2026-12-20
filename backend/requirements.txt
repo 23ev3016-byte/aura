@@ -25,3 +25,4 @@ faster-whisper==1.2.1
 google-genai==3.6.1
 openwakeword==0.6.0
 onnxruntime==1.32.0
+tzdata==2026.6

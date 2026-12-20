@@ -266,6 +266,35 @@ function App({ account, onLogout }: AppProps) {
     setTab("live"); // orb + baatcheet dikhe
   }, []);
 
+  // 🛟 Live na chala → wahi briefing bina Live ke: Aura bolti hai (TTS) → apno ki clip → gaana (+ raat ko sleep timer)
+  const [briefingNote, setBriefingNote] = useState<string | null>(null);
+  const runFallbackBriefing = useCallback(
+    async (b: BriefingReq) => {
+      if (b.kind === "wake") return;
+      setBriefingNote("🛟 Live abhi nahi chal raha — briefing bina Live ke suna rahi hoon...");
+      try {
+        const r = await apiFetch(`${API}/api/daily/${b.kind}/fallback`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ lat: b.lat ?? null, lon: b.lon ?? null }),
+        });
+        if (!r.ok) throw new Error(`Briefing error ${r.status}`);
+        const j: { say: string; song_query: string; mood: string; clip: VoiceNote | null; sleep_minutes: number } = await r.json();
+        setBriefingNote(`${b.kind === "morning" ? "🌅" : "🌙"} ${j.say}`);
+        await speak(j.say);
+        if (j.clip) {
+          noteBusyRef.current = true; // gaana clip ke baad
+          setPendingNote(j.clip);
+        }
+        handleLiveSong(j.song_query, j.mood); // note baj raha ho toh line mein rukega
+        if (j.sleep_minutes) handleMusicControl("sleep_timer", j.sleep_minutes);
+      } catch (e) {
+        setBriefingNote("❌ Briefing nahi ho payi: " + (e instanceof Error ? e.message : String(e)));
+      }
+    },
+    [handleLiveSong, handleMusicControl],
+  );
+
   // 🔉 Chat/emoji wali aawaz (TTS) bol rahi hai → gaana dheema (Live band ho tab)
   const [ttsSpeaking, setTtsSpeaking] = useState(false);
   useEffect(() => onTtsSpeaking(setTtsSpeaking), []);
@@ -355,6 +384,12 @@ function App({ account, onLogout }: AppProps) {
       {/* Har tab par dikhne wali cheezein: call card, voice note */}
       <div className="aura-toasts">
         {helpline && <HelplineCard onClose={() => setHelpline(false)} />}
+        {briefingNote && (
+          <div className="glass" style={{ maxWidth: 760, margin: "0 auto 14px", padding: 14, display: "flex", gap: 10, alignItems: "flex-start", textAlign: "left" }}>
+            <span style={{ flex: 1 }}>{briefingNote}</span>
+            <button className="chip" onClick={() => setBriefingNote(null)} aria-label="Band karo">✕</button>
+          </div>
+        )}
         {callCard && <CallCard contact={callCard} onClose={() => setCallCard(null)} />}
         {playingNote && (
           <div
@@ -381,7 +416,7 @@ function App({ account, onLogout }: AppProps) {
       {/* 🏠 Home: subah/raat card + camera mood (camera hamesha chalta rahe, isliye hidden) */}
       <section className="aura-pane" hidden={tab !== "home"}>
         <HomeDashboard mood={mood} newNotes={newNotes} onGoto={setTab} onPlayFavourites={playFavourites} />
-        <DailyCard onStart={handleBriefing} />
+        <DailyCard onStart={handleBriefing} liveBusy={liveMode === "awake" || liveMode === "waking"} />
         <div className="glass" style={{ margin: "18px 0 0", padding: 16 }}>
           <div style={{ fontWeight: 700, marginBottom: 10, color: "var(--text-dim)" }}>📷 Mood camera</div>
           <MoodCamera onMood={handleMood} />
@@ -404,6 +439,7 @@ function App({ account, onLogout }: AppProps) {
           }}
           briefing={briefing}
           onModeChange={setLiveMode}
+          onBriefingFailed={runFallbackBriefing}
         />
         {/* 💬 Backup: Live na chale (ya mic/wake word fail) tab bhi type/mic se baat (Hard Rule 1) */}
         <AuraChat faceMood={mood} onResult={handleChat} />

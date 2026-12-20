@@ -16,6 +16,7 @@ import httpx
 import numpy as np
 from dotenv import load_dotenv
 
+import clock
 from db import _conn, add_user_col, reset_user, set_user, uid
 from memory import _when
 
@@ -109,7 +110,7 @@ def embed(text: str) -> np.ndarray | None:
 
 
 def summarize(transcript: str) -> dict | None:
-    today = time.strftime("%A, %d %B %Y")
+    today = clock.now().strftime("%A, %d %B %Y")  # user ke shehar ki aaj ki date
     prompt = f"Today's date: {today}\n\n" + SUMMARY_PROMPT + transcript[:12000]
     for model in SUMMARY_MODELS:
         try:

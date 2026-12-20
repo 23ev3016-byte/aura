@@ -79,6 +79,14 @@ If a message sounds like a crisis (self-harm, danger), Aura does not play music.
 - [ ] Turn the internet off, then send a chat. The app shows an error message instead of crashing.
 - [ ] `npm run build` passes.
 
+### Morning / Night (Step 3)
+- [ ] Home → ⚙️ Routine: set the morning time 2 minutes from now, tick ⏰ auto-start, Save, and click anywhere on the page. When the time comes, the briefing starts by itself.
+- [ ] Same, but switch to another tab. A browser notification appears, and clicking it starts the briefing.
+- [ ] Do not tap the page after loading it. At the set time a card appears ("⏰ Briefing ka time ho gaya"), and nothing plays by itself.
+- [ ] Remove `GEMINI_API_KEY` (so Live fails), then tap 🌅 Good morning. The 🛟 fallback speaks the briefing, then the family clip plays, then a song.
+- [ ] 🌙 fallback: the speech is followed by the clip, then sleep music, with the 😴 timer at 30 min.
+- [ ] DND hours in ⚙️ Routine change when the 🔕 label and the dim night theme appear.
+
 ### Memory Engine (Step 2)
 - [ ] Send a chat, wait more than 10 minutes without typing, then open 🧠 Yaadein → Purani baatcheet. A summary appears (the backend log shows `[recall] 💾`).
 - [ ] Send a chat, restart the backend straight away, and wait 10 minutes. The summary still appears.

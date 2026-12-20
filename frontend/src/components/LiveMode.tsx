@@ -26,6 +26,7 @@ type Props = {
   onVoiceNote: (n: VoiceNote) => void;
   briefing?: BriefingReq | null;
   onModeChange?: (m: Mode) => void; // 🔮 orb ke liye
+  onBriefingFailed?: (b: BriefingReq) => void; // 🛟 Live na chala → App bina Live ke briefing sunaye
 };
 type Line = { from: "you" | "aura"; text: string };
 
@@ -59,7 +60,17 @@ function playDing() {
   }
 }
 
-export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange }: Props) {
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed }: Props) {
+  const onFailRef = useRef(onBriefingFailed);
+  onFailRef.current = onBriefingFailed;
+  const pendingBriefingRef = useRef<BriefingReq | null>(null); // briefing shuru hui par Live abhi juda nahi
+
+  // 🛟 Briefing ke beech Live fail → fallback (ek hi baar)
+  function briefingFailed() {
+    const b = pendingBriefingRef.current;
+    pendingBriefingRef.current = null;
+    if (b) onFailRef.current?.(b);
+  }
   const onModeRef = useRef(onModeChange);
   onModeRef.current = onModeChange;
   const liveRef = useRef<LiveClient | null>(null);
@@ -197,6 +208,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     } catch (err) {
       setStatus("❌ " + (err instanceof Error ? err.message : String(err)));
       liveRef.current = null;
+      briefingFailed(); // mic / connection fail → bina Live ke briefing
       goToSleep();
     }
   }
@@ -204,6 +216,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   function handle(e: LiveEvent) {
     switch (e.type) {
       case "ready":
+        pendingBriefingRef.current = null; // Live jud gaya → briefing Live mein hi hogi
         setMode("awake");
         setStatus(`🟢 Jaag gayi (${e.model}) · bolo...`);
         setLiveState("user");
@@ -257,8 +270,10 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         break;
       case "error":
         setStatus("❌ " + e.message);
+        briefingFailed();
         break;
       case "closed":
+        briefingFailed(); // judne se pehle hi band
         // Connection achanak toota → wapas so jao (wake word mode)
         if (modeRef.current === "awake" || modeRef.current === "waking") goToSleep();
         break;
@@ -313,6 +328,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     liveRef.current = null;
     c?.stop();
     newTurnRef.current = { you: true, aura: true };
+    pendingBriefingRef.current = b.kind === "wake" ? null : b;
     setMode("sleeping"); // wakeUp sirf "sleeping" se jaagta hai
     await wakeUp(undefined, b.kind === "wake" ? "" : "?" + q.toString());
   }

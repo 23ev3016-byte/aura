@@ -1,12 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { API, apiFetch } from "../lib/api";
 
 type Kind = "morning" | "night";
-type Status = { slot: Kind | null; suggest: Kind | null; quiet: boolean; night_theme: boolean };
+type Settings = {
+  tz: string;
+  morning_time: string;
+  night_time: string;
+  auto_start: boolean;
+  quiet_from: string;
+  quiet_until: string;
+};
+type Status = {
+  slot: Kind | null;
+  suggest: Kind | null;
+  auto: Kind | null; // ⏰ abhi apne aap shuru karna hai
+  quiet: boolean;
+  night_theme: boolean;
+  settings: Settings;
+};
 type Loc = { lat: number; lon: number; at: number };
 
 const LOC_KEY = "aura_loc";
 const LOC_MAX_AGE = 7 * 86400000; // 7 din purani location chalegi
+const POLL_MS = 60000; // har minute dekho: time ho gaya?
 
 // 📍 Location (sirf mausam ke liye): pehle saved, warna browser se ek baar poochho
 function getLocation(): Promise<Loc | null> {
@@ -35,6 +51,18 @@ function getLocation(): Promise<Loc | null> {
   });
 }
 
+// Aaj ke din ek hi baar (auto-start / notification)
+function onceToday(key: string): boolean {
+  const k = `aura_${key}_${new Date().toDateString()}`;
+  try {
+    if (localStorage.getItem(k)) return false;
+    localStorage.setItem(k, "1");
+  } catch {
+    /* localStorage na ho toh bhi chalne do */
+  }
+  return true;
+}
+
 const NIGHT_CSS = `
 html.aura-night body { filter: brightness(0.78) sepia(0.22); transition: filter 1.5s; }
 html body { transition: filter 1.5s; }
@@ -43,58 +71,151 @@ html body { transition: filter 1.5s; }
 const COPY: Record<Kind, { icon: string; title: string; sub: string; btn: string; bg: string }> = {
   morning: {
     icon: "🌅", title: "Good morning!", btn: "☀️ Briefing suno",
-    sub: "Mausam, aaj ka plan, top khabrein, Mummy ka good morning aur fresh gaane",
+    sub: "Mausam, aaj ka plan, top khabrein, apno ka good morning aur fresh gaane",
     bg: "linear-gradient(135deg,#f59e0b33,#f472b633)",
   },
   night: {
     icon: "🌙", title: "Good night!", btn: "🌙 Night mode shuru karo",
-    sub: "Din kaisa gaya, kal ka plan, Mummy ka good night aur sleep music (apne aap band)",
+    sub: "Din kaisa gaya, kal ka plan, apno ka good night aur sleep music (apne aap band)",
     bg: "linear-gradient(135deg,#6366f133,#0ea5e922)",
   },
 };
 
-// 🌅/🌙 Subah-raat ka card + hamesha wale chhote buttons + raat ki dim theme
-export default function DailyCard({ onStart }: { onStart: (kind: Kind, lat?: number, lon?: number) => void }) {
+const small: React.CSSProperties = {
+  padding: "6px 14px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--card)",
+  color: "var(--text)", cursor: "pointer", fontWeight: 700, fontSize: 13,
+};
+const field: React.CSSProperties = {
+  padding: "6px 10px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--card)", color: "var(--text)",
+};
+
+// ⚙️ Routine settings: subah/raat ka time, apne aap shuru, DND
+function RoutineSettings({ initial, onSaved }: { initial: Settings; onSaved: () => void }) {
+  const [s, setS] = useState(initial);
+  const [msg, setMsg] = useState<string | null>(null);
+  const set = (k: keyof Settings, v: string | boolean) => setS((p) => ({ ...p, [k]: v }));
+
+  async function toggleAuto(on: boolean) {
+    set("auto_start", on);
+    // Tab chhupa ho tab notification ke liye permission (button click par hi poochh sakte hain)
+    if (on && "Notification" in window && Notification.permission === "default") {
+      await Notification.requestPermission().catch(() => {});
+    }
+  }
+
+  async function save() {
+    const r = await apiFetch(`${API}/api/daily/settings`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(s),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return setMsg("❌ " + (j.detail ?? `Save nahi hua (${r.status})`));
+    setMsg("✅ Save ho gaya");
+    onSaved();
+  }
+
+  return (
+    <div className="glass" style={{ maxWidth: 760, margin: "12px auto 0", padding: 16, textAlign: "left", fontSize: 14 }}>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center" }}>
+        <label>🌅 Subah <input type="time" value={s.morning_time} onChange={(e) => set("morning_time", e.target.value)} style={field} /></label>
+        <label>🌙 Raat <input type="time" value={s.night_time} onChange={(e) => set("night_time", e.target.value)} style={field} /></label>
+        <label>🔕 DND <input type="time" value={s.quiet_from} onChange={(e) => set("quiet_from", e.target.value)} style={field} />
+          {" "}se <input type="time" value={s.quiet_until} onChange={(e) => set("quiet_until", e.target.value)} style={field} /></label>
+      </div>
+      <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}>
+        <input type="checkbox" checked={s.auto_start} onChange={(e) => toggleAuto(e.target.checked)} />
+        ⏰ Time hote hi Aura khud briefing shuru kare (mic khulega)
+      </label>
+      <p style={{ opacity: 0.65, fontSize: 12, margin: "8px 0" }}>
+        Browser ka rule: page par ek baar tap/click hua ho tabhi Aura khud bol sakti hai. Warna card aur (tab chhupa ho toh)
+        notification aayega — tap karte hi shuru. Time zone: {s.tz}
+      </p>
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <button onClick={save} style={{ ...small, background: "var(--accent)", color: "#111", border: "none" }}>Save</button>
+        {msg && <span>{msg}</span>}
+      </div>
+    </div>
+  );
+}
+
+// 🌅/🌙 Subah-raat ka card + hamesha wale buttons + auto-start + raat ki dim theme
+export default function DailyCard({
+  onStart, liveBusy,
+}: {
+  onStart: (kind: Kind, lat?: number, lon?: number) => void;
+  liveBusy: boolean; // Aura abhi baat kar rahi hai → beech mein briefing mat thopo
+}) {
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const liveBusyRef = useRef(liveBusy);
+  const onStartRef = useRef(onStart);
+  useEffect(() => {
+    liveBusyRef.current = liveBusy;
+    onStartRef.current = onStart;
+  });
+
+  async function start(kind: Kind) {
+    setBusy(true);
+    const loc = await getLocation();
+    setBusy(false);
+    setStatus((s) => (s ? { ...s, suggest: null, auto: null } : s)); // card hatao (backend bhi "ho gaya" maan lega)
+    onStartRef.current(kind, loc?.lat, loc?.lon);
+  }
+
+  // ⏰ Time ho gaya: page "jaga" hai → khud shuru; tab chhupa hai → notification; warna card hi kaafi
+  function autoStart(kind: Kind) {
+    if (liveBusyRef.current) return; // agle minute phir dekhenge
+    const activated = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive ?? false;
+    if (activated && !document.hidden) {
+      if (onceToday(`auto_${kind}`)) start(kind);
+      return;
+    }
+    if (document.hidden && "Notification" in window && Notification.permission === "granted" && onceToday(`notify_${kind}`)) {
+      const n = new Notification(`${COPY[kind].icon} ${COPY[kind].title}`, { body: "Tap karo — Aura briefing degi", tag: `aura-${kind}` });
+      n.onclick = () => {
+        window.focus();
+        n.close();
+        start(kind);
+      };
+    }
+  }
 
   async function load() {
     try {
-      const r = await apiFetch(`${API}/api/daily/status`);
-      setStatus(await r.json());
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const r = await apiFetch(`${API}/api/daily/status?tz=${encodeURIComponent(tz)}`);
+      if (!r.ok) return;
+      const s: Status = await r.json();
+      setStatus(s);
+      if (s.auto) autoStart(s.auto);
     } catch {
       /* backend band → card nahi */
     }
   }
 
   useEffect(() => {
-    load();
-    const t = window.setInterval(load, 2 * 60000);
-    return () => window.clearInterval(t);
+    // pehli baar thoda ruk ke (setState effect ke andar seedha nahi)
+    const first = window.setTimeout(load, 0);
+    const t = window.setInterval(load, POLL_MS);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 🌙 Raat 10 se subah 6: screen dim
+  // 🌙 Raat / DND: screen dim
   useEffect(() => {
     document.documentElement.classList.toggle("aura-night", !!status?.night_theme);
   }, [status?.night_theme]);
 
-  async function start(kind: Kind) {
-    setBusy(true);
-    const loc = await getLocation();
-    setBusy(false);
-    setStatus((s) => (s ? { ...s, suggest: null } : s)); // card hatao (backend bhi "ho gaya" maan lega)
-    onStart(kind, loc?.lat, loc?.lon);
-  }
-
   async function skip(kind: Kind) {
-    setStatus((s) => (s ? { ...s, suggest: null } : s));
+    setStatus((s) => (s ? { ...s, suggest: null, auto: null } : s));
     await apiFetch(`${API}/api/daily/${kind}/skip`, { method: "POST" }).catch(() => {});
   }
 
-  const small: React.CSSProperties = {
-    padding: "6px 14px", borderRadius: 999, border: "1px solid var(--line)", background: "var(--card)",
-    color: "var(--text)", cursor: "pointer", fontWeight: 700, fontSize: 13,
-  };
   const s = status?.suggest;
 
   return (
@@ -111,7 +232,10 @@ export default function DailyCard({ onStart }: { onStart: (kind: Kind, lat?: num
           <span style={{ flex: "1 1 260px" }}>
             <b style={{ fontSize: 20 }}>{COPY[s].title}</b>
             <br />
-            <span style={{ opacity: 0.8, fontSize: 14 }}>{COPY[s].sub}</span>
+            <span style={{ opacity: 0.8, fontSize: 14 }}>
+              {status?.auto ? "⏰ Briefing ka time ho gaya — tap karo. " : ""}
+              {COPY[s].sub}
+            </span>
           </span>
           <button
             onClick={() => start(s)}
@@ -126,14 +250,26 @@ export default function DailyCard({ onStart }: { onStart: (kind: Kind, lat?: num
         </div>
       )}
       <div style={{ marginTop: 10, display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
-        <button onClick={() => start("morning")} disabled={busy} style={small}>
-          🌅 Good morning
-        </button>
-        <button onClick={() => start("night")} disabled={busy} style={small}>
-          🌙 Good night
-        </button>
-        {status?.quiet && <span style={{ fontSize: 12, opacity: 0.6, alignSelf: "center" }}>🔕 Do-not-disturb (11 PM – 6 AM)</span>}
+        <button onClick={() => start("morning")} disabled={busy} style={small}>🌅 Good morning</button>
+        <button onClick={() => start("night")} disabled={busy} style={small}>🌙 Good night</button>
+        {status && (
+          <button onClick={() => setShowSettings((v) => !v)} style={small} aria-expanded={showSettings}>⚙️ Routine</button>
+        )}
+        {status?.quiet && (
+          <span style={{ fontSize: 12, opacity: 0.6, alignSelf: "center" }}>
+            🔕 Do-not-disturb ({status.settings.quiet_from} – {status.settings.quiet_until})
+          </span>
+        )}
       </div>
+      {showSettings && status && (
+        <RoutineSettings
+          initial={status.settings}
+          onSaved={() => {
+            setShowSettings(false);
+            load();
+          }}
+        />
+      )}
     </>
   );
 }

@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 # 🔒 Personal data: data/aura.db GitHub par nahi jaata. Har query sirf abhi wale user (uid) ki.
+import clock
 from db import _conn, add_user_col, uid
 
 CATEGORIES = ["profile", "people", "likes", "dislikes", "goals", "events", "other"]
@@ -187,15 +188,15 @@ def list_facts() -> list[dict]:
 
 def now_text() -> str:
     # "Friday, 11 December 2026, 08:40 PM" → Aura ko aaj ka din/waqt pata rahe
-    return time.strftime("%A, %d %B %Y, %I:%M %p")
+    return clock.now().strftime("%A, %d %B %Y, %I:%M %p")  # user ke shehar ka waqt
 
 
 def due_checkins() -> list[dict]:
     """Jin events ki date aa chuki hai aur jinke baare mein abhi tak poocha nahi."""
     # Event wale din subah hi "kaisa gaya?" poochna galat hoga → us din shaam 6 baje ke baad, ya agle din se
-    now = time.localtime()
-    today = time.strftime("%Y-%m-%d", now)
-    op = "<=" if now.tm_hour >= 18 else "<"
+    now = clock.now()
+    today = now.strftime("%Y-%m-%d")
+    op = "<=" if now.hour >= 18 else "<"
     with _conn() as con:
         rows = con.execute(
             f"""SELECT id, content, due_date FROM facts
@@ -298,7 +299,7 @@ def contacts_context() -> str:
 def due_calls() -> list[dict]:
     """Jinse 'remind_days' se zyada din baat nahi hui, aur aaj abhi tak yaad nahi dilaya."""
     now = time.time()
-    today_start = time.mktime(time.strptime(time.strftime("%Y-%m-%d"), "%Y-%m-%d"))
+    today_start = clock.day_start_ts()
     out = []
     for c in list_contacts():
         since = c.get("last_contact_at") or c["created_at"]
