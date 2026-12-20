@@ -3,8 +3,8 @@ import type { ChatResult } from "./AuraChat";
 import type { Song } from "./MusicPlayer";
 import { GESTURE_MAP } from "./GestureControl";
 import { GESTURE_EMOJI, fingerOut, getRecognizer, onlyIndexOut, openCamera } from "../lib/hands";
+import { API } from "../lib/api";
 
-const API = "http://localhost:8000";
 
 type Tab = "emoji" | "colour" | "doodle" | "photo" | "air" | "gestures" | "list";
 const TABS: { id: Tab; label: string }[] = [

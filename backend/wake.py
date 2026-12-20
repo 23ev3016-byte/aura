@@ -12,13 +12,13 @@ load_dotenv(BASE / ".env")
 
 # "hey_jarvis" = ready-made model | "models/hey_aura.onnx" = apna model
 _raw = os.getenv("WAKE_MODEL", "hey_jarvis")
+WAKE_MODEL: str | None = _raw
 if _raw.endswith(".onnx"):
     _path = Path(_raw) if Path(_raw).is_absolute() else BASE / _raw
-    if not _path.exists():
-        raise FileNotFoundError(f"Wake model nahi mila: {_path}")
-    WAKE_MODEL = str(_path)
-else:
-    WAKE_MODEL = _raw
+    # File na mile toh poora backend crash na ho: sirf wake word band (Live ka "Abhi jagao" button chalta rahe)
+    WAKE_MODEL = str(_path) if _path.exists() else None
+    if WAKE_MODEL is None:
+        print(f"⚠️ Wake model nahi mila: {_path} → wake word band, baaki sab chalega")
 
 THRESHOLD = float(os.getenv("WAKE_THRESHOLD", "0.5"))
 CHUNK = 1280            # 80 ms @ 16 kHz (openWakeWord ka frame size)
@@ -33,8 +33,18 @@ router = APIRouter()
 @router.websocket("/ws/wake")
 async def wake(ws: WebSocket):
     await ws.accept()
+    if WAKE_MODEL is None:
+        await ws.send_json({"type": "error", "message": "Wake word model nahi mila (backend .env mein WAKE_MODEL dekho)"})
+        await ws.close()
+        return
     # Har connection ka apna model (andar audio ka state hota hai)
-    model = Model(wakeword_models=[WAKE_MODEL], inference_framework="onnx")
+    try:
+        model = Model(wakeword_models=[WAKE_MODEL], inference_framework="onnx")
+    except Exception as e:
+        print(f"[wake] model load fail: {type(e).__name__}: {e}")
+        await ws.send_json({"type": "error", "message": "Wake word model load nahi hua"})
+        await ws.close()
+        return
     name = list(model.models.keys())[0]
     await ws.send_json({"type": "ready", "model": name})
 

@@ -3,8 +3,8 @@ import type { Emotion } from "../lib/emotionModel";
 import type { Song } from "./MusicPlayer";
 import type { Contact } from "./HomePanel";
 import type { VoiceNote } from "./VoiceNotes";
+import { API } from "../lib/api";
 
-const API = "http://localhost:8000";
 
 export type ChatResult = {
   reply: string;
@@ -34,7 +34,6 @@ export default function AuraChat({ faceMood, onResult }: Props) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
-  const [helpline, setHelpline] = useState<string | null>(null);
   const recRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
@@ -56,7 +55,6 @@ export default function AuraChat({ faceMood, onResult }: Props) {
       if (!res.ok) throw new Error(`Chat error ${res.status}`);
       const r: ChatResult = await res.json();
       addMsg({ from: "aura", text: r.reply });
-      setHelpline(r.crisis ? r.helpline ?? "Tele-MANAS: 14416 (free, 24x7)" : null);
       onResult(r);
     } catch (e) {
       addMsg({ from: "aura", text: "❌ " + (e instanceof Error ? e.message : String(e)) });
@@ -105,14 +103,9 @@ export default function AuraChat({ faceMood, onResult }: Props) {
   }
 
   return (
-    <section style={{ maxWidth: 760, margin: "18px auto 0", textAlign: "left", background: "var(--card)", padding: 16 }}>
-      <h3 style={{ margin: "0 0 12px" }}>💬 Aura se baat karo</h3>
-
-      {helpline && (
-        <div style={{ background: "#3b1d2e", border: "1px solid var(--accent-2)", borderRadius: 12, padding: 12, marginBottom: 12 }}>
-          ❤️ Tum akele nahi ho. Abhi kisi apne se baat karo, ya call karo: <b>{helpline}</b>
-        </div>
-      )}
+    <section className="glass" style={{ maxWidth: 760, margin: "18px auto 0", textAlign: "left", padding: 16 }}>
+      <h3 style={{ margin: "0 0 4px" }}>💬 Live ke bina baat karo</h3>
+      <p style={{ margin: "0 0 12px", opacity: 0.7, fontSize: 13 }}>Type karo ya 🎤 dabake bolo — Live na chale tab bhi ye chalta hai.</p>
 
       <div style={{ maxHeight: 260, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
         {msgs.map((m, i) => (

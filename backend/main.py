@@ -1,5 +1,12 @@
+import os
+import sys
 import time
 from pathlib import Path
+
+# Logs mein emoji hain → file/server par cp1252 encoding se crash hota tha. Hamesha UTF-8.
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        _s.reconfigure(encoding="utf-8", errors="replace")
 
 import httpx
 from dotenv import load_dotenv
@@ -26,9 +33,12 @@ load_dotenv(Path(__file__).parent / ".env")
 
 app = FastAPI(title="Aura API")
 
+# Kaunse frontend address backend ko bula sakte hain (.env: ALLOWED_ORIGINS, comma se alag)
+ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import MoodCamera from "./components/MoodCamera";
 import MusicPlayer from "./components/MusicPlayer";
 import type { ChatRequest, ControlCmd, DuckState, Song } from "./components/MusicPlayer";
+import AuraChat from "./components/AuraChat";
 import type { ChatResult } from "./components/AuraChat";
+import HelplineCard from "./components/HelplineCard";
 import LiveMode from "./components/LiveMode";
 import type { BriefingReq, Mode as LiveModeState } from "./components/LiveMode";
 import AuraOrb from "./components/AuraOrb";
@@ -22,6 +24,7 @@ import type { LiveState } from "./components/LiveMode";
 import type { Emotion } from "./lib/emotionModel";
 import { onTtsSpeaking, speak } from "./lib/djVoice";
 import type { Quick } from "./components/FunPanel";
+import { API } from "./lib/api";
 
 type Health = { status: string; message: string };
 
@@ -80,6 +83,7 @@ function App() {
     }
   }, [theme]);
   const [callCard, setCallCard] = useState<Contact | null>(null);
+  const [helpline, setHelpline] = useState(false); // ❤️ crisis: har tab par dikhe
   // 🎙️ Family voice note: pehle "pending" (Aura bol rahi ho toh ruko), phir "playing"
   const [pendingNote, setPendingNote] = useState<VoiceNote | null>(null);
   const [playingNote, setPlayingNote] = useState<VoiceNote | null>(null);
@@ -96,7 +100,7 @@ function App() {
   // Har 30 sec mein dekho: koi naya (bina suna) voice note?
   useEffect(() => {
     const check = () =>
-      fetch("http://localhost:8000/api/voice-notes")
+      fetch(`${API}/api/voice-notes`)
         .then((r) => r.json())
         // 🤖 AI clips "naye" nahi ginte — sirf apno ke asli, bina sune notes
         .then((j: { notes?: { play_count: number; is_ai?: number }[] }) =>
@@ -109,7 +113,7 @@ function App() {
   }, [playingNote, tab]);
 
   useEffect(() => {
-    fetch("http://localhost:8000/api/health")
+    fetch(`${API}/api/health`)
       .then((res) => res.json())
       .then((data: Health) => setBackendOk(data.status === "ok"))
       .catch(() => setBackendOk(false));
@@ -122,7 +126,8 @@ function App() {
   // Type/mic wala chat: Gemini ka jawab aaya
   const handleChat = useCallback((r: ChatResult) => {
     if (r.crisis) {
-      // Mushkil waqt mein sirf baat, gaana nahi ❤️
+      // Mushkil waqt mein sirf baat, gaana nahi ❤️ + screen par asli numbers
+      setHelpline(true);
       speak(r.reply);
       return;
     }
@@ -193,7 +198,7 @@ function App() {
     async (text: string, quick?: Quick): Promise<ChatResult | null> => {
       // ⚡ quick: gaana turant shuru, Aura ka jawab saath-saath (gaane ke upar, dheema karke bolegi)
       if (quick) {
-        fetch("http://localhost:8000/api/fun/quick-song", {
+        fetch(`${API}/api/fun/quick-song`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ ...quick, context: text }),
@@ -203,7 +208,7 @@ function App() {
           .catch(() => {});
       }
       try {
-        const res = await fetch("http://localhost:8000/api/chat", {
+        const res = await fetch(`${API}/api/chat`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text, face_mood: moodRef.current, fast: true, no_music: !!quick }), // ⚡ tez model
@@ -270,11 +275,11 @@ function App() {
   // ❤️ Favourites tile: ek random favourite gaana (database mein bhi likho, taaki ginti bane)
   const playFavourites = useCallback(async () => {
     try {
-      const r = await fetch("http://localhost:8000/api/plays/favourites");
+      const r = await fetch(`${API}/api/plays/favourites`);
       const favs: Song[] = (await r.json()).songs ?? [];
       if (!favs.length) return;
       const song = favs[Math.floor(Math.random() * favs.length)];
-      const lr = await fetch("http://localhost:8000/api/plays", {
+      const lr = await fetch(`${API}/api/plays`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...song, mood: "happy", query: "favourites", source: "favourites" }),
@@ -338,6 +343,7 @@ function App() {
 
       {/* Har tab par dikhne wali cheezein: call card, voice note */}
       <div className="aura-toasts">
+        {helpline && <HelplineCard onClose={() => setHelpline(false)} />}
         {callCard && <CallCard contact={callCard} onClose={() => setCallCard(null)} />}
         {playingNote && (
           <div
@@ -388,6 +394,8 @@ function App() {
           briefing={briefing}
           onModeChange={setLiveMode}
         />
+        {/* 💬 Backup: Live na chale (ya mic/wake word fail) tab bhi type/mic se baat (Hard Rule 1) */}
+        <AuraChat faceMood={mood} onResult={handleChat} />
       </section>
 
       {tab === "fun" && (

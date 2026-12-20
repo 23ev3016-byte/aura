@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Emotion } from "../lib/emotionModel";
 import { djLine, speak } from "../lib/djVoice";
 import { confetti } from "../lib/confetti";
+import { API } from "../lib/api";
 
 // kind: song (gaana) / story (📖 kahani) / podcast (🎧)
 export type Song = { videoId: string; title: string; channel: string; thumbnail: string; duration?: number; kind?: string };
@@ -17,7 +18,6 @@ export type ChatRequest = {
   playId?: number;
 };
 
-const API = "http://localhost:8000";
 export type ControlCmd = { id: number; action: string; level?: number };
 // off = Live band | idle = koi nahi bol raha | user = tum bol rahe ho | speaking = Aura bol rahi hai
 export type DuckState = "off" | "idle" | "user" | "speaking";

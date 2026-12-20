@@ -1,16 +1,20 @@
+import { WS_API } from "./api";
+
 type WakeMsg =
   | { type: "ready"; model: string }
   | { type: "wake"; score: number }
-  | { type: "level"; score: number };
+  | { type: "level"; score: number }
+  | { type: "error"; message: string };
 
-const WAKE_URL = "ws://localhost:8000/ws/wake";
+const WAKE_URL = `${WS_API}/ws/wake`;
 
 // Mic → apna backend (openWakeWord). Aawaaz bahar kahin nahi jaati 🔒
 export class WakeClient {
   private onWake: (score: number) => void;
   private onLevel: (score: number) => void;
   private onReady: (model: string) => void;
-  private onClose: () => void;
+  private onClose: (message?: string) => void;
+  private error: string | undefined; // backend ne band karne se pehle wajah batayi
   private ws: WebSocket | null = null;
   private ctx: AudioContext | null = null;
   private stream: MediaStream | null = null;
@@ -21,7 +25,7 @@ export class WakeClient {
     onWake: (score: number) => void,
     onLevel: (score: number) => void,
     onReady: (model: string) => void,
-    onClose: () => void,
+    onClose: (message?: string) => void,
   ) {
     this.onWake = onWake;
     this.onLevel = onLevel;
@@ -50,9 +54,10 @@ export class WakeClient {
       if (d.type === "ready") this.onReady(d.model);
       else if (d.type === "wake") this.onWake(d.score);
       else if (d.type === "level") this.onLevel(d.score);
+      else if (d.type === "error") this.error = d.message;
     };
     this.ws.onclose = () => {
-      if (!this.stopped) this.onClose();
+      if (!this.stopped) this.onClose(this.error);
     };
 
     this.node.port.onmessage = (ev) => {

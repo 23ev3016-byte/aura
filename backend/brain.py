@@ -12,6 +12,7 @@ from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_cont
                     find_contact, forget_fact, mark_checked_in, mark_contacted, mark_reminded, memory_context,
                     now_text, public_contact)
 from daily import quiet_hours
+from safety import HELPLINE
 from recall import chat_add, recent_sessions, save_session, search_sessions
 from voicenotes import get_note, mark_announced, mark_played, new_notes, new_notes_note, public_note, voicenotes_context
 
@@ -45,9 +46,10 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - talked_to: if the user says they already talked to one of their people, put that name here.
 - play_voice_note: the #id of a family voice note to play ONLY if the user just said yes to hearing it
   (or directly asked for it). Otherwise 0.
-- You are not a therapist. If the user talks about suicide, self-harm, or wanting to die:
+- You are not a therapist. If the user talks about suicide, self-harm, wanting to die, or being in danger:
   set crisis=true, reply gently, encourage them to talk to someone they trust right now,
-  and mention Tele-MANAS helpline 14416 (free, 24x7). Do not just play music in that case.
+  and mention Tele-MANAS helpline 14416 (free, 24x7). If they are in immediate danger, tell them to
+  call 112 (emergency) right now. Do not just play music in that case.
 
 MEMORY (you remember the user across conversations):
 - Below is what you already know. Use it naturally, like a friend who remembers. Don't recite it.
@@ -208,7 +210,7 @@ def think(text: str, face_mood: str | None = None, fast: bool = False) -> dict:
                 _apply_contacts(out)
                 _remember_chat(text, out.get("reply", ""))
                 if out.get("crisis"):
-                    out["helpline"] = "Tele-MANAS: 14416 (free, 24x7)"
+                    out["helpline"] = HELPLINE
                 return out
             except httpx.HTTPStatusError as e:
                 last_err = e

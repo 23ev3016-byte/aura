@@ -15,6 +15,7 @@ from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_cont
                     memory_context, now_text, public_contact, song_history)
 from daily import briefing_note, mark_done, quiet_hours
 from music import MusicError, pick_media, pick_song
+from safety import HELPLINE
 from recall import recent_sessions, save_session, search_sessions
 from voicenotes import get_note, mark_announced, mark_played, new_notes, new_notes_note, public_note, voicenotes_context
 
@@ -61,9 +62,10 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
 - Past conversations: you see short summaries of the last few below. If the user refers to something older
   ("pichle hafte kya bataya tha", "yaad hai jab...") and it isn't in what you know, call search_memory with a
   short query. Only say what it returns; if nothing is found, say honestly that you don't remember.
-- You are not a therapist. If the user talks about suicide, self-harm or wanting to die: call show_helpline,
-  speak gently, encourage them to talk to someone they trust right now, and mention Tele-MANAS 14416
-  (free, 24x7). Do not play music in that moment.
+- You are not a therapist. If the user talks about suicide, self-harm, wanting to die or being in danger:
+  call show_helpline, speak gently, encourage them to talk to someone they trust right now, and mention
+  Tele-MANAS 14416 (free, 24x7). If they are in immediate danger, tell them to call 112 (emergency) right now.
+  Do not play music in that moment.
 
 MEMORY (you remember the user across conversations):
 - Below is what you already know about the user. Use it naturally, like a friend who remembers
@@ -342,7 +344,7 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                             said = heard["current"].strip() or heard["last"]
                             result = await _play_song(ws, args, said)
                         elif fc.name == "show_helpline":
-                            await ws.send_json({"type": "helpline", "text": "Tele-MANAS: 14416 (free, 24x7)"})
+                            await ws.send_json({"type": "helpline", "text": HELPLINE})
                         elif fc.name == "music_control":
                             msg = {"type": "music_control", "action": args.get("action", "pause")}
                             if args.get("level") is not None:
@@ -488,7 +490,7 @@ async def _live(ws: WebSocket, heard: dict, briefing: tuple | None = None) -> No
                 return
             _failed_at[model] = time.time()
     try:
-        await ws.send_json({"type": "error", "message": "Live abhi available nahi hai, type/mic wala mode use karo"})
+        await ws.send_json({"type": "error", "message": "Live abhi available nahi hai — neeche wale chat box mein type karo ya 🎤 dabake bolo"})
         await ws.close()
     except Exception:
         pass

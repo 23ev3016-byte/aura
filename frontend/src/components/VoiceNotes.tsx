@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { API } from "../lib/api";
 
-const API = "http://localhost:8000";
 
 export type VoiceNote = { id: number; from: string; occasion: string; ai?: boolean };
 type FullNote = {

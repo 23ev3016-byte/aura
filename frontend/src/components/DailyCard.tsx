@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
+import { API } from "../lib/api";
 
-const API = "http://localhost:8000";
 type Kind = "morning" | "night";
 type Status = { slot: Kind | null; suggest: Kind | null; quiet: boolean; night_theme: boolean };
 type Loc = { lat: number; lon: number; at: number };

@@ -33,7 +33,7 @@ export default function MoodCamera({ onMood }: Props) {
       try {
         // 1) MediaPipe face detector
         const vision = await FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm"
         );
         detector = await FaceDetector.createFromOptions(vision, {
           baseOptions: {

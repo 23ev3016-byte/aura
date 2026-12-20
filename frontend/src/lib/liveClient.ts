@@ -1,3 +1,5 @@
+import { WS_API } from "./api";
+
 export type LiveEvent =
   | { type: "ready"; model: string }
   | { type: "user_text"; text: string }
@@ -20,7 +22,7 @@ export type LiveEvent =
   | { type: "error"; message: string }
   | { type: "closed" };
 
-const WS_URL = "ws://localhost:8000/ws/live";
+const WS_URL = `${WS_API}/ws/live`;
 
 export class LiveClient {
   private onEvent: (e: LiveEvent) => void;

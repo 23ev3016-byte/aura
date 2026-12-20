@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { parseVcf } from "../lib/vcard";
 import type { VCardContact } from "../lib/vcard";
 import VoiceNotes from "./VoiceNotes";
+import { API } from "../lib/api";
 
-const API = "http://localhost:8000";
 
 export type Contact = { id: number; name: string; relation: string | null; phone: string };
 type FullContact = Contact & { remind_days: number; last_talked: string };

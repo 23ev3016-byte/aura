@@ -1,4 +1,5 @@
 import type { Emotion } from "./emotionModel";
+import { API } from "./api";
 
 // Har mood ke liye DJ ki lines (Hinglish)
 const LINES: Record<Emotion, string[]> = {
@@ -59,7 +60,7 @@ export function djLine(mood: Emotion, title: string) {
 }
 
 // 🔊 Aura ki asli aawaz (backend → Gemini TTS, Live wali voice). Fail ho toh browser ki aawaz.
-const TTS_URL = "http://localhost:8000/api/tts";
+const TTS_URL = `${API}/api/tts`;
 let current: HTMLAudioElement | null = null;
 let currentUrl: string | null = null;
 let seq = 0; // naya speak() aaya → purana chup

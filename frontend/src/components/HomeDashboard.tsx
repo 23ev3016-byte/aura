@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Emotion } from "../lib/emotionModel";
+import { API } from "../lib/api";
 
-const API = "http://localhost:8000";
 
 type HomeData = {
   name: string | null;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { LiveClient } from "../lib/liveClient";
 import type { LiveEvent } from "../lib/liveClient";
 import { WakeClient } from "../lib/wakeClient";
+import HelplineCard from "./HelplineCard";
 import type { Song } from "./MusicPlayer";
 import type { Contact } from "./HomePanel";
 import type { VoiceNote } from "./VoiceNotes";
@@ -84,7 +85,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   const [mode, setModeUI] = useState<Mode>("off");
   const [status, setStatus] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
-  const [helpline, setHelpline] = useState<string | null>(null);
+  const [helpline, setHelpline] = useState(false);
   const [text, setText] = useState("");
   const [level, setLevel] = useState(0);
 
@@ -143,8 +144,10 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         wakeNameRef.current = prettyName(model);
         setStatus(`😴 So rahi hoon · "${wakeNameRef.current}" bolo jagane ke liye`);
       },
-      () => {
-        if (modeRef.current === "sleeping") setStatus("❌ Wake word server se connection toota (backend chalu hai?)");
+      (message) => {
+        if (modeRef.current !== "sleeping") return;
+        // "⚡ Abhi jagao" button phir bhi chalta hai
+        setStatus("❌ " + (message ?? "Wake word server se connection toota (backend chalu hai?)") + " · ⚡ Abhi jagao dabao");
       },
     );
     wakeRef.current = w;
@@ -250,7 +253,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         resetSleepTimer();
         break;
       case "helpline":
-        setHelpline(e.text);
+        setHelpline(true);
         break;
       case "error":
         setStatus("❌ " + e.message);
@@ -374,11 +377,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         </div>
       )}
 
-      {helpline && (
-        <div style={{ background: "#3b1d2e", border: "1px solid var(--accent-2)", borderRadius: 12, padding: 12, marginTop: 12 }}>
-          ❤️ Tum akele nahi ho. Abhi kisi apne se baat karo, ya call karo: <b>{helpline}</b>
-        </div>
-      )}
+      {helpline && <HelplineCard onClose={() => setHelpline(false)} />}
 
       {lines.length > 0 && (
         <div style={{ maxHeight: 240, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>

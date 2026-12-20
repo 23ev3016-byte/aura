@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
+import { API } from "../lib/api";
 
-const API = "http://localhost:8000";
 
 type Fact = {
   id: number;
