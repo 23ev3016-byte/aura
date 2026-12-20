@@ -3,6 +3,8 @@ import { FaceDetector, FilesetResolver } from "@mediapipe/tasks-vision";
 import { EMOTIONS, activeModel, loadEmotionModel, predictEmotion } from "../lib/emotionModel";
 import { connectCamera } from "../lib/camera";
 import type { Emotion, EmotionScores } from "../lib/emotionModel";
+import { describeAll, loadPeople, match } from "../lib/faceId";
+import type { Match } from "../lib/faceId";
 
 const EMOJI: Record<Emotion, string> = {
   neutral: "😐", happy: "😀", surprise: "😮", sad: "😢",
@@ -12,7 +14,12 @@ const EMOJI: Record<Emotion, string> = {
 const topEmotion = (s: EmotionScores) =>
   EMOTIONS.reduce((a, b) => (s[a] > s[b] ? a : b));
 
-type Props = { onMood?: (mood: Emotion, scores: EmotionScores) => void };
+type Props = {
+  onMood?: (mood: Emotion, scores: EmotionScores) => void;
+  accountId?: number; // 🙂 chehra pehchaan (is device par jode gaye chehre)
+  onPerson?: (m: Match | null) => void;
+};
+const RECOGNIZE_MS = 4000; // har 4 sec ek baar "kaun hai" (mood har 0.2 sec)
 
 // 🔒 Camera band/chalu ki pasand yaad rahe
 function savedOn() {
@@ -23,7 +30,7 @@ function savedOn() {
   }
 }
 
-export default function MoodCamera({ onMood }: Props) {
+export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const onMoodRef = useRef(onMood);
   onMoodRef.current = onMood;
@@ -31,6 +38,46 @@ export default function MoodCamera({ onMood }: Props) {
   const [on, setOn] = useState(savedOn);
   const [status, setStatus] = useState("⏳ Models load ho rahe hain...");
   const [scores, setScores] = useState<EmotionScores | null>(null);
+  const [person, setPerson] = useState<Match | null>(null);
+  const onPersonRef = useRef(onPerson);
+  useEffect(() => {
+    onPersonRef.current = onPerson;
+  });
+
+  // 🙂 Kaun hai? Sirf tab jab is device par koi chehra joda gaya ho (warna 7 MB model load hi nahi)
+  useEffect(() => {
+    if (!on) return;
+    let people = loadPeople(accountId);
+    let busy = false;
+    let last: string | null = null;
+    const reload = () => {
+      people = loadPeople(accountId);
+    };
+    window.addEventListener("aura-faces", reload);
+    const t = window.setInterval(async () => {
+      const v = videoRef.current;
+      if (busy || !people.length || !v || v.readyState < 2) return;
+      busy = true;
+      try {
+        const faces = await describeAll(v);
+        faces.sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h); // sabse paas wala chehra
+        const m = faces[0] ? match(faces[0].descriptor, people) : null;
+        if ((m?.name ?? null) !== last) {
+          last = m?.name ?? null;
+          setPerson(m);
+          onPersonRef.current?.(m);
+        }
+      } catch (e) {
+        console.warn("[faceId]", e);
+      } finally {
+        busy = false;
+      }
+    }, RECOGNIZE_MS);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("aura-faces", reload);
+    };
+  }, [on, accountId]);
 
   function toggle() {
     const next = !on;
@@ -145,6 +192,7 @@ export default function MoodCamera({ onMood }: Props) {
         style={{ width: 420, maxWidth: "100%", borderRadius: 16, transform: "scaleX(-1)", background: "#000" }}
       />
       <div style={{ minWidth: 240, textAlign: "left" }}>
+        {person && <p className="faceid-badge">👋 {person.name}</p>}
         {top && <h2 style={{ fontSize: 40, margin: "0 0 12px" }}>{EMOJI[top]} {top}</h2>}
         {status && <p>{status}</p>}
         <button className="chip" onClick={toggle} style={{ padding: "6px 12px", cursor: "pointer", marginBottom: 8 }}>

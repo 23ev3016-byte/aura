@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { API, apiFetch, setToken } from "../lib/api";
 import MoodHistory from "./MoodHistory";
+import FaceIdCard from "./FaceIdCard";
+import { forgetAll as forgetFaces } from "../lib/faceId";
 
 type Fact = {
   id: number;
@@ -97,7 +99,7 @@ function FactForm({
 const SHOW = 4; // lambi list mein pehle itne
 
 // 🧠 Aura tumhare baare mein kya jaanti hai: dekho, jodo, sudhaaro, mitao
-export default function MemoryPage() {
+export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?: number; myName?: string }) {
   const [facts, setFacts] = useState<Fact[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [favs, setFavs] = useState<FavSong[]>([]);
@@ -187,13 +189,14 @@ export default function MemoryPage() {
 
   // 🧹 Sab bhool jao (do baar poochh ke)
   async function forgetAll() {
-    if (!window.confirm("Aura tumhari saari yaadein, purani baatcheet aur gaanon ki history bhool jaayegi.\n\nContacts aur voice notes 'Apne log' tab mein rahenge.\n\nAage badhein?")) return;
+    if (!window.confirm("Aura tumhari saari yaadein, purani baatcheet, gaanon ki history aur is device par jode chehre bhool jaayegi.\n\nContacts aur voice notes 'Apne log' tab mein rahenge.\n\nAage badhein?")) return;
     if (!window.confirm("Pakka? Ye wapas nahi aayega. (Chaaho toh pehle 'Apna data download karo' daba lo.)")) return;
     const res = await apiFetch(`${API}/api/privacy/forget-all?confirm=haan`, { method: "POST" });
     if (!res.ok) {
       setError(`Nahi hua (${res.status})`);
       return;
     }
+    forgetFaces(accountId); // 🙂 is device ke chehre bhi
     setNotice("🧹 Sab bhula diya. Nayi shuruaat!");
     await load();
   }
@@ -208,6 +211,7 @@ export default function MemoryPage() {
       setError(`Delete nahi hua (${res.status})`);
       return;
     }
+    forgetFaces(accountId); // 🙂 is device ke chehre bhi
     setToken(null);
     window.location.reload();
   }
@@ -229,6 +233,10 @@ export default function MemoryPage() {
 
       <div style={card}>
         <MoodHistory />
+      </div>
+
+      <div style={card}>
+        <FaceIdCard accountId={accountId} myName={myName} />
       </div>
 
       {/* 1) Pakki baatein */}

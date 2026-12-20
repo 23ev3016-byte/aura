@@ -102,6 +102,7 @@ npm test
 | 🏠 Home → 🎉 Party mode | Point the camera at your friends: an emoji over every face, the group mood, a 💃 dance meter, and songs that follow the vibe (dance, feel-good, chill, uplift). Tap a vibe (also sing-along, retro) to choose yourself. Or tell Aura "party hai". Nothing from the camera leaves the phone. |
 | 🏠 Home → 🌈 Mood safar | Pick how you feel now and where you want to go (khushi, sukoon / neend, focus, josh). Songs change step by step, e.g. Dard → Sukoon → Ummeed → Muskaan → Khushi, with a progress bar on every tab. Or say "dheere dheere mood theek karo" / "neend ke liye sukoon wale gaane" to Aura. |
 | 🏠 Home → 📰 Khabrein | Real headlines from Google News: pick a topic (Aaj, Desh, Duniya, Khel, Tech, Bollywood...), switch हिं / EN, tap a headline for the full story, or 🔊 Suno to hear the top 3. Or just ask Aura "aaj ki khabar sunao" / "cricket ki news" in Live or the chat box. When your mood looks low, sad and violent headlines are hidden. |
+| 🧠 Yaadein → 🙂 Chehra pehchaan | Add your face (and family, with their yes) so Aura greets you by name on the mood camera and shows names in Party mode. Only numbers, only on this device; delete any time. |
 | 🧠 Yaadein → 📈 Mood ka safar | A graph of how your mood went day by day (7 / 14 / 30 days): 😊 khush, 😌 shaant, 😔 bhaari moments, counted from songs and chats whose mood was known. Hover or tab onto a day for its numbers; **🔢 Table** shows the same data as a table. |
 | 🧠 Yaadein | What Aura remembers. Add, edit or delete facts, download all your data as JSON, or tap **Sab bhool jao** to wipe memories and history. |
 
@@ -231,3 +232,13 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] Tap a vibe chip → "✋ tumne chuni", camera no longer changes it; "📷 Auto wapas" turns it back on.
 - [ ] Deny the camera: a clear message, vibe chips still work, music plays.
 - [ ] Chat: "aaj dosto ke saath party hai" opens Party mode.
+
+## Manual test checklist (face recognition)
+
+- [ ] Yaadein → 🙂 Chehra pehchaan → ➕ Mera chehra jodo → 📸 5 jhalak lo: progress 1/5 … 5/5, then "🙋 Name (tum)" in the list.
+- [ ] Two people in front of the camera while adding → "Ek se zyada chehre" and it does not save.
+- [ ] ➕ Kisi apne ko jodo: the button stays off until a name is typed and the consent box is ticked.
+- [ ] Home mood camera: within ~5 s "👋 Name" badge and a one-time "Namaste" card. Someone not added → no name.
+- [ ] Party mode: added people get their name under the emoji.
+- [ ] 🗑️ removes one person; "Sab bhool jao" and account delete remove all faces on this device.
+- [ ] Open Aura on another phone: no faces there (they never leave the device).

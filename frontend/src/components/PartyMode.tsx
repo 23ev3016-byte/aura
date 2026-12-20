@@ -6,6 +6,7 @@ import { loadEmotionModel, predictEmotion } from "../lib/emotionModel";
 import type { Emotion, EmotionScores } from "../lib/emotionModel";
 import { VIBES, VibeTracker, groupMood, motionEnergy, pickVibe, toGray, topEmotion } from "../lib/party";
 import type { GroupMood, Vibe } from "../lib/party";
+import { describeAll, loadPeople, match } from "../lib/faceId";
 
 // 🎉 Party mode: camera kai chehre dekhe → group ka mood + kitna naach rahe hain → usi vibe ke gaane.
 // Camera ki tasveer phone se bahar nahi jaati, kuch save nahi hota.
@@ -15,14 +16,15 @@ const EMOJI: Record<Emotion, string> = {
 const MAX_FACES = 8;
 const TICK_MS = 700;
 
-type Face = { x: number; y: number; w: number; h: number; emo: Emotion };
+type Face = { x: number; y: number; w: number; h: number; emo: Emotion; name?: string };
 type Props = {
+  accountId?: number; // 🙂 jode gaye chehre → party mein naam
   onClose: () => void;
   onPlay: (v: Vibe, say: string) => void; // abhi isi vibe ka gaana
   onVibe: (v: Vibe) => void; // agla gaana is vibe ka (chal raha gaana nahi kat-ta)
 };
 
-export default function PartyMode({ onClose, onPlay, onVibe }: Props) {
+export default function PartyMode({ accountId = 0, onClose, onPlay, onVibe }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [faces, setFaces] = useState<Face[]>([]);
   const [group, setGroup] = useState<GroupMood>({ n: 0, khush: 0, shaant: 0, bhaari: 0 });
@@ -49,6 +51,10 @@ export default function PartyMode({ onClose, onPlay, onVibe }: Props) {
     let smoothE = 0;
     let started = false;
     let lastConfetti = 0;
+    let ticks = 0;
+    let named: { cx: number; cy: number; name: string }[] = []; // aakhri pehchaan (har ~3.5 sec)
+    let naming = false;
+    const people = loadPeople(accountId);
     const tracker = new VibeTracker(5); // ~3.5 sec lagataar tab vibe badle
     const small = document.createElement("canvas");
     small.width = 64;
@@ -116,6 +122,27 @@ export default function PartyMode({ onClose, onPlay, onVibe }: Props) {
           found.push({ x: bb.originX / W, y: bb.originY / H, w: bb.width / W, h: bb.height / H, emo: topEmotion(s) });
         }
         if (cancelled) return;
+        // 🙂 Naam: har 5th tick, alag se (dheema model; mood loop nahi rukta)
+        ticks += 1;
+        if (people.length && !naming && ticks % 5 === 1) {
+          naming = true;
+          describeAll(video)
+            .then((ids) => {
+              named = ids.flatMap((d) => {
+                const m = match(d.descriptor, people);
+                return m ? [{ cx: d.box.x + d.box.w / 2, cy: d.box.y + d.box.h / 2, name: m.name }] : [];
+              });
+            })
+            .catch(() => {})
+            .finally(() => {
+              naming = false;
+            });
+        }
+        for (const f of found) {
+          const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+          const near = named.find((n) => Math.abs(n.cx - cx) < f.w * 0.6 && Math.abs(n.cy - cy) < f.h * 0.6);
+          if (near) f.name = near.name;
+        }
         setFaces(found);
         const gm = groupMood(scores);
         setGroup(gm);
@@ -149,7 +176,7 @@ export default function PartyMode({ onClose, onPlay, onVibe }: Props) {
       stopCam?.();
       detector?.close();
     };
-  }, []);
+  }, [accountId]);
 
   function choose(v: Vibe) {
     setAuto(false); // khud chuna → camera vibe nahi badlega
@@ -177,6 +204,7 @@ export default function PartyMode({ onClose, onPlay, onVibe }: Props) {
               <span key={i} className="party-face"
                 style={{ left: `${(1 - f.x - f.w) * 100}%`, top: `${f.y * 100}%`, width: `${f.w * 100}%`, height: `${f.h * 100}%` }}>
                 <b>{EMOJI[f.emo]}</b>
+                {f.name && <em className="party-name">{f.name}</em>}
               </span>
             ))}
             {status && <div className="party-status">{status}</div>}

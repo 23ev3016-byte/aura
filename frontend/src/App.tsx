@@ -16,6 +16,7 @@ import JourneyPanel, { JourneyBar } from "./components/JourneyPanel";
 import PartyMode from "./components/PartyMode";
 import { VIBES } from "./lib/party";
 import type { Vibe } from "./lib/party";
+import type { Match } from "./lib/faceId";
 import type { JourneyPlan, JourneyProgress, JourneyRequest } from "./lib/journey";
 import type { NewsResult } from "./components/NewsPanel";
 import HomeMode from "./components/HomeMode";
@@ -214,6 +215,18 @@ function App({ account, onLogout }: AppProps) {
       .then((data: Health) => setBackendOk(data.status === "ok"))
       .catch(() => setBackendOk(false));
   }, []);
+
+  // 🙂 Camera ne pehchana → ek baar (har insaan, har session) namaste
+  const [greet, setGreet] = useState<string | null>(null);
+  const greetedRef = useRef<Set<string>>(new Set());
+  const handlePerson = useCallback((m: Match | null) => {
+    if (!m || greetedRef.current.has(m.name)) return;
+    greetedRef.current.add(m.name);
+    const owner = (account?.name ?? "").split(" ")[0];
+    setGreet(m.me ? `👋 Namaste ${m.name}! Tumhe dekh ke achha laga. Aaj kaisa chal raha hai?`
+      : `👋 Hi ${m.name}! Main Aura hoon${owner ? `, ${owner} ki dost` : ""}. 💜`);
+    window.setTimeout(() => setGreet(null), 9000);
+  }, [account]);
 
   const handleMood = useCallback((m: Emotion) => {
     setMood((prev) => (prev === m ? prev : m));
@@ -504,6 +517,12 @@ function App({ account, onLogout }: AppProps) {
           </div>
         )}
         {callCard && <CallCard contact={callCard} onClose={() => setCallCard(null)} />}
+        {greet && (
+          <div className="glass greet-card" role="status">
+            <span>{greet}</span>
+            <button className="chip" onClick={() => setGreet(null)} aria-label="Band karo">✕</button>
+          </div>
+        )}
         {newsCard && <NewsCard news={newsCard} onClose={() => setNewsCard(null)} />}
         {journeyProg && <JourneyBar progress={journeyProg} onStop={stopJourney} />}
         {/* 🔔 Naya family message: ▶ Suno / 📖 Padho */}
@@ -540,7 +559,7 @@ function App({ account, onLogout }: AppProps) {
         <NewsPanel gentle={mood === "sad" || mood === "angry" || mood === "fear"} />
         <div className="glass" style={{ margin: "18px 0 0", padding: 16 }}>
           <div style={{ fontWeight: 700, marginBottom: 10, color: "var(--text-dim)" }}>📷 Mood camera</div>
-          <MoodCamera onMood={handleMood} />
+          <MoodCamera onMood={handleMood} accountId={account?.id ?? 0} onPerson={handlePerson} />
         </div>
       </section>
 
@@ -583,7 +602,7 @@ function App({ account, onLogout }: AppProps) {
       )}
       {tab === "yaadein" && (
         <section className="aura-pane">
-          <MemoryPage />
+          <MemoryPage accountId={account?.id ?? 0} myName={(account?.name ?? "").split(" ")[0]} />
         </section>
       )}
 
@@ -599,6 +618,7 @@ function App({ account, onLogout }: AppProps) {
       )}
       {partyOpen && (
         <PartyMode
+          accountId={account?.id ?? 0}
           onClose={() => {
             setPartyOpen(false);
             setPartyQuery(null);

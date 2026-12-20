@@ -27,6 +27,19 @@ beforeEach(() => {
 });
 
 describe("shared camera", () => {
+  it("ek hi video par do connection (React dev mein effect do baar): pehle wale ki safai doosre ka stream nahi hatati", async () => {
+    const cam = await import("../lib/camera");
+    const video = { srcObject: null as MediaStream | null, dataset: {} as Record<string, string>, muted: false, playsInline: false,
+      play: vi.fn(async () => {}) } as unknown as HTMLVideoElement;
+    const first = cam.connectCamera(video);
+    const second = cam.connectCamera(video);
+    const stopSecond = await second;
+    (await first)(); // pehla (cancelled) effect der se band hua
+    expect(video.srcObject).not.toBeNull(); // doosre ka stream bacha
+    stopSecond();
+    expect(video.srcObject).toBeNull();
+  });
+
   it("do components = ek hi stream", async () => {
     const cam = await import("../lib/camera");
     const a = await cam.acquireCamera();

@@ -105,13 +105,18 @@ export async function attach(video: HTMLVideoElement, s: MediaStream | null) {
 /** Ek component ke liye: camera pakdo, video jodo, stream badle toh khud jodo. Lautata hai cleanup. */
 export async function connectCamera(video: HTMLVideoElement, facing: Facing = "user"): Promise<() => void> {
   const { id, stream: s } = await acquireCamera(facing);
+  video.dataset.camOwner = String(id); // is video ka abhi ka maalik
   await attach(video, s);
   const off = onCameraChange((ns) => {
-    attach(video, ns);
+    if (video.dataset.camOwner === String(id)) attach(video, ns);
   });
   return () => {
     off();
-    video.srcObject = null;
+    // Sirf apna hi stream hatao: isi video par baad mein juda koi aur connection (jaise React ka dobara effect) na toote
+    if (video.dataset.camOwner === String(id)) {
+      video.srcObject = null;
+      delete video.dataset.camOwner;
+    }
     releaseCamera(id);
   };
 }
