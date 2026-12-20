@@ -45,6 +45,10 @@ powershell -ExecutionPolicy Bypass -File stop-live.ps1      # stops both
 - The backend serves the built frontend itself (`npm run build:live`), so there is one address and no CORS setup.
 - Honest limits: the link works only while the laptop is on and awake, and it changes every time the script starts. A fixed address needs a Cloudflare account (named tunnel) or a cloud host.
 
+## Face emotion model
+
+Aura reads the mood from the camera in the browser (the video never leaves the device). Since Step 8 it uses its own model, trained in [training/face_emotion/](training/face_emotion/README.md): 82.4% on the FER+ test set (the old model got 80.1%), and much better at sad, angry and fear. If the new model cannot load, the old FER+ model takes over by itself. The mood card shows which model is running (🧠).
+
 ## Login and multiple users
 
 Aura runs in one of three modes:

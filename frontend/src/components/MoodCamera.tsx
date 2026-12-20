@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FaceDetector, FilesetResolver } from "@mediapipe/tasks-vision";
-import { EMOTIONS, loadEmotionModel, predictEmotion } from "../lib/emotionModel";
+import { EMOTIONS, activeModel, loadEmotionModel, predictEmotion } from "../lib/emotionModel";
 import { connectCamera } from "../lib/camera";
 import type { Emotion, EmotionScores } from "../lib/emotionModel";
 
@@ -150,6 +150,7 @@ export default function MoodCamera({ onMood }: Props) {
         <button className="chip" onClick={toggle} style={{ padding: "6px 12px", cursor: "pointer", marginBottom: 8 }}>
           📷 Camera band karo
         </button>
+        {scores && activeModel() && <p style={{ fontSize: 12, margin: "0 0 6px", color: "var(--text-dim)" }}>🧠 {activeModel()}</p>}
         {scores &&
           EMOTIONS.map((e) => (
             <div key={e} style={{ display: "flex", alignItems: "center", gap: 8, margin: "4px 0" }}>

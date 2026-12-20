@@ -1,0 +1,29 @@
+{
+ "val_plain": [
+  0.8458310016787912,
+  0.6791822723824104
+ ],
+ "val_mirror": [
+  0.8497481813094572,
+  0.6982380625364633
+ ],
+ "mirror": true,
+ "bias": {
+  "neutral": 0.0,
+  "happy": 0.25,
+  "surprise": 0.0,
+  "sad": 0.0,
+  "angry": 0.25,
+  "disgust": 1.25,
+  "fear": 0.25,
+  "contempt": 0.75
+ },
+ "val_final": [
+  0.8463905987688864,
+  0.7591428494387162
+ ],
+ "files_mb": {
+  "aura-emotion.onnx": 44.7,
+  "aura-emotion.int8.onnx": 11.4
+ }
+}
