@@ -1,7 +1,9 @@
 // 🔗 Backend ka address — sirf yahin. Phone / deploy ke liye frontend/.env.local mein VITE_API_URL badlo.
+// Khaali ("") = jis address se page khula wahi (live build: backend hi frontend deta hai).
 export const API = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
 // WebSocket: http → ws, https → wss
-export const WS_API = API.replace(/^http/, "ws");
+const ORIGIN = API || (typeof window !== "undefined" ? window.location.origin : "");
+export const WS_API = ORIGIN.replace(/^http/, "ws");
 
 // 👤 Login token (Google login ke baad backend deta hai). Local mode mein khaali rehta hai.
 const TOKEN_KEY = "aura_token";

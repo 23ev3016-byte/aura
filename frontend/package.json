@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "ui:check": "node scripts/ui-check.mjs",
+    "build:live": "tsc -b && vite build --mode live",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -170,3 +170,11 @@ app.include_router(fun_router)  # 🎨 doodle / photo / air-writing + imported p
 app.include_router(tts_router)
 app.include_router(users_router)  # 👤 login (Google) / local mode
 app.include_router(privacy_router)  # 🔒 apna data download / sab bhool jao  # 🔊 Aura ki aawaz (Gemini TTS)
+
+# 🌐 Ek hi address: frontend ka build (frontend/dist) bhi yahi backend de — tunnel/deploy ke liye.
+# Pehle `npm run build:live` (frontend mein). dist na ho toh kuch nahi badalta (dev mein Vite chalta hai).
+FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+if FRONTEND_DIST.is_dir() and os.getenv("SERVE_FRONTEND", "1") != "0":
+    from fastapi.staticfiles import StaticFiles
+
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")

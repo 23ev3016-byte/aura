@@ -1,7 +1,9 @@
 """👤 Login + har request par "ye kaun hai".
 
-Do mode:
-- local  (GOOGLE_CLIENT_ID khaali): sirf ek user (owner), koi login nahi — laptop par pehle jaisa.
+Teen mode:
+- local  (GOOGLE_CLIENT_ID aur ACCESS_CODE khaali): sirf ek user (owner), koi login nahi — laptop par pehle jaisa.
+- code   (ACCESS_CODE set, Google nahi): internet par khola ho (tunnel) toh ek secret code se hi andar.
+  Sirf owner ka account. Galat code 5 baar → 15 min ke liye lock (us IP ke liye).
 - google (GOOGLE_CLIENT_ID set): "Sign in with Google" → backend Google se token check karta hai →
   apna signed token (30 din) deta hai. Har request ke saath ye token aata hai.
 
@@ -19,7 +21,7 @@ from urllib.parse import parse_qs
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from starlette.responses import JSONResponse
 from starlette.websockets import WebSocketClose
@@ -30,7 +32,9 @@ load_dotenv(Path(__file__).parent / ".env")
 TOKEN_DAYS = 30
 GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 # Bina login ke khulne wale raaste
-PUBLIC_PATHS = {"/api/health", "/api/auth/config", "/api/auth/google"}
+PUBLIC_PATHS = {"/api/health", "/api/auth/config", "/api/auth/google", "/api/auth/code"}
+CODE_MAX_FAILS = 5
+CODE_LOCK_SEC = 15 * 60
 
 router = APIRouter()
 
@@ -39,8 +43,14 @@ def google_client_id() -> str:
     return (os.getenv("GOOGLE_CLIENT_ID") or "").strip()
 
 
+def access_code() -> str:
+    return (os.getenv("ACCESS_CODE") or "").strip()
+
+
 def auth_mode() -> str:
-    return "google" if google_client_id() else "local"
+    if google_client_id():
+        return "google"
+    return "code" if access_code() else "local"
 
 
 def _secret() -> bytes:
@@ -161,6 +171,37 @@ def api_google(body: GoogleIn):
     user_id = login_google_user(_verify_google(body.credential))
     print(f"[auth] 👤 login: user #{user_id}")
     return {"token": make_token(user_id), "user": public_user(user_id)}
+
+
+class CodeIn(BaseModel):
+    code: str
+
+
+_fails: dict[str, list[float]] = {}  # IP → galat koshishon ka time
+
+
+def _client_ip(request: Request) -> str:
+    # Cloudflare tunnel asli IP is header mein deta hai
+    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+
+
+@router.post("/api/auth/code")
+def api_code(body: CodeIn, request: Request):
+    if auth_mode() != "code":
+        raise HTTPException(400, "Code login band hai")
+    ip = _client_ip(request)
+    now = time.time()
+    recent = [t for t in _fails.get(ip, []) if now - t < CODE_LOCK_SEC]
+    if len(recent) >= CODE_MAX_FAILS:
+        wait = int((CODE_LOCK_SEC - (now - recent[0])) / 60) + 1
+        raise HTTPException(429, f"Bahut galat koshish. {wait} min baad try karo.")
+    if not hmac.compare_digest(body.code.strip().encode(), access_code().encode()):
+        _fails[ip] = recent + [now]
+        print(f"[auth] ❌ galat code ({len(recent) + 1}/{CODE_MAX_FAILS})")
+        raise HTTPException(403, "Code galat hai")
+    _fails.pop(ip, None)
+    print("[auth] 🔑 code login: owner")
+    return {"token": make_token(OWNER_ID), "user": public_user(OWNER_ID)}
 
 
 @router.get("/api/auth/me")

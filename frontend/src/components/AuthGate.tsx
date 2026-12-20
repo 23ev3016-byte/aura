@@ -4,7 +4,7 @@ import AuroraBg from "./AuroraBg";
 import { API, apiFetch, getToken, setToken } from "../lib/api";
 
 export type Account = { id: number; email?: string | null; name?: string | null; picture?: string | null };
-type Config = { mode: "local" | "google"; client_id: string | null };
+type Config = { mode: "local" | "google" | "code"; client_id: string | null };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare global {
@@ -82,7 +82,59 @@ function LoginScreen({ clientId, onLogin }: { clientId: string; onLogin: (token:
   );
 }
 
-// 🚪 App ka darwaza: local mode → seedha App | google mode → pehle login
+// 🔑 Code login (live link par): sirf jisko secret code pata ho
+function CodeLogin({ onLogin }: { onLogin: (token: string, user: Account) => void }) {
+  const [code, setCode] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!code.trim() || busy) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await fetch(`${API}/api/auth/code`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.detail ?? `Error ${r.status}`);
+      onLogin(j.token, j.user);
+    } catch (err) {
+      setMsg("❌ " + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24 }}>
+      <AuroraBg />
+      <form className="glass" onSubmit={submit} style={{ maxWidth: 420, width: "100%", padding: 28, textAlign: "center" }}>
+        <div className="aura-logo" style={{ fontSize: 44 }}>Aura</div>
+        <p style={{ opacity: 0.85, margin: "8px 0 20px" }}>Tumhara mood. Tumhare gaane. Tumhara saathi.</p>
+        <input
+          type="password"
+          autoComplete="current-password"
+          placeholder="🔑 Access code"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          aria-label="Access code"
+          style={{ width: "100%", padding: "12px 16px", borderRadius: 999, fontSize: 16 }}
+        />
+        <button className="chip" type="submit" disabled={busy} style={{ marginTop: 14, padding: "10px 22px" }}>
+          {busy ? "⏳ Check ho raha hai..." : "Andar chalo →"}
+        </button>
+        {msg && <p style={{ marginTop: 14 }}>{msg}</p>}
+        <p style={{ opacity: 0.6, fontSize: 12, marginTop: 20 }}>
+          🔒 Ye Aura ka private link hai. Code sirf owner ke paas hai; galat code 5 baar daalne par 15 min ke liye lock.
+        </p>
+      </form>
+    </main>
+  );
+}
+
+// 🚪 App ka darwaza: local mode → seedha App | google mode → pehle Google login | code mode → access code
 export default function AuthGate() {
   const [config, setConfig] = useState<Config | null>(null);
   const [user, setUser] = useState<Account | null>(null);
@@ -122,6 +174,17 @@ export default function AuthGate() {
     );
   }
 
+  if (config?.mode === "code" && !user) {
+    return (
+      <CodeLogin
+        onLogin={(token, u) => {
+          setToken(token);
+          setUser(u);
+        }}
+      />
+    );
+  }
+
   if (config?.mode === "google" && config.client_id && !user) {
     return (
       <LoginScreen
@@ -140,5 +203,5 @@ export default function AuthGate() {
     setUser(null);
   };
   // key: naya user → App poori tarah naye sire se (pichle user ka state na bache)
-  return <App key={user?.id ?? 0} account={config?.mode === "google" ? user : null} onLogout={logout} />;
+  return <App key={user?.id ?? 0} account={config?.mode === "local" ? null : user} onLogout={logout} />;
 }

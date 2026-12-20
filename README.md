@@ -29,11 +29,28 @@ Open http://localhost:5173 and allow the camera and microphone.
 
 To point the frontend at another backend address, copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_API_URL`. Also add the frontend's address to `ALLOWED_ORIGINS` in `backend/.env`.
 
+## Go live (phone + laptop, one HTTPS link)
+
+Aura can be opened from any phone or laptop through a free Cloudflare quick tunnel. The app and all data stay on your laptop; the tunnel only carries the traffic, over HTTPS (needed for the mic and camera on phones).
+
+**Needs:** `cloudflared` (`winget install Cloudflare.cloudflared`) and `ACCESS_CODE` set in `backend/.env`. The script refuses to start without it, because otherwise anyone with the link could open your memories and contacts.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File start-live.ps1     # builds the frontend, starts backend + tunnel, prints the link
+powershell -ExecutionPolicy Bypass -File stop-live.ps1      # stops both
+```
+
+- The link (`https://<random>.trycloudflare.com`) is copied to the clipboard and saved in `backend/data/live/url.txt`. Logs are in the same folder.
+- Open it on the phone, type the access code once. The login lasts 30 days on that device. Five wrong codes lock that IP for 15 minutes.
+- The backend serves the built frontend itself (`npm run build:live`), so there is one address and no CORS setup.
+- Honest limits: the link works only while the laptop is on and awake, and it changes every time the script starts. A fixed address needs a Cloudflare account (named tunnel) or a cloud host.
+
 ## Login and multiple users
 
-Aura runs in one of two modes:
+Aura runs in one of three modes:
 
-- **Local mode** (default, `GOOGLE_CLIENT_ID` empty): one user and no login. The app works as it always has on your laptop.
+- **Local mode** (default, `GOOGLE_CLIENT_ID` and `ACCESS_CODE` empty): one user and no login. The app works as it always has on your laptop.
+- **Code mode** (`ACCESS_CODE` set): an access-code screen first, then the owner's account. Meant for the live link above.
 - **Google mode** (`GOOGLE_CLIENT_ID` set): everyone signs in with Google, and each person gets separate memories, songs, contacts, voice notes and conversations. One user can never see another user's data.
 
 To turn on Google mode:
