@@ -31,8 +31,8 @@ if (-not ($hasCode -or $hasGoogle)) {
 }
 $useNgrok = $false
 if (-not $Cloudflare -and (Get-Command ngrok -ErrorAction SilentlyContinue)) {
-    $cfg = Join-Path $env:LOCALAPPDATA "ngrok\ngrok.yml"
-    $useNgrok = (Test-Path $cfg) -and (Select-String -Path $cfg -Pattern 'authtoken:\s*\S+' -Quiet)
+    # Store wala ngrok apni config file chhupa ke rakhta hai, isliye ngrok se hi poochho
+    $null = ngrok config check; $useNgrok = ($LASTEXITCODE -eq 0)
 }
 if (-not $useNgrok -and -not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
     Write-Host "❌ cloudflared nahi mila: winget install Cloudflare.cloudflared" -ForegroundColor Red
