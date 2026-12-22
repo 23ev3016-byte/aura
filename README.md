@@ -191,7 +191,7 @@ powershell -ExecutionPolicy Bypass -File restart-backend.ps1 # backend only (aft
 `android/` is a small native app: Aura's web page plus what a web page can't do. It hears WhatsApp notifications (single chats only, after you allow it), places calls, and receives Share.
 
 - Build: `powershell -ExecutionPolicy Bypass -File android\build-apk.ps1` (needs Android Studio). It puts `aura.apk` on your link: `<your link>/aura.apk`.
-- Install: open that link on the phone, allow the install, open Aura, then More → Messages → **Connect WhatsApp**. If the switch is greyed out: Settings → Apps → Aura → ⋮ → **Allow restricted settings**.
+- Install: in India, Play Protect blocks this APK from a browser (it reads notifications). Use USB instead: turn on USB debugging, then `adb install -r frontend/public/aura.apk`. Elsewhere, open the link on the phone, allow the install, open Aura, then More → Messages → **Connect WhatsApp**. If the switch is greyed out: Settings → Apps → Aura → ⋮ → **Allow restricted settings**.
 - The address is `auraUrl` in `android/gradle.properties`. Raise `versionCode` in `android/app/build.gradle` for every new version.
 - **Back up `android/keystore/`** (never in git). Without that key, phones refuse the update.
 - Manual test: a WhatsApp message shows a banner within a minute; an OTP message does not; Disconnect stops it.

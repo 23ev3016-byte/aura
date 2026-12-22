@@ -65,6 +65,9 @@ public class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
+        // ngrok ka "Visit Site" page har file ki jagah aata hai (JS bhi) → page khaali. Header sirf pehle page par lagta hai,
+        // isliye wahi cookie rakho jo "Visit Site" dabane se banti hai. Apna server ho toh iska koi asar nahi.
+        android.webkit.CookieManager.getInstance().setCookie(BuildConfig.AURA_URL, "abuse_interstitial=" + HOME.getHost() + "; Path=/; Secure; Max-Age=31536000");
         takeShared(getIntent());
         if (state != null) web.restoreState(state);
         if (web.getUrl() == null) load(shared != null ? "/#messages" : "/");
