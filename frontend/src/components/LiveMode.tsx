@@ -3,6 +3,7 @@ import type { NewsResult } from "./NewsPanel";
 import type { JourneyPlan } from "../lib/journey";
 import { LiveClient } from "../lib/liveClient";
 import type { LiveEvent } from "../lib/liveClient";
+import type { ScreenReq } from "../lib/pages";
 import type { GreetMood } from "../lib/companion";
 import { setMuted } from "../lib/mute";
 import { WakeClient } from "../lib/wakeClient";
@@ -40,6 +41,7 @@ type Props = {
   onNews?: (n: NewsResult) => void; // 📰 asli headlines screen par
   onJourney?: (p: JourneyPlan) => void; // 🌈 mood safar
   onOpenParty?: () => void; // 🎉
+  onOpenScreen?: (s: ScreenReq) => void; // 🗣️ "library kholo"
   power?: PowerReq | null;
   onReady?: () => void; // on hua aur mic mil gaya → ab khud baat shuru kar sakti hai
   onStatus?: (s: string) => void;
@@ -77,7 +79,7 @@ function playDing() {
   }
 }
 
-export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews, onJourney, onOpenParty, power, onReady, onStatus, onCaption }: Props) {
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews, onJourney, onOpenParty, onOpenScreen, power, onReady, onStatus, onCaption }: Props) {
   const onFailRef = useRef(onBriefingFailed);
   onFailRef.current = onBriefingFailed;
   const pendingBriefingRef = useRef<BriefingReq | null>(null); // briefing shuru hui par Live abhi juda nahi
@@ -110,6 +112,10 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   onJourneyRef.current = onJourney;
   const onPartyRef = useRef(onOpenParty);
   onPartyRef.current = onOpenParty;
+  const onScreenRef = useRef(onOpenScreen);
+  useEffect(() => {
+    onScreenRef.current = onOpenScreen;
+  });
   const newTurnRef = useRef({ you: true, aura: true });
 
   const modeRef = useRef<Mode>("off");
@@ -335,6 +341,10 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         onPartyRef.current?.(); // 🎉
         resetSleepTimer();
         break;
+      case "open_screen":
+        onScreenRef.current?.({ screen: e.screen, query: e.query });
+        resetSleepTimer();
+        break;
       case "journey":
         onJourneyRef.current?.(e.plan); // 🌈 player padaav-dar-padaav chalayega
         resetSleepTimer();
@@ -450,7 +460,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
 
   return (
     <section style={{ maxWidth: 760, margin: "12px auto 0", textAlign: "left" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
         <button
           onClick={() => setPower(mode === "off")}
           style={{ ...pill, background: mode === "off" ? "linear-gradient(90deg,var(--accent),var(--accent-2))" : "#ef4444" }}

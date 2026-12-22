@@ -15,11 +15,13 @@ export class MoodWatcher {
   private since = 0;
   private seen = -Infinity;
   private startedAt = 0;
+  private camera = true;
   private talkedAt: number | null = null;
   private talkedMood: GreetMood | null = null;
 
   // Aura on hui
-  start(now: number) {
+  start(now: number, camera = true) {
+    this.camera = camera;
     this.startedAt = now;
     this.talkedAt = null;
     this.talkedMood = null;
@@ -44,7 +46,7 @@ export class MoodWatcher {
     const face = this.mood && now - this.seen <= FRESH_MS ? this.mood : null;
     const steady = now - this.since;
     if (this.talkedAt === null) {
-      const waited = now - this.startedAt >= NO_FACE_MS;
+      const waited = !this.camera || now - this.startedAt >= NO_FACE_MS; // camera band → turant baat shuru
       if (face && (steady >= FIRST_STEADY_MS || waited)) return this.say(face, true, now);
       return waited ? this.say("unknown", true, now) : null;
     }

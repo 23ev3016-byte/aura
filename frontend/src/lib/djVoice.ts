@@ -34,6 +34,9 @@ function shortTitle(title: string) {
   return title.split(/\s[|\-–]\s|[(\[|]/)[0].trim();
 }
 
+// Mood pata nahi (camera band) ya user ne khud chuna → sirf naam, mood ki baat nahi
+export const upNext = (title: string) => `Up next: ${shortTitle(title)}.`;
+
 export function djLine(mood: Emotion, title: string) {
   const arr = LINES[mood];
   const line = arr[Math.floor(Math.random() * arr.length)];

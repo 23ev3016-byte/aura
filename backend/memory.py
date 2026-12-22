@@ -409,6 +409,19 @@ def favourite_songs(n: int) -> list[dict]:
     ]
 
 
+def recent_songs(n: int) -> list[dict]:
+    """🕘 Haal mein baje gaane (har gaana ek baar, naya pehle)."""
+    with _conn() as con:
+        rows = con.execute(
+            """SELECT video_id, title, channel, thumbnail, duration, MAX(started_at) AS last_at, MAX(IFNULL(liked, 0)) AS liked
+               FROM plays WHERE user_id=? AND IFNULL(kind, 'song') = 'song'
+               GROUP BY video_id ORDER BY last_at DESC LIMIT ?""",
+            (uid(), n),
+        ).fetchall()
+    return [{"videoId": r["video_id"], "title": r["title"], "channel": r["channel"], "thumbnail": r["thumbnail"],
+             "duration": r["duration"], "liked": bool(r["liked"])} for r in rows]
+
+
 def song_history(video_id: str, exclude_play_id: int | None = None) -> str:
     """Aura ke liye: is gaane ki purani yaadein (Music-Memory link)."""
     with _conn() as con:
@@ -596,6 +609,11 @@ def api_like(play_id: int):
         raise HTTPException(404, "Song not found")
     print(f"[music] 👍 liked: {r['title']}")
     return {"ok": True, "title": r["title"]}
+
+
+@router.get("/api/plays/recent")
+def api_recent(limit: int = 30):
+    return {"songs": recent_songs(max(1, min(limit, 100)))}
 
 
 @router.get("/api/plays/favourites")

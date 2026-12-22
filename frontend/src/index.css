@@ -112,14 +112,6 @@ input::placeholder {
   background: rgba(255, 255, 255, 0.15);
   border-radius: 999px;
 }
-
-/* ---------- Header ---------- */
-.aura-header {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 14px;
-}
 .aura-logo {
   font-size: 34px;
   font-weight: 800;
@@ -129,78 +121,6 @@ input::placeholder {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-}
-.aura-tagline {
-  font-size: 13px;
-  color: var(--text-dim);
-}
-.aura-status {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--text-dim);
-  text-align: right;
-}
-
-/* 👤 Login wala user (sirf Google mode) */
-.account-chip {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 6px;
-  color: var(--text);
-  font-weight: 600;
-}
-.account-chip img {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-}
-
-/* ---------- Tabs ---------- */
-.aura-tabs {
-  display: flex;
-  gap: 6px;
-  padding: 6px;
-  margin-bottom: 18px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  position: sticky;
-  top: 8px;
-  z-index: 40;
-}
-/* Scroll karte waqt tabs ke peeche ka text na dikhe (phone par blur kam padta tha) */
-.aura-tabs.glass {
-  background: var(--bg-2);
-  background: color-mix(in srgb, var(--bg-2) 94%, transparent);
-}
-.aura-tabs::-webkit-scrollbar {
-  display: none;
-}
-.aura-tab {
-  flex: 0 0 auto;
-  padding: 9px 16px;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  color: var(--text-dim);
-  font-weight: 700;
-  font-size: 14px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.aura-tab.active {
-  background: linear-gradient(90deg, var(--accent), var(--accent-2));
-  color: #fff;
-  box-shadow: 0 6px 20px rgba(255, 77, 141, 0.3);
-}
-.aura-badge {
-  background: #ef4444;
-  color: #fff;
-  border-radius: 999px;
-  padding: 0 7px;
-  font-size: 11px;
-  margin-left: 6px;
 }
 
 /* Tab badalne par halka fade + slide */
@@ -302,103 +222,6 @@ input::placeholder {
   color: var(--text-dim);
   font-size: 14px;
 }
-
-/* ---------- 🎵 Neeche ka player dock ---------- */
-.dock {
-  position: fixed;
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
-  width: min(1060px, calc(100vw - 20px));
-  z-index: 60;
-  padding: 10px 14px;
-}
-.dock-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.dock-art {
-  width: 52px;
-  height: 52px;
-  border-radius: 12px;
-  object-fit: cover;
-  flex: 0 0 auto;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  display: grid;
-  place-items: center;
-  font-size: 24px;
-  cursor: pointer;
-  border: none;
-}
-.dock-info {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-.dock-title {
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.dock-sub {
-  font-size: 12px;
-  color: var(--text-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.dock-ctrl {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-}
-.icon-btn {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: none;
-  background: var(--chip);
-  color: var(--text);
-  font-size: 16px;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-}
-.icon-btn.big {
-  width: 48px;
-  height: 48px;
-  font-size: 20px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  color: #1a1530;
-}
-.icon-btn.on {
-  background: var(--accent);
-  color: #1a1530;
-}
-.dock-vol {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  font-size: 13px;
-}
-.dock-vol input {
-  width: 110px;
-}
-.dock-extra {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--text-dim);
-}
-.dock-extra:empty {
-  display: none;
-}
 .chip {
   padding: 4px 10px;
   border-radius: 999px;
@@ -448,26 +271,6 @@ input::placeholder {
   }
   .aura-logo {
     font-size: 26px;
-  }
-  .aura-header .orb {
-    --s: 44px;
-  }
-  .dock {
-    padding: 8px 10px;
-  }
-  .dock-bar {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .dock-info {
-    flex-basis: calc(100% - 64px);
-  }
-  .dock-ctrl {
-    flex: 1 1 auto;
-    justify-content: center;
-  }
-  .dock-vol {
-    display: none;
   }
   .dock-video {
     bottom: 170px;
@@ -522,25 +325,6 @@ html[data-theme="neon"] {
   --text-dim: #b9a8d6;
 }
 
-.theme-dots {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-  margin-bottom: 6px;
-}
-.theme-dot {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2px solid transparent;
-  cursor: pointer;
-  padding: 0;
-}
-.theme-dot.active {
-  border-color: #fff;
-  box-shadow: 0 0 10px var(--accent);
-}
-
 /* =====================================================================
    🌌 Zinda background
    ===================================================================== */
@@ -582,88 +366,6 @@ html[data-theme="neon"] {
 @keyframes twinkle {
   0%, 100% { opacity: 0.15; transform: scale(0.8); }
   50% { opacity: 1; transform: scale(1.2); }
-}
-
-/* =====================================================================
-   🏠 Home dashboard
-   ===================================================================== */
-.dash {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.dash-hero {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 22px;
-  flex-wrap: wrap;
-}
-.dash-hello {
-  font-size: 30px;
-  font-weight: 800;
-  line-height: 1.15;
-  background: linear-gradient(90deg, var(--text), var(--accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.dash-time {
-  font-size: 22px;
-  font-weight: 700;
-  margin-top: 4px;
-}
-.dash-time span {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-dim);
-}
-.dash-stats {
-  display: flex;
-  gap: 14px;
-  margin-top: 10px;
-  font-size: 13px;
-  color: var(--text-dim);
-}
-.dash-mood {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 12px 18px;
-  border-radius: 16px;
-  background: var(--chip);
-  font-size: 13px;
-  color: var(--text-dim);
-  min-width: 150px;
-  text-align: center;
-}
-.dash-mood-emoji {
-  font-size: 44px;
-  animation: orb-breathe 3s ease-in-out infinite;
-}
-.dash-plan {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-.dash-plan-title {
-  font-weight: 700;
-  color: var(--text-dim);
-  font-size: 14px;
-}
-.plan-chip {
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: var(--chip);
-  border: 1px solid var(--line);
-  font-size: 13px;
-}
-.plan-chip b {
-  color: var(--accent);
-  margin-right: 4px;
 }
 .tiles {
   display: grid;
@@ -719,27 +421,17 @@ button {
 button:not(:disabled):active {
   transform: scale(0.9);
 }
-.tile:not(:disabled):hover,
-.icon-btn:not(:disabled):hover,
-.aura-tab:not(.active):hover {
+.tile:not(:disabled):hover {
   transform: translateY(-3px) scale(1.03);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35), 0 0 18px var(--glow1);
 }
 .tile:not(:disabled):active {
   transform: scale(0.95);
 }
-.icon-btn.liked {
-  background: rgba(244, 63, 94, 0.2);
-  animation: heart-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
 @keyframes heart-pop {
   0% { transform: scale(1); }
   50% { transform: scale(1.35); }
   100% { transform: scale(1); }
-}
-.dock-art.spinning {
-  border-radius: 50%;
-  animation: orb-spin 8s linear infinite;
 }
 
 /* =====================================================================
@@ -784,33 +476,6 @@ button:not(:disabled):active {
   filter: blur(50px) saturate(160%) brightness(0.55);
   transform: scale(1.1);
 }
-.np-close {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-}
-.vinyl {
-  width: min(300px, 62vw);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  padding: 16%;
-  background:
-    radial-gradient(circle, transparent 30%, rgba(255, 255, 255, 0.06) 31%, transparent 32%),
-    radial-gradient(circle, transparent 45%, rgba(255, 255, 255, 0.05) 46%, transparent 47%),
-    radial-gradient(circle, transparent 60%, rgba(255, 255, 255, 0.05) 61%, transparent 62%),
-    #111;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 60px var(--glow2);
-}
-.vinyl img {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 4px solid #000;
-}
-.vinyl.spin {
-  animation: orb-spin 10s linear infinite;
-}
 .np-title {
   font-size: 22px;
   font-weight: 800;
@@ -819,23 +484,6 @@ button:not(:disabled):active {
 .np-sub {
   color: var(--text-dim);
   font-size: 14px;
-}
-.bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  height: 46px;
-}
-.bars i {
-  width: 6px;
-  height: 8px;
-  border-radius: 3px;
-  background: linear-gradient(var(--accent-2), var(--accent));
-  opacity: 0.5;
-}
-.bars.on i {
-  opacity: 1;
-  animation: bar-bounce ease-in-out infinite alternate;
 }
 @keyframes bar-bounce {
   from { height: 6px; }
@@ -846,47 +494,17 @@ button:not(:disabled):active {
   gap: 14px;
   align-items: center;
 }
-.icon-btn.xl {
-  width: 68px;
-  height: 68px;
-  font-size: 28px;
-}
-.np-vol {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 13px;
-  color: var(--text-dim);
-}
-.np-vol input {
-  width: 200px;
-}
-.np-toast {
-  color: var(--accent-2);
-  font-weight: 700;
-}
 
 @media (max-width: 720px) {
   .tiles {
     grid-template-columns: repeat(2, 1fr);
-  }
-  .dash-hello {
-    font-size: 24px;
-  }
-  .dash-mood {
-    flex-direction: row;
-    min-width: 0;
-    width: 100%;
-  }
-  .dash-mood-emoji {
-    font-size: 30px;
   }
   .blob {
     filter: blur(60px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .blob, .stars i, .vinyl, .bars i, .dock-art, .dash-mood-emoji { animation: none !important; }
+  .blob, .stars i { animation: none !important; }
 }
 
 /* Gradient text ke andar emoji apne asli rang mein (warna dabba ban jaata hai) */
@@ -1018,26 +636,9 @@ button:not(:disabled):active {
   right: 12px;
   z-index: 90;
 }
-
-/* =====================================================================
-   📱 Step 7: phone + laptop polish
-   ===================================================================== */
-.tab-short {
-  display: none;
-}
-.tab-icon {
-  margin-right: 6px;
-}
-.aura-tab {
-  position: relative;
-}
 .more-btn {
   margin-top: 10px;
   padding: 8px 14px;
-}
-/* iPhone: notch / home-bar ke neeche content na jaaye */
-.dock {
-  bottom: calc(12px + env(safe-area-inset-bottom));
 }
 #root {
   padding-left: max(16px, env(safe-area-inset-left));
@@ -1065,55 +666,6 @@ textarea:focus-visible {
   #root {
     padding: 10px max(10px, env(safe-area-inset-right)) calc(210px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   }
-  .aura-header {
-    gap: 10px;
-    margin-bottom: 10px;
-  }
-  .aura-tagline {
-    display: none; /* phone par jagah bachao */
-  }
-  .aura-status {
-    font-size: 11px;
-  }
-  /* Paanchon tabs ek line mein: upar icon, neeche chhota naam */
-  .aura-tabs {
-    gap: 2px;
-    padding: 4px;
-    overflow: visible;
-  }
-  .aura-tab {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    padding: 7px 2px 6px;
-    border-radius: 14px;
-    font-size: 11px;
-  }
-  .tab-icon {
-    margin: 0;
-    font-size: 20px;
-    line-height: 1;
-  }
-  .tab-label {
-    display: none;
-  }
-  .tab-short {
-    display: block;
-  }
-  .aura-badge {
-    position: absolute;
-    top: -4px;
-    right: 2px;
-    margin: 0;
-    padding: 0 5px;
-    font-size: 10px;
-  }
-  .dash-hello {
-    font-size: 21px;
-  }
   .home-tiles .tile,
   .tiles .tile {
     min-height: 112px;
@@ -1125,36 +677,6 @@ textarea:focus-visible {
 }
 /* 📱 Player phone par patla: chhoti art + chhote buttons (screen ka kam hissa le) */
 @media (max-width: 560px) {
-  .dock {
-    padding: 6px 8px;
-    border-radius: 18px;
-  }
-  .dock-bar {
-    gap: 6px 8px;
-  }
-  .dock-art {
-    width: 40px;
-    height: 40px;
-    font-size: 18px;
-  }
-  .dock-info {
-    flex-basis: calc(100% - 52px);
-  }
-  .dock-title {
-    font-size: 13px;
-  }
-  .dock-sub {
-    font-size: 11px;
-  }
-  .icon-btn {
-    width: 38px;
-    height: 38px;
-    font-size: 15px;
-  }
-  .icon-btn.big {
-    width: 44px;
-    height: 44px;
-  }
   .dock-video {
     bottom: calc(124px + env(safe-area-inset-bottom));
   }
@@ -1333,9 +855,6 @@ textarea:focus-visible {
 .jstep.past { color: var(--text); opacity: 0.75; }
 .jstep.now { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #1a1030; font-weight: 700; }
 .journey-done { font-size: 13px; font-weight: 700; white-space: nowrap; }
-
-/* 🎉 Party mode */
-.t-party { background: linear-gradient(135deg, #22d3ee, #a855f7 55%, #f472b6); }
 .party-stage { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
 @media (max-width: 640px) { .party-stage { grid-template-columns: 1fr; } }
 .party-cam { position: relative; border-radius: 16px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }

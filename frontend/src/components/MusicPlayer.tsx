@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { JourneyPlan, JourneyProgress, JourneyRequest } from "../lib/journey";
 import type { Emotion } from "../lib/emotionModel";
-import { djLine, speak } from "../lib/djVoice";
+import { djLine, speak, upNext } from "../lib/djVoice";
+import Icon from "./Icon";
+import { clock } from "../lib/queue";
 import { confetti } from "../lib/confetti";
 import { API, apiFetch, errorText } from "../lib/api";
 
@@ -17,6 +19,8 @@ export type ChatRequest = {
   silent?: boolean;
   song?: Song;
   playId?: number;
+  queue?: Song[]; // 🎶 iske baad yeh gaane (list / search / library se chuna)
+  log?: boolean; // user ne khud chuna → history mein player likhe
 };
 
 export type ControlCmd = { id: number; action: string; level?: number };
@@ -27,9 +31,9 @@ export type DuckState = "off" | "idle" | "user" | "speaking";
 const DUCK_FACTOR: Record<DuckState, number> = { off: 1, idle: 1, user: 0.35, speaking: 0.12 };
 const DUCK_LABEL: Record<DuckState, string> = {
   off: "",
-  idle: "🎧 Aura is listening",
-  user: "🗣️ You're speaking · music 35%",
-  speaking: "💬 Aura is speaking · music 12%",
+  idle: "Aura is listening",
+  user: "You're speaking, music is lower",
+  speaking: "Aura is speaking, music is lower",
 };
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -61,9 +65,11 @@ type Props = {
   journey?: JourneyRequest | null; // 🌈 mood safar
   followQuery?: string | null; // 🎉 party: agla gaana is query se (chal raha gaana nahi kat-ta)
   onJourney?: (p: JourneyProgress) => void;
+  onSong?: (videoId: string) => void; // list mein "abhi yeh baj raha" dikhane ke liye
+  onLiked?: () => void;
 };
 
-export default function MusicPlayer({ mood, request, control, duck, journey, onJourney, followQuery }: Props) {
+export default function MusicPlayer({ mood, request, control, duck, journey, onJourney, followQuery, onSong, onLiked }: Props) {
   const holderRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const moodRef = useRef(mood);
@@ -101,6 +107,23 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
   djRef.current = djOn;
 
   const [song, setSong] = useState<Song | null>(null);
+  const queueRef = useRef<Song[]>([]); // 🎶 aage ke gaane
+  const historyRef = useRef<Song[]>([]); // ⏮ peeche ke gaane
+  const songRef = useRef<Song | null>(null);
+  const runRef = useRef(0); // jaldi-jaldi do gaane dabaye → sirf aakhri baje
+  const [time, setTime] = useState({ at: 0, of: 0 });
+  useEffect(() => {
+    if (!song) return;
+    const t = window.setInterval(() => {
+      const p = playerRef.current;
+      setTime({ at: Number(p?.getCurrentTime?.() ?? 0), of: Number(p?.getDuration?.() || song.duration || 0) });
+    }, 500);
+    return () => window.clearInterval(t);
+  }, [song]);
+  function seek(sec: number) {
+    playerRef.current?.seekTo?.(sec, true);
+    setTime((x) => ({ ...x, at: sec }));
+  }
   const [label, setLabel] = useState<string | null>(null);
   const [chatMode, setChatMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -184,12 +207,12 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
   }
 
   // Naya gaana database mein likho (face/chat wale; Live wale backend khud likhta hai)
-  async function logPlay(s: Song, m: string, q: string | null): Promise<number | null> {
+  async function logPlay(s: Song, m: string | null, q: string | null, source = q ? "chat" : "face"): Promise<number | null> {
     try {
       const r = await apiFetch(`${API}/api/plays`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...s, mood: m, query: q, source: q ? "chat" : "face" }),
+        body: JSON.stringify({ ...s, mood: m, query: q, source }),
       });
       if (!r.ok) return null;
       return (await r.json()).id as number;
@@ -198,7 +221,10 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
     }
   }
 
-  async function playNext(say?: string, silent = false, given?: { song: Song; playId?: number }) {
+  async function playNext(say?: string, silent = false, given?: { song: Song; playId?: number; log?: boolean }) {
+    const run = ++runRef.current;
+    let knownMood: Emotion | null = moodRef.current; // andaza nahi: pata na ho toh mood graph mein khaali
+    if (!given && !journeyRef.current && queueRef.current.length) given = { song: queueRef.current.shift()!, log: true };
     let m: Emotion = moodRef.current ?? "neutral";
     let q = queryRef.current;
     let stepLabel: string | null = null;
@@ -212,6 +238,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
       const st = j.plan.steps[j.i];
       q = st.query;
       m = st.mood;
+      knownMood = st.mood;
       queryRef.current = st.query;
       setChatMode(true);
       stepLabel = `🌈 ${st.emoji} ${st.label} (${j.i + 1}/${j.plan.steps.length})`;
@@ -232,7 +259,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
       if (given) {
         // 🎙️ Live: backend ne gaana chun ke database mein likh bhi diya hai
         next = given.song;
-        playId = given.playId ?? null;
+        playId = given.playId ?? (given.log ? await logPlay(next, knownMood, null, "picked") : null);
       } else {
         // 1) Backend se gaane: query ho toh usse, warna mood se
         let url = `${API}/api/songs?mood=${m}`;
@@ -246,25 +273,32 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
         const pool = fresh.length ? fresh : data.songs;
         if (!pool.length) throw new Error("No songs found");
         next = pool[Math.floor(Math.random() * pool.length)];
-        playId = await logPlay(next, m, q);
+        playId = await logPlay(next, knownMood, q);
       }
+      if (run !== runRef.current) return; // beech mein doosra gaana chun liya
       playedRef.current.add(next.videoId);
+      if (songRef.current && songRef.current.videoId !== next.videoId) historyRef.current = [...historyRef.current, songRef.current].slice(-50);
+      songRef.current = next;
+      onSong?.(next.videoId);
+      setTime({ at: 0, of: next.duration ?? 0 });
       playRef.current = playId ? { id: playId, duration: next.duration ?? 0 } : null;
       setSong(next);
       kindRef.current = next.kind ?? "song";
       const kindTag = KIND_ICON[kindRef.current];
       // Title neeche alag dikhta hai → yahan sirf "kis liye" (pehle "Podcast: <title>" do baar aata tha)
-      setLabel(kindTag ?? stepLabel ?? (q ? `"${q}"` : `${m} mood`));
+      setLabel(kindTag ?? stepLabel ?? (given ? null : moodRef.current && !q ? `${m} mood` : null));
 
       // 3) DJ bole (Live mode mein chup, kyunki Aura khud bol rahi hai)
       playerRef.current?.pauseVideo?.();
       if (!silent) {
         if (say) await speak(say);
-        else if (djRef.current) await speak(djLine(m, next.title));
+        else if (djRef.current) await speak(moodRef.current && !given ? djLine(m, next.title) : upNext(next.title));
       }
+      if (run !== runRef.current) return;
 
       // 4) YouTube par bajao
       const YT = await loadYouTubeAPI();
+      if (run !== runRef.current) return;
       if (!playerRef.current) {
         const el = document.createElement("div");
         holderRef.current!.appendChild(el);
@@ -290,10 +324,20 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
         applyVolume();
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (run === runRef.current) setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setLoading(false);
+      if (run === runRef.current) setLoading(false);
     }
+  }
+
+  // ⏮ 3 sec se zyada baj chuka → shuru se; warna pichla gaana
+  function playPrev() {
+    const prev = historyRef.current[historyRef.current.length - 1];
+    if (!prev || time.at > 3) return seek(0);
+    historyRef.current = historyRef.current.slice(0, -1);
+    if (songRef.current) queueRef.current.unshift(songRef.current);
+    songRef.current = null; // history mein dobara na jude
+    playNext(undefined, true, { song: prev, log: true });
   }
 
   // Chat/Live se nayi request aayi → uske hisaab se gaana
@@ -305,15 +349,19 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
       onJourneyRef.current?.(null);
       journeyRef.current = null;
     }
-    queryRef.current = request.query;
-    setChatMode(true);
-    playNext(request.reply, request.silent, request.song ? { song: request.song, playId: request.playId } : undefined);
+    queryRef.current = request.query || null;
+    queueRef.current = request.queue ? [...request.queue] : [];
+    setChatMode(!!request.query);
+    playNext(request.reply, request.silent, request.song ? { song: request.song, playId: request.playId, log: request.log } : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reqId]);
 
   // 🎉 Party ki vibe badli → agla gaana nayi vibe ka
   useEffect(() => {
-    if (followQuery && !journeyRef.current) queryRef.current = followQuery;
+    if (followQuery && !journeyRef.current) {
+      queryRef.current = followQuery;
+      queueRef.current = [];
+    }
   }, [followQuery]);
 
   // 🌈 Naya safar shuru
@@ -327,6 +375,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
       return;
     }
     journeyRef.current = { plan: journey.plan, i: 0, n: 0 };
+    queueRef.current = [];
     const first = journey.plan.steps[0].say;
     playNext(journey.silent ? undefined : `${journey.say ?? journey.plan.intro} ${first}`, journey.silent);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -392,7 +441,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
   function doLike(from?: { x: number; y: number }) {
     const cur = playRef.current;
     if (!cur || !song) {
-      setToast("👍 Nothing is playing");
+      setToast("Nothing is playing");
       return;
     }
     const vid = song.videoId;
@@ -400,7 +449,10 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
     setLiked(vid);
     apiFetch(`${API}/api/plays/${cur.id}/like`, { method: "POST" })
       .then((r) => r.json())
-      .then((j) => setToast(`❤️ Added "${(j.title ?? "this song").slice(0, 40)}" to favourites`))
+      .then((j) => {
+        setToast(`Added "${(j.title ?? "this song").slice(0, 40)}" to favourites`);
+        onLiked?.();
+      })
       .catch(() => {
         setLiked(null);
         setToast("❌ Couldn't save the like");
@@ -427,6 +479,61 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
 
   const sleepLeft = sleepAt ? Math.max(1, Math.ceil((sleepAt - Date.now()) / 60000)) : 0;
 
+  const playBtn = (big = false) => (
+    <button className={`pl-play ${big ? "xl" : ""}`} onClick={togglePlay} disabled={loading} aria-label={playing ? "Pause" : "Play"}>
+      {loading ? <i className="spin" /> : <Icon name={playing ? "pause" : "play"} size={big ? 32 : 22} />}
+    </button>
+  );
+  const likeBtn = (
+    <button className={`pl-btn ${isLiked ? "liked" : ""}`} onClick={likeAt} disabled={!song} aria-label="Like" aria-pressed={isLiked}>
+      <Icon name={isLiked ? "heartFull" : "heart"} />
+    </button>
+  );
+  const skip = (dir: "prev" | "next") => (
+    <button className="pl-btn" onClick={() => (dir === "prev" ? playPrev() : playNext())} disabled={(dir === "prev" && !song) || (dir === "next" && loading)}
+      aria-label={dir === "prev" ? "Previous" : "Next"}><Icon name={dir} /></button>
+  );
+  const bar = (
+    <div className="pl-bar">
+      <span>{clock(time.at)}</span>
+      <input type="range" min={0} max={Math.max(1, Math.floor(time.of))} value={Math.min(Math.floor(time.at), Math.floor(time.of) || 1)} disabled={!song}
+        onChange={(e) => seek(Number(e.target.value))} aria-label="Song position" aria-valuetext={`${clock(time.at)} of ${clock(time.of)}`}
+        style={{ "--p": `${time.of ? Math.min(100, (time.at / time.of) * 100) : 0}%` } as React.CSSProperties} />
+      <span>{clock(time.of)}</span>
+    </div>
+  );
+  const tools = (
+    <>
+      <button className={`pl-btn ${djOn ? "on" : ""}`} onClick={() => setDjOn((v) => !v)} aria-pressed={djOn} aria-label="DJ voice" title={`DJ voice ${djOn ? "on" : "off"}`}><Icon name="dj" size={20} /></button>
+      <button className={`pl-btn ${showVideo ? "on" : ""}`} onClick={() => { setShowVideo((v) => !v); setFull(false); }} disabled={!song} aria-pressed={showVideo} aria-label="Video" title="Video"><Icon name="video" size={20} /></button>
+      <button className={`pl-btn ${sleepAt ? "on" : ""}`} onClick={() => setShowSleep((v) => !v)} aria-expanded={showSleep} aria-label="Sleep timer" title="Sleep timer"><Icon name="moon" size={20} /></button>
+    </>
+  );
+  const vol = (
+    <label className="pl-vol"><Icon name="volume" size={20} />
+      <input type="range" min={0} max={100} step={5} value={volume} onChange={(e) => changeVolume(Number(e.target.value))} aria-label="Volume"
+        style={{ "--p": `${volume}%` } as React.CSSProperties} />
+    </label>
+  );
+  const notes = (
+    <div className="pl-notes" role="status">
+      {showSleep && (sleepAt ? (
+        <><span>Stops in {sleepLeft} min</span><button className="pill" onClick={() => setSleepTimer(0)}>Cancel timer</button></>
+      ) : (
+        <><span>Stop music after</span>{[15, 30, 60].map((m) => (
+          <button key={m} className="pill" onClick={() => { setSleepTimer(m); setShowSleep(false); }}>{m} min</button>
+        ))}</>
+      ))}
+      {!showSleep && sleepAt && <span>Stops in {sleepLeft} min</span>}
+      {chatMode && mood && (
+        <button className="pill" onClick={() => { queryRef.current = null; setChatMode(false); }}>Follow my face mood</button>
+      )}
+      {DUCK_LABEL[duck] && <span>{DUCK_LABEL[duck]}</span>}
+      {toast && <b>{toast}</b>}
+      {error && <span className="pl-err">{error}</span>}
+    </div>
+  );
+
   return (
     <>
       {/* 📺 YouTube video: chhupa ho tab bhi poore size ka (warna YouTube band ho jaata hai) */}
@@ -434,102 +541,43 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
         <div ref={holderRef} />
       </div>
 
-      <section className="dock glass">
-        <div className="dock-bar">
-          {song?.thumbnail ? (
-            <img className={`dock-art ${playing ? "spinning" : ""}`} src={song.thumbnail} alt="" onClick={() => setFull(true)} title="🖼️ Full screen" />
-          ) : (
-            <button className="dock-art" onClick={() => playNext()} title="Start">🎵</button>
-          )}
-          <div className="dock-info" onClick={() => song && setFull(true)} style={{ cursor: song ? "pointer" : "default" }}>
-            <div className="dock-title">{song ? song.title : "Your mood, your music"}</div>
-            <div className="dock-sub">
-              {song ? song.channel : "Tap ▶ or talk to Aura"}
-              {label && <> · 🎧 {label}</>}
-            </div>
-          </div>
-          <div className="dock-ctrl">
-            <button className="icon-btn big" onClick={togglePlay} disabled={loading} title={playing ? "Pause" : "Play"}>
-              {loading ? "⏳" : playing ? "⏸" : "▶"}
+      <section className="pl" aria-label="Player">
+        <i className="pl-line" style={{ width: `${time.of ? Math.min(100, (time.at / time.of) * 100) : 0}%` }} />
+        {notes}
+        <div className="pl-row">
+          <div className="pl-now">
+            <button className="pl-open" onClick={() => (song ? setFull(true) : undefined)} disabled={!song} aria-label={song ? `Open player: ${song.title}` : "Nothing playing"}>
+              {song?.thumbnail ? <img src={song.thumbnail} alt="" /> : <span className="pl-noart"><Icon name="aura" /></span>}
+              <span className="pl-text">
+                <b>{song ? song.title : "Nothing playing"}</b>
+                <small>{song ? song.channel : "Search a song, or ask Aura"}{label && ` · ${label}`}</small>
+              </span>
             </button>
-            <button className="icon-btn" onClick={() => playNext()} disabled={loading} title="Next">⏭</button>
-            <button className={`icon-btn ${isLiked ? "liked" : ""}`} onClick={likeAt} disabled={!song} title="Like">
-              {isLiked ? "❤️" : "🤍"}
-            </button>
-            <button className={`icon-btn ${djOn ? "on" : ""}`} onClick={() => setDjOn((v) => !v)} title={`DJ ${djOn ? "on" : "off"}`}>🎙️</button>
-            <button className={`icon-btn ${showVideo ? "on" : ""}`} onClick={() => setShowVideo((v) => !v)} disabled={!song} title="Video">📺</button>
-            <button className={`icon-btn ${sleepAt ? "on" : ""}`} onClick={() => setShowSleep((v) => !v)} title="Sleep timer">😴</button>
+            {song && likeBtn}
           </div>
-          <div className="dock-vol">
-            <span>{volume === 0 ? "🔇" : volume < 50 ? "🔉" : "🔊"}</span>
-            <input type="range" min={0} max={100} step={5} value={volume} onChange={(e) => changeVolume(Number(e.target.value))} />
-            <span style={{ width: 34 }}>{volume}%</span>
+          <div className="pl-mid">
+            <div className="pl-ctrl">{skip("prev")}{playBtn()}{skip("next")}</div>
+            {bar}
           </div>
-        </div>
-
-        <div className="dock-extra">
-          {showSleep &&
-            (sleepAt ? (
-              <>
-                <span>😴 Stops in {sleepLeft} min</span>
-                <button className="chip" onClick={() => setSleepTimer(0)}>✕ Cancel</button>
-              </>
-            ) : (
-              <>
-                <span>😴 Stop after:</span>
-                {[15, 30, 60].map((m) => (
-                  <button key={m} className="chip" onClick={() => { setSleepTimer(m); setShowSleep(false); }}>{m} min</button>
-                ))}
-              </>
-            ))}
-          {!showSleep && sleepAt && <span>😴 {sleepLeft} min</span>}
-          {chatMode && (
-            <button
-              className="chip"
-              onClick={() => {
-                queryRef.current = null;
-                setChatMode(false);
-              }}
-            >
-              😀 Back to face mood
-            </button>
-          )}
-          {DUCK_LABEL[duck] && <span>{DUCK_LABEL[duck]}</span>}
-          {toast && <span style={{ color: "var(--accent-2)", fontWeight: 700 }}>{toast}</span>}
-          {error && <span style={{ color: "tomato" }}>❌ {error}</span>}
+          <div className="pl-tools">{tools}{vol}</div>
         </div>
       </section>
 
       {/* 🖼️ Now Playing — poori screen */}
       {full && song && (
-        <div className="np" onClick={(e) => e.target === e.currentTarget && setFull(false)}>
+        <div className="np" role="dialog" aria-modal="true" aria-label="Now playing">
           <div className="np-bg" style={{ backgroundImage: `url(${bigArt})` }} />
-          <button className="np-close icon-btn" onClick={() => setFull(false)} title="Close">✕</button>
-          <div className={`vinyl ${playing ? "spin" : ""}`}>
-            <img src={bigArt} alt="" />
+          <div className="np-top">
+            <button className="pl-btn" onClick={() => setFull(false)} aria-label="Close player" autoFocus><Icon name="down" size={26} /></button>
+            <span>{label ?? "Now playing"}</span>
+            <i />
           </div>
-          <div className="np-title">{song.title}</div>
-          <div className="np-sub">
-            {song.channel}
-            {label && <> · 🎧 {label}</>}
-          </div>
-          <div className={`bars ${playing ? "on" : ""}`}>
-            {Array.from({ length: 24 }, (_, i) => (
-              <i key={i} style={{ animationDelay: `${(i * 137) % 900}ms`, animationDuration: `${600 + ((i * 89) % 500)}ms` }} />
-            ))}
-          </div>
-          <div className="np-ctrl">
-            <button className={`icon-btn ${isLiked ? "liked" : ""}`} onClick={likeAt} title="Like">{isLiked ? "❤️" : "🤍"}</button>
-            <button className="icon-btn big xl" onClick={togglePlay} disabled={loading}>{loading ? "⏳" : playing ? "⏸" : "▶"}</button>
-            <button className="icon-btn" onClick={() => playNext()} disabled={loading} title="Next">⏭</button>
-            <button className={`icon-btn ${showVideo ? "on" : ""}`} onClick={() => { setShowVideo((v) => !v); setFull(false); }} title="Video">📺</button>
-          </div>
-          <div className="np-vol">
-            <span>{volume === 0 ? "🔇" : volume < 50 ? "🔉" : "🔊"}</span>
-            <input type="range" min={0} max={100} step={5} value={volume} onChange={(e) => changeVolume(Number(e.target.value))} />
-            <span>{volume}%</span>
-          </div>
-          {toast && <div className="np-toast">{toast}</div>}
+          <img className="np-art" src={bigArt} alt="" />
+          <div className="np-head"><div><div className="np-title">{song.title}</div><div className="np-sub">{song.channel}</div></div>{likeBtn}</div>
+          {bar}
+          <div className="pl-ctrl np-ctrl">{skip("prev")}{playBtn(true)}{skip("next")}</div>
+          <div className="np-tools">{tools}{vol}</div>
+          {notes}
         </div>
       )}
     </>

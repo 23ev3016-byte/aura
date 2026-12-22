@@ -14,19 +14,20 @@ type Props = {
   onMood?: (mood: Emotion) => void; // 3 mood: happy / neutral / sad
   accountId?: number; // 🙂 chehra pehchaan (is device par jode gaye chehre)
   onPerson?: (m: Match | null) => void;
+  onEnabled?: (on: boolean) => void;
 };
 const RECOGNIZE_MS = 4000; // har 4 sec ek baar "kaun hai" (mood har 0.2 sec)
 
 // 🔒 Camera band/chalu ki pasand yaad rahe
 function savedOn() {
   try {
-    return localStorage.getItem("aura_mood_cam") !== "off";
+    return localStorage.getItem("aura_mood_cam") === "on"; // optional: default band
   } catch {
-    return true;
+    return false;
   }
 }
 
-export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
+export default function MoodCamera({ onMood, accountId = 0, onPerson, onEnabled }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const accountRef = useRef(accountId);
   useEffect(() => {
@@ -36,6 +37,7 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
   onMoodRef.current = onMood;
 
   const [on, setOn] = useState(savedOn);
+  useEffect(() => onEnabled?.(on), [on, onEnabled]);
   const [status, setStatus] = useState("⏳ Loading…");
   const [scores, setScores] = useState<GroupScores | null>(null);
   // 🎯 Mera normal chehra: rest = is device par yaad 3 numbers; calP = 0..1 (null = abhi record nahi ho raha)
@@ -228,9 +230,10 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
 
   if (!on) {
     return (
-      <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "center", flexWrap: "wrap" }}>
-        <span>📷 Camera off · Aura reads your mood from your words</span>
-        <button className="chip" onClick={toggle} style={{ padding: "8px 14px", cursor: "pointer" }}>Turn on</button>
+      <div className="empty">
+        <b>The camera is off, and Aura works fine without it</b>
+        <span>She understands you from your words and voice. Turn this on if you'd like her to also guess your mood from your face. It's in beta and can be wrong. Video never leaves your device.</span>
+        <button className="pill on" onClick={toggle}>Turn on camera</button>
       </div>
     );
   }

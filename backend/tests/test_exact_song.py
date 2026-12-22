@@ -44,7 +44,7 @@ def test_typed_mode_reaches_prompt_and_exact_flag_reaches_music(monkeypatch):
     def fake_call(model, user_msg, past, checkins, typed=False, history=None):
         seen["typed"] = typed
         return {"reply": "Playing it!", "language": "english", "mood": "happy", "song_query": "Kesariya Arijit Singh",
-                "exact_song": True, "play_music": True, "play_favourites": False, "crisis": False}
+                "exact_song": True, "play_music": True, "music_permission": "user_asked", "play_favourites": False, "crisis": False}
 
     async def fake_pick(query, mood="neutral", favourites=False, exact=False):
         seen["exact"] = exact

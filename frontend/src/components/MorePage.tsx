@@ -1,0 +1,53 @@
+import Icon from "./Icon";
+import type { IconName } from "./Icon";
+import type { Page } from "../lib/pages";
+import type { Account } from "./AuthGate";
+
+type Theme = { id: string; name: string; dot: string };
+type Props = {
+  newNotes: number; camOn: boolean; themes: Theme[]; theme: string; onTheme: (id: string) => void;
+  onGoto: (p: Page) => void; onOpenHome: () => void; onParty: () => void; account?: Account | null; onLogout?: () => void;
+};
+
+// ⋯ Baaki sab: jab mann kare kholo, ya Aura se bolo
+export default function MorePage({ newNotes, camOn, themes, theme, onTheme, onGoto, onOpenHome, onParty, account, onLogout }: Props) {
+  const items: { icon: IconName; title: string; sub: string; go: () => void; tag?: string }[] = [
+    { icon: "news", title: "News", sub: "Say \"show me the news\"", go: () => onGoto("news") },
+    { icon: "family", title: "Family", sub: newNotes ? `${newNotes} new voice notes` : "Contacts, calls, voice notes", go: () => onGoto("log") },
+    { icon: "home", title: "Home Mode", sub: "Say \"I miss home\"", go: onOpenHome },
+    { icon: "journey", title: "Mood journey", sub: "Move your mood step by step", go: () => onGoto("journey") },
+    { icon: "party", title: "Party mode", sub: "Songs for the whole room. Can use the camera", go: onParty },
+    { icon: "games", title: "Play with Aura", sub: "Emoji, doodle, air-writing, gestures", go: () => onGoto("fun") },
+    { icon: "memory", title: "Memories", sub: "What Aura remembers, mood graph", go: () => onGoto("yaadein") },
+    { icon: "camera", title: "Mood camera", sub: camOn ? "On" : "Optional. Off right now", go: () => onGoto("camera"), tag: "Beta" },
+  ];
+  return (
+    <div className="page">
+      <p className="dim">Open anything here, or just ask Aura for it.</p>
+      <div className="link-grid">
+        {items.map((c) => (
+          <button key={c.title} className="link-row" onClick={c.go}>
+            <span className="link-ico"><Icon name={c.icon} /></span>
+            <span><b>{c.title}{c.tag && <em className="tag">{c.tag}</em>}</b><small>{c.sub}</small></span>
+          </button>
+        ))}
+      </div>
+      <section className="shelf">
+        <div className="shelf-head"><h2>Colour</h2></div>
+        <div className="pills">
+          {themes.map((t) => (
+            <button key={t.id} className={`pill ${theme === t.id ? "on" : ""}`} aria-pressed={theme === t.id} onClick={() => onTheme(t.id)}>
+              <i className="dot" style={{ background: t.dot }} />{t.name}
+            </button>
+          ))}
+        </div>
+      </section>
+      {account && (
+        <section className="shelf">
+          <div className="shelf-head"><h2>Account</h2></div>
+          <div className="pills"><span className="pill still">{account.name ?? account.email ?? "You"}</span><button className="pill" onClick={onLogout}>Log out</button></div>
+        </section>
+      )}
+    </div>
+  );
+}

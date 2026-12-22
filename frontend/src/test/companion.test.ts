@@ -33,6 +33,11 @@ describe("MoodWatcher", () => {
     expect(w.next(8000)).toBeNull();
     expect(w.next(9000)).toEqual({ mood: "unknown", first: true });
   });
+  it("camera off hai → turant, bina intezaar", () => {
+    const w = new MoodWatcher();
+    w.start(0, false);
+    expect(w.next(0)).toEqual({ mood: "unknown", first: true });
+  });
   it("mood badla: 5 min se pehle nahi, ek pal ki jhalak par nahi, neutral par nahi", () => {
     const w = new MoodWatcher();
     w.start(0);

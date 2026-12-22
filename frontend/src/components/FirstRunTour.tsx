@@ -8,7 +8,7 @@ const STEPS: Step[] = [
     title: "Just talk",
     body: (
       <>
-        Open <b>Talk</b>, tap <b>Start Aura</b>, then say <b>"Hey Aura"</b>:
+        Tap the big button on <b>Home</b> and Aura starts talking. Later, just say <b>"Hey Aura"</b>:
         <ul>
           <li>"Play something calm"</li>
           <li>"Call Mom"</li>
@@ -18,17 +18,19 @@ const STEPS: Step[] = [
       </>
     ),
     goto: "live",
-    cta: "Open Talk",
+    cta: "Open Aura",
   },
   {
-    icon: "📷",
-    title: "It reads your mood",
-    body: <>Turn on the mood camera on Home. Video never leaves your phone.</>,
+    icon: "🎵",
+    title: "Any song you like",
+    body: <><b>Search</b> for a song, or ask Aura. She won't start music without asking you. Everything else (news, party, mood camera) is under <b>More</b>.</>,
+    goto: "search",
+    cta: "Find a song",
   },
   {
     icon: "👨‍👩‍👦",
     title: "Add your people",
-    body: <>Add family in <b>Family</b>. Then "Call Mom" just works, and their voice notes play when you need them.</>,
+    body: <>Add family in <b>More → Family</b>. Then "Call Mom" just works, and their voice notes play when you need them.</>,
     goto: "log",
     cta: "Add now",
   },

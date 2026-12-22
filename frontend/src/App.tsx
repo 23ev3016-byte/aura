@@ -12,7 +12,17 @@ import { MoodWatcher, greetLine } from "./lib/companion";
 import { isMuted } from "./lib/mute";
 import AuraOrb from "./components/AuraOrb";
 import AuroraBg from "./components/AuroraBg";
-import HomeDashboard from "./components/HomeDashboard";
+import HomeFeed from "./components/HomeFeed";
+import SearchPage from "./components/SearchPage";
+import type { SearchReq } from "./components/SearchPage";
+import LibraryPage from "./components/LibraryPage";
+import MorePage from "./components/MorePage";
+import AppNav from "./components/AppNav";
+import Icon from "./components/Icon";
+import type { PlayFn } from "./components/SongRows";
+import { PAGES, pageFromHash, spokenPage } from "./lib/pages";
+import type { Page, ScreenReq } from "./lib/pages";
+import { coreTitle, restAfter } from "./lib/queue";
 import NewsPanel, { NewsCard } from "./components/NewsPanel";
 import InstallCard from "./components/InstallCard";
 import JourneyPanel, { JourneyBar } from "./components/JourneyPanel";
@@ -46,17 +56,6 @@ import type { Account } from "./components/AuthGate";
 
 type Health = { status: string; message: string };
 
-// 🗂️ Tabs: ek baar mein ek hi cheez (lamba scroll khatam)
-type Tab = "home" | "live" | "fun" | "log" | "yaadein";
-// icon + poora naam (laptop) + chhota naam (phone par paanchon ek line mein)
-const TABS: { id: Tab; icon: string; label: string; short: string }[] = [
-  { id: "home", icon: "🏠", label: "Home", short: "Home" },
-  { id: "live", icon: "🎙️", label: "Talk", short: "Talk" },
-  { id: "fun", icon: "🎨", label: "Play", short: "Play" },
-  { id: "log", icon: "👨‍👩‍👦", label: "Family", short: "Family" },
-  { id: "yaadein", icon: "🧠", label: "Memories", short: "Memory" },
-];
-
 // 🎨 Themes (index.css mein html[data-theme] ke rang)
 const THEMES: { id: string; name: string; dot: string }[] = [
   { id: "night", name: "Velvet", dot: "linear-gradient(135deg,#ff4d8d,#9d5cff)" },
@@ -65,12 +64,6 @@ const THEMES: { id: string; name: string; dot: string }[] = [
   { id: "ocean", name: "Ocean", dot: "linear-gradient(135deg,#22d3ee,#6366f1)" },
   { id: "neon", name: "Neon", dot: "linear-gradient(135deg,#a3e635,#e879f9)" },
 ];
-// 🔗 Tab URL mein (#live, #fun...) → phone ka back button tabs ke beech chale, link se seedha tab khule
-function tabFromHash(): Tab {
-  const h = window.location.hash.replace("#", "");
-  return (TABS.some((t) => t.id === h) ? h : "home") as Tab;
-}
-
 function savedTheme() {
   try {
     return localStorage.getItem("aura_theme") || "night";
@@ -100,13 +93,14 @@ function App({ account, onLogout }: AppProps) {
   const [request, setRequest] = useState<ChatRequest | null>(null);
   const [control, setControl] = useState<ControlCmd | null>(null);
   const [duck, setDuck] = useState<DuckState>("off");
-  const [tab, setTabState] = useState<Tab>(tabFromHash);
-  const setTab = useCallback((t: Tab) => {
+  const [tab, setTabState] = useState<Page>(() => pageFromHash(window.location.hash));
+  const setTab = useCallback((t: Page) => {
     setTabState(t);
+    window.scrollTo(0, 0);
     if (window.location.hash !== `#${t}`) window.history.pushState(null, "", `#${t}`);
   }, []);
   useEffect(() => {
-    const onPop = () => setTabState(tabFromHash());
+    const onPop = () => setTabState(pageFromHash(window.location.hash));
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
@@ -198,6 +192,26 @@ function App({ account, onLogout }: AppProps) {
   const openHome = useCallback(() => setHomeOpen(true), []);
   const closeHome = useCallback(() => setHomeOpen(false), []);
 
+  // 🗣️ Aura ne screen kholi ("library kholo", "Arijit ke gaane dikhao")
+  const [searchReq, setSearchReq] = useState<SearchReq>({ q: "" });
+  const openScreen = useCallback((r: ScreenReq) => {
+    const p = spokenPage(r.screen);
+    if (!p) return;
+    if (p === "search") setSearchReq({ q: r.query ?? "" });
+    setHomeOpen(false);
+    setPartyOpen(false);
+    setTab(p);
+  }, [setTab]);
+  // 🎶 User ne khud gaana chuna → turant, uske baad list ke baaki gaane
+  const [playingId, setPlayingId] = useState<string | null>(null);
+  const [likes, setLikes] = useState(0);
+  const onLiked = useCallback(() => setLikes((n) => n + 1), []);
+  const playPicked = useCallback<PlayFn>((song, list, from) => {
+    // List khatam → usi vibe ke (mix) ya isi jaise gaane
+    const next = from ?? `songs like ${coreTitle(song.title)}`;
+    setRequest({ id: Date.now(), query: next, reply: "", mood: "neutral", silent: true, song, queue: restAfter(list, song), log: true });
+  }, []);
+
   // Har 30 sec mein dekho: koi naya (bina suna) voice note?
   useEffect(() => {
     const check = () =>
@@ -251,6 +265,7 @@ function App({ account, onLogout }: AppProps) {
     if (r.call) setCallCard(r.call); // 📞 call card
     if (r.open_home) setHomeOpen(true); // 🏠 "ghar ki yaad aa rahi hai" → Home Mode
     if (r.open_party) setPartyOpen(true); // 🎉
+    if (r.screen) openScreen(r.screen); // 🗣️
     if (r.news) setNewsCard(r.news); // 📰 headlines + links screen par
     if (r.journey) {
       startJourney(r.journey, r.reply, silent); // 🌈 jawab + pehla padaav player bolega
@@ -268,7 +283,7 @@ function App({ account, onLogout }: AppProps) {
       return;
     }
     setRequest({ id: Date.now(), query: r.song_query, reply: r.reply, mood: r.mood, song: r.song, playId: r.play_id, silent });
-  }, [startJourney]);
+  }, [startJourney, openScreen]);
 
   function stopNote() {
     noteAudioRef.current?.pause();
@@ -436,8 +451,15 @@ function App({ account, onLogout }: AppProps) {
   const [liveStatus, setLiveStatus] = useState("");
   const [caption, setCaption] = useState("");
   const handleReady = useCallback(() => {
-    watcherRef.current.start(Date.now());
+    watcherRef.current.start(Date.now(), camOnRef.current);
     setArmed(true);
+  }, []);
+  const [camOn, setCamOn] = useState(false);
+  const camOnRef = useRef(false);
+  const handleCam = useCallback((on: boolean) => {
+    camOnRef.current = on;
+    setCamOn(on);
+    if (!on) setMood(null); // camera band → purana mood mat maano
   }, []);
   const handleMode = useCallback((m: LiveModeState) => {
     setLiveMode(m);
@@ -476,25 +498,6 @@ function App({ account, onLogout }: AppProps) {
     setDuck(s);
   }, []);
 
-  // ❤️ Favourites tile: ek random favourite gaana (database mein bhi likho, taaki ginti bane)
-  const playFavourites = useCallback(async () => {
-    try {
-      const r = await apiFetch(`${API}/api/plays/favourites`);
-      const favs: Song[] = (await r.json()).songs ?? [];
-      if (!favs.length) return;
-      const song = favs[Math.floor(Math.random() * favs.length)];
-      const lr = await apiFetch(`${API}/api/plays`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...song, mood: "happy", query: "favourites", source: "favourites" }),
-      });
-      const id = lr.ok ? (await lr.json()).id : undefined;
-      handleLiveSong("favourites", "happy", song, id);
-    } catch {
-      /* backend band */
-    }
-  }, [handleLiveSong]);
-
   // 🌈 Mood badla → background ki chamak badlo
   useEffect(() => {
     const [g1, g2] = MOOD_GLOW[mood ?? "neutral"] ?? MOOD_GLOW.neutral;
@@ -509,58 +512,25 @@ function App({ account, onLogout }: AppProps) {
         : liveMode === "sleeping" ? "sleeping"
           : duck === "user" ? "listening" : "idle";
 
+  const on = liveMode !== "off";
   return (
-    <main>
+    <main className="app">
       <AuroraBg />
-      <header className="aura-header">
-        <AuraOrb state={orb} size={54} onClick={() => setTab("live")} />
-        <div>
-          <div className="aura-logo">Aura</div>
-          <div className="aura-tagline">Feels you. Plays you.</div>
+      <AppNav page={tab} orb={orb} newNotes={newNotes} onGoto={setTab} />
+      {tab !== "home" && (
+        <header className="page-head">
+          {PAGES[tab].parent && <button className="pl-btn" onClick={() => setTab(PAGES[tab].parent!)} aria-label="Back"><Icon name="back" /></button>}
+          <h1>{PAGES[tab].title}{tab === "camera" && <em className="tag">Beta</em>}</h1>
+        </header>
+      )}
+      {(backendOk === false || gesturesOn || shakeOn || shakeMsg) && (
+        <div className="pills status-pills" role="status">
+          {backendOk === false && <span className="pill still bad">Can't reach Aura's server</span>}
+          {gesturesOn && <span className="pill still">Gestures on</span>}
+          {shakeOn && <span className="pill still">Shake on</span>}
+          {shakeMsg && <span className="pill still">{shakeMsg}</span>}
         </div>
-        <div className="aura-status">
-          <div className="theme-dots" title="Change theme">
-            {THEMES.map((t) => (
-              <button
-                key={t.id}
-                className={`theme-dot ${theme === t.id ? "active" : ""}`}
-                style={{ background: t.dot }}
-                onClick={() => setTheme(t.id)}
-                title={t.name}
-                aria-label={`Theme: ${t.name}`}
-              />
-            ))}
-          </div>
-          {backendOk === null ? "⏳ connecting" : backendOk ? "🟢 online" : "🔴 offline"}
-          {account && (
-            <div className="account-chip" title={account.email ?? ""}>
-              {account.picture && <img src={account.picture} alt="" referrerPolicy="no-referrer" />}
-              <span>{(account.name ?? account.email ?? "You").split(" ")[0]}</span>
-              <button className="chip" onClick={onLogout} title="Logout">Logout</button>
-            </div>
-          )}
-          {gesturesOn && <div>✋ gestures on</div>}
-          {shakeOn && <div>📳 shake on</div>}
-          {shakeMsg && <div>{shakeMsg}</div>}
-        </div>
-      </header>
-
-      <nav className="aura-tabs glass">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            className={`aura-tab ${tab === t.id ? "active" : ""}`}
-            onClick={() => setTab(t.id)}
-            aria-current={tab === t.id ? "page" : undefined}
-            aria-label={t.label}
-          >
-            <span className="tab-icon">{t.icon}</span>
-            <span className="tab-label">{t.label}</span>
-            <span className="tab-short">{t.short}</span>
-            {t.id === "log" && newNotes > 0 && <span className="aura-badge">🔔 {newNotes}</span>}
-          </button>
-        ))}
-      </nav>
+      )}
 
       {/* Har tab par dikhne wali cheezein: call card, voice note */}
       <div className={`aura-toasts ${homeOpen || partyOpen ? "on-top" : ""}`}>
@@ -582,7 +552,7 @@ function App({ account, onLogout }: AppProps) {
         {journeyProg && <JourneyBar progress={journeyProg} onStop={stopJourney} />}
         {/* 🔔 Naya family message: ▶ Suno / 📖 Padho */}
         <NewNoteBanner refresh={newNotes} onPlay={setPendingNote} />
-        {tourOpen && <FirstRunTour onDone={finishTour} onGoto={(t) => setTab(t as Tab)} />}
+        {tourOpen && <FirstRunTour onDone={finishTour} onGoto={(t) => setTab(t as Page)} />}
         {playingNote && (
           <div
             style={{
@@ -605,19 +575,40 @@ function App({ account, onLogout }: AppProps) {
         )}
       </div>
 
-      {/* 🏠 Home: subah/raat card + camera mood (camera hamesha chalta rahe, isliye hidden) */}
+      {/* 🏠 Home (subah/raat card hamesha chalta rahe, isliye hidden) */}
       <section className="aura-pane" hidden={tab !== "home"}>
-        <PowerCard on={liveMode !== "off"} status={liveStatus} caption={caption} onPower={(on) => setPower({ id: Date.now(), on })} />
-        <InstallCard />
-        <HomeDashboard mood={mood} newNotes={newNotes} onGoto={setTab} onPlayFavourites={playFavourites} onOpenHome={openHome} onParty={() => setPartyOpen(true)} />
+        <HomeFeed
+          playingId={playingId} likes={likes} newNotes={newNotes} onPlay={playPicked} onGoto={setTab} onOpenHome={openHome}
+          onMix={(m) => setRequest({ id: Date.now(), query: m.query, reply: "", mood: "neutral", silent: true })}
+          power={<PowerCard on={on} camOn={camOn} status={liveStatus} caption={caption} onPower={(v) => setPower({ id: Date.now(), on: v })} />}
+        />
         <DailyCard onStart={handleBriefing} liveBusy={liveMode === "awake" || liveMode === "waking"} />
-        <JourneyPanel mood={mood} onStart={(p) => startJourney(p)} />
-        <NewsPanel gentle={mood === "sad" || mood === "angry" || mood === "fear"} />
-        <div className="glass" style={{ margin: "18px 0 0", padding: 16 }}>
-          <div style={{ fontWeight: 700, marginBottom: 10, color: "var(--text-dim)" }}>📷 Mood camera</div>
-          <MoodCamera onMood={handleMood} accountId={account?.id ?? 0} onPerson={handlePerson} />
-        </div>
+        <InstallCard />
       </section>
+
+      {/* 📷 Optional: on ho toh har screen par chalta rahe, isliye hidden */}
+      <section className="aura-pane" hidden={tab !== "camera"}>
+        <MoodCamera onMood={handleMood} accountId={account?.id ?? 0} onPerson={handlePerson} onEnabled={handleCam} />
+      </section>
+
+      {tab === "search" && (
+        <section className="aura-pane">
+          <SearchPage req={searchReq} onSearch={setSearchReq} playingId={playingId} onPlay={playPicked} accountId={account?.id ?? 0} />
+        </section>
+      )}
+      {tab === "library" && (
+        <section className="aura-pane">
+          <LibraryPage playingId={playingId} likes={likes} onPlay={playPicked} onMemories={() => setTab("yaadein")} onSearch={() => setTab("search")} />
+        </section>
+      )}
+      {tab === "more" && (
+        <section className="aura-pane">
+          <MorePage newNotes={newNotes} camOn={camOn} themes={THEMES} theme={theme} onTheme={setTheme} onGoto={setTab} onOpenHome={openHome}
+            onParty={() => setPartyOpen(true)} account={account} onLogout={onLogout} />
+        </section>
+      )}
+      {tab === "news" && <section className="aura-pane"><NewsPanel gentle={mood === "sad"} /></section>}
+      {tab === "journey" && <section className="aura-pane"><JourneyPanel mood={mood} onStart={(p) => startJourney(p)} /></section>}
 
       {/* 🎙️ Live: hamesha mounted (wake word kisi bhi tab par sune) */}
       <section className="aura-pane" hidden={tab !== "live"}>
@@ -635,6 +626,7 @@ function App({ account, onLogout }: AppProps) {
           }}
           briefing={briefing}
           onModeChange={handleMode}
+          onOpenScreen={openScreen}
           power={power}
           onReady={handleReady}
           onStatus={setLiveStatus}
@@ -691,8 +683,8 @@ function App({ account, onLogout }: AppProps) {
         />
       )}
       {gesturesOn && <GestureControl onAction={handleGesture} />}
-      <MuteButton show={liveMode !== "off" || ttsSpeaking} />
-      <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} journey={journeyReq} onJourney={setJourneyProg} followQuery={partyQuery} />
+      <MuteButton show={on || ttsSpeaking} />
+      <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} journey={journeyReq} onJourney={setJourneyProg} followQuery={partyQuery} onSong={setPlayingId} onLiked={onLiked} />
     </main>
   );
 }

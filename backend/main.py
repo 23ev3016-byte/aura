@@ -98,6 +98,21 @@ async def songs(mood: str = "neutral", q: str | None = None):
     return {"mood": mood.lower(), "cached": cached, "songs": result}
 
 
+@app.get("/api/search")
+async def search(q: str):
+    """🔍 User khud gaana dhoonde: YouTube ka order, kuch chhanta nahi. Enter par hi (har search = quota)."""
+    q = " ".join(q.split())[:120]
+    if len(q) < 2:
+        raise HTTPException(400, "Type a song, artist or album")
+    try:
+        result, cached = await search_songs(q=q, kind="find")
+    except MusicError as e:
+        raise HTTPException(e.status, e.message)
+    except httpx.HTTPError:
+        raise HTTPException(502, "Can't reach YouTube right now. Check the internet.")
+    return {"q": q, "cached": cached, "songs": result}
+
+
 @app.post("/api/transcribe")
 async def transcribe(audio: UploadFile = File(...)):
     data = await audio.read()
@@ -158,7 +173,7 @@ async def chat(body: ChatIn):
     if body.no_music:
         print(f"[chat] ⚡🧠 {t_brain:.1f}s ({out.get('model')}) · gaana pehle hi baj raha")
         return out
-    if out.get("call") or out.get("voice_note") or out.get("open_home") or not (out.get("play_music") or out.get("play_favourites")):
+    if out.get("call") or out.get("voice_note") or out.get("open_home") or out.get("screen") or not (out.get("play_music") or out.get("play_favourites")):
         return out  # sirf baatcheet / call card → gaana mat badlo
     # Gaana backend chunta hai (Live jaisa) → tumhari baat ke saath database mein save
     t1 = time.perf_counter()

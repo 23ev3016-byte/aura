@@ -12,19 +12,19 @@
 ![ONNX](https://img.shields.io/badge/ONNX_Runtime-005CED?style=flat-square&logo=onnx&logoColor=white)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-0097A7?style=flat-square&logo=google&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-198_pytest_%2B_59_vitest-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-210_pytest_%2B_65_vitest-brightgreen?style=flat-square)
 
 ---
 
 ## 💡 Why Aura?
-Music apps make you search. Aura just *notices*. Smile at the camera, say "Hey Aura, I'm tired", or doodle a sad face, and Aura picks the right song, announces it like a radio DJ, and remembers what you like. It is built for people who feel low or alone, like a student who just moved to a new city: **Home Mode** brings family voices, stories and a one-tap call home into the same app. One link works on phone and laptop, and every user gets their own private Aura.
+Music apps make you search. Aura just *notices*. Say "Hey Aura, I'm tired", or doodle a sad face, and Aura picks the right song, announces it like a radio DJ, and remembers what you like. It is built for people who feel low or alone, like a student who just moved to a new city: **Home Mode** brings family voices, stories and a one-tap call home into the same app. One link works on phone and laptop, and every user gets their own private Aura.
 
 ---
 
 ## ✨ Features
 
 **🎙️ Talk to it, like Alexa**
-- **One power button**: tap ⏻ and Aura reads your face, then starts the conversation herself. 🔇 mutes her voice at any moment (music and text continue)
+- **One power button**: tap ⏻ and Aura starts the conversation herself (with the optional mood camera on, she looks at your face first). 🔇 mutes her voice at any moment (music and text continue)
 - **"Hey Aura" wake word**: custom openWakeWord model, plus a small **personal model trained on your own voice** in ~3 s (logistic regression on wake-word embeddings)
 - **Real-time voice conversation** with **Gemini Live** over WebSockets (16 kHz mic in, 24 kHz voice out, adaptive jitter buffer), any language
 - **Commands first**: "Mummy ko call karo", "play Kesariya", "read Mom's message", "open Home Mode", volume, sleep timer
@@ -39,6 +39,8 @@ Music apps make you search. Aura just *notices*. Smile at the camera, say "Hey A
 - **Hand gestures, air-writing, shake-to-skip, emoji, mood ring, doodle, camera OCR** (Gemini Vision)
 
 **🎵 It plays the right music**
+- **Search any song or artist** and play it, with a queue, previous / next, seek bar, favourites and recently played
+- **Asks before playing**: mentioning a mood never starts a song; she offers, and plays only after you ask or say yes
 - Mood-matched YouTube songs (2–8 min, no repeats, 6 h cache to save quota)
 - **Mood journey**: songs move the mood step by step (e.g. Feel it → Calm → Hope → Smile → Joy)
 - **Party mode**: reads up to 8 faces + a dance meter from the camera, and the next song follows the room's vibe
@@ -90,7 +92,7 @@ Music apps make you search. Aura just *notices*. Smile at the camera, say "Hey A
 | AI services | Gemini Live, Gemini (chat, vision, TTS, embeddings), Sarvam AI TTS, Groq Whisper, faster-whisper, openWakeWord |
 | Data | SQLite (per-user facts, sessions, plays, contacts, notes) + FTS5 |
 | APIs | YouTube Data API v3, Open-Meteo, Google News RSS, Wikipedia |
-| Testing | pytest (198), vitest (59), puppeteer layout checks |
+| Testing | pytest (210), vitest (65), puppeteer layout checks |
 
 ---
 
@@ -240,7 +242,7 @@ npm test
 | 🎙️ Aura Live | Tap **Aura Live chalu karo**, then say "Hey Aura" (or tap **⚡ Abhi jagao**), and talk in any language. |
 | 🎙️ Aura Live → 🎯 | **"Hey Aura" ko apni aawaz sikhao:** record 8× "Hey Aura" and 4 normal lines; a small personal model is made on the backend (recordings are not kept). Switch it off or delete it any time. |
 | 🎙️ Aura Live → chat box | **Backup voice and text:** type, or tap 🎤 to speak. This uses Groq Whisper and Gemini chat, so it works even when Live is down. |
-| 🏠 Home → ⏻ | **Turn on Aura**, like a Bluetooth speaker: Aura looks at your face for ~2 s and starts talking by herself (no camera → she says hello after ~9 s). While she is on and asleep, she speaks up again if your mood clearly changes (at least 5 minutes after the last talk, never in do-not-disturb hours). **🔊 Mute** on every screen silences her at once; or say "chup ho jao" / "ab bolo". |
+| 🏠 Home → ⏻ | **Turn on Aura**, like a Bluetooth speaker: she starts talking by herself at once. If you turned on the optional mood camera (More → Mood camera), she looks at your face for ~2 s first (no face → hello after ~9 s). While she is on and asleep, she speaks up again if your mood clearly changes (at least 5 minutes after the last talk, never in do-not-disturb hours). **🔊 Mute** on every screen silences her at once; or say "chup ho jao" / "ab bolo". |
 | 🏠 Home | Mood camera, the daily plan, and the 🌅 Good morning / 🌙 Good night briefings. |
 | 🏡 Home Mode | For when you miss home. Tap the **🏡 Home Mode** tile, show the 🤙 "call me" hand sign (gestures on), air-write **ghar / home / maa**, or just tell Aura "ghar ki yaad aa rahi hai". Inside: 🎙️ a family voice note, 📖 a new story read aloud, 💪 one hausla line, 🌍 something new from "on this day" on Wikipedia (with the source link), 📞 one-tap call home, 🎵 songs. |
 | 🎨 Play → 🎧 Gaana suno | Let a song play near the phone and tap **🎧 Gaana suno**: after 10 s Aura shows its vibe and starts a song with the same vibe. Nothing is recorded or sent. |
@@ -346,12 +348,21 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] New user with no plays or chats: a short "Abhi koi data nahi" note, no empty chart.
 - [ ] Phone (390 px): nothing sticks out sideways (`npm run ui:check`).
 
+## Manual test checklist (search, player, tabs, permission)
+
+- [ ] New user: no camera permission is asked anywhere until More → Mood camera → Turn on camera.
+- [ ] Search → "Kesariya" → tap a result: that song plays. ⏭ gives a different song, not another version of the same one. ⏮ goes back.
+- [ ] Tap the player: full screen with seek bar, heart, sleep timer. The heart adds the song to Library → Favourites.
+- [ ] Say or type "aaj party wala mood hai": Aura talks and offers, **no song starts**. Then "haan laga do": a song starts.
+- [ ] "news dikhao", "library kholo", "Arijit Singh ke gaane dikhao": the right page opens.
+- [ ] At night (dim theme) the player and tabs stay at the bottom of the screen while scrolling.
+
 ## Manual test checklist (power button, mute, chat memory)
 
 - [ ] Home → ⏻: allow mic and camera; within ~5 s Aura starts talking on her own, and her words show under the button.
 - [ ] Tap 🔊 Mute while she is speaking: silent at once, a playing song continues, text still appears. Tap again: her voice is back.
 - [ ] Say "Aura, chup ho jao": the button turns red (🔇 Muted). "Ab bolo" turns her voice back on.
-- [ ] Camera off or blocked → ⏻: she still says hello after ~9 s.
+- [ ] Camera off (the default) → ⏻: she says hello right away. Camera on but no face → after ~9 s.
 - [ ] Tap ⏻ again: Aura is off and does not speak by herself.
 - [ ] Chat box: "Paneer recipe batao", then "isme kitna time lagega?" → she answers about the paneer.
 - [ ] Chat box 🎤: the answer is spoken; a typed message gets text only.

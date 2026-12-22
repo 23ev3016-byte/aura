@@ -64,8 +64,8 @@ function onceToday(key: string): boolean {
 }
 
 const NIGHT_CSS = `
-html.aura-night body { filter: brightness(0.78) sepia(0.22); transition: filter 1.5s; }
-html body { transition: filter 1.5s; }
+/* body par filter mat lagana: usse position:fixed (player, tabs) page ke ant mein chale jaate hain */
+html.aura-night::after { content: ""; position: fixed; inset: 0; z-index: 9999; pointer-events: none; background: #d6cbbb; mix-blend-mode: multiply; }
 `;
 
 const COPY: Record<Kind, { icon: string; title: string; sub: string; btn: string; bg: string }> = {
@@ -223,7 +223,7 @@ export default function DailyCard({
       {s && (
         <div
           style={{
-            maxWidth: 760, margin: "18px auto 0", padding: 18, borderRadius: 16, textAlign: "left",
+            margin: "18px 0 0", padding: 18, borderRadius: 16, textAlign: "left",
             background: COPY[s].bg, border: "1px solid var(--line)", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap",
           }}
         >

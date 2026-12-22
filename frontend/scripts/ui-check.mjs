@@ -40,7 +40,7 @@ const phone = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, h
 const laptop = { width: 1366, height: 900 };
 let bad = 0;
 
-for (const tab of ["home", "live", "fun", "log", "yaadein"]) {
+for (const tab of ["home", "search", "live", "library", "more", "news", "log", "yaadein", "journey", "fun", "camera"]) {
   await page.setViewport(phone);
   await page.goto(`${URL}/#${tab}`, { waitUntil: "networkidle2" });
   await new Promise((r) => setTimeout(r, 2000));
@@ -60,6 +60,11 @@ for (const tab of ["home", "live", "fun", "log", "yaadein"]) {
       const p = el.parentElement?.getBoundingClientRect();
       if (p && p.right > W + 1) continue; // sirf sabse upar wala dosh
       out.push(`${el.tagName.toLowerCase()}.${String(el.className?.baseVal ?? el.className ?? "").slice(0, 40)} right=${Math.round(r.right)}`);
+    }
+    // player aur tabs hamesha screen par (body par filter/transform lage to woh page ke ant mein chale jaate hain)
+    for (const q of [".nav", ".pl"]) {
+      const r = document.querySelector(q)?.getBoundingClientRect();
+      if (!r || r.bottom > innerHeight + 1) out.push(`${q} screen par nahi`);
     }
     return { W, scroll: document.documentElement.scrollWidth, out: out.slice(0, 10) };
   });

@@ -37,6 +37,7 @@ MEDIA_KINDS = {
     "song": {"min": 120, "max": 480, "category": "10"},       # 2–8 min
     "story": {"min": 180, "max": 3600, "category": None},     # 3–60 min
     "podcast": {"min": 300, "max": 5400, "category": None},   # 5–90 min
+    "find": {"min": 45, "max": 3600, "category": "10"},       # 🔍 user ne khud dhoondha: qawwali / jukebox bhi chalega
 }
 AVOID_RECENT = 15  # pichle itne gaane dobara na bajein (jab tak doosra option ho)
 
@@ -88,7 +89,10 @@ async def search_songs(mood: str = "neutral", q: str | None = None, kind: str = 
             params["videoCategoryId"] = spec["category"]
         r = await client.get("https://www.googleapis.com/youtube/v3/search", params=params)
         if r.status_code != 200:
-            raise MusicError(502, f"YouTube search error: {r.text[:200]}")
+            print(f"[music] YouTube search {r.status_code}: {r.text[:200]}")
+            if r.status_code in (403, 429) and "quota" in r.text.lower():
+                raise MusicError(429, "Today's YouTube search limit is used up. Your liked and recent songs still play.")
+            raise MusicError(502, "Song search isn't working right now. Try again in a moment.")
         items = r.json().get("items", [])
         ids = [it["id"]["videoId"] for it in items]
         if not ids:
@@ -121,7 +125,7 @@ async def search_songs(mood: str = "neutral", q: str | None = None, kind: str = 
             "channel": html.unescape(it["snippet"]["channelTitle"]),
             "thumbnail": it["snippet"]["thumbnails"]["medium"]["url"],
             "duration": secs,
-            "kind": kind,
+            "kind": "song" if kind == "find" else kind,
         })
 
     CACHE[key] = (time.time(), result)

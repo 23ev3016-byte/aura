@@ -193,7 +193,7 @@ function Welcome({ cfg, onLogin }: { cfg: Config; onLogin: (token: string, user:
           <ul style={{ paddingLeft: 18, margin: "6px 0" }}>
             <li style={li}>Your data lives on the Aura server, in your account only.</li>
             <li style={li}>Your words and photos go to <b>Google Gemini</b>, mic audio to <b>Groq</b>, Aura's spoken replies to <b>Sarvam AI</b>. Music plays via <b>YouTube</b>.</li>
-            <li style={li}>Camera video never leaves your phone. Only the mood it reads (a word like "sad") goes to Gemini so Aura can respond.</li>
+            <li style={li}>The camera is optional and off until you turn it on. Its video never leaves your phone. Only the mood it reads (a word like "sad") goes to Gemini so Aura can respond.</li>
             <li style={li}>Aura is a friend, not a therapist. In a crisis: 14416 or 112.</li>
             <li style={li}>Your account lives in this browser. Download or delete anytime in Memories.</li>
           </ul>

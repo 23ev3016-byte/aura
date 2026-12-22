@@ -21,6 +21,7 @@ export type LiveEvent =
   | { type: "note_text"; from: string; text: string }
   | { type: "open_home" }
   | { type: "open_party" }
+  | { type: "open_screen"; screen: string; query?: string }
   | { type: "journey"; plan: import("./journey").JourneyPlan }
   | { type: "news"; label: string; items: { title: string; source: string; link: string; published: string | null }[] }
   | { type: "voice_mute"; on: boolean }

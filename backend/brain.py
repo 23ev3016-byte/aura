@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_context, due_calls, due_checkins,
                     find_contact, forget_fact, mark_checked_in, mark_contacted, mark_reminded, memory_context,
                     now_text, public_contact)
+import consent
 from daily import quiet_hours
 from db import uid
 from safety import CRISIS_REPLY, HELPLINE, looks_like_crisis
@@ -56,8 +57,13 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
   from YouTube (then song_query = YouTube search for it, and play_music = true). Otherwise "song".
 - Stories you tell yourself: if the user just says "kahani sunao", write a short original story right in
   reply (150-250 words, warm, fitting their mood) and set play_music = false.
-- play_music: true ONLY if the user asks for music / a song change, or their mood clearly needs a new song
-  right now. False when they are just chatting, sharing news or telling you something about themselves.
+- MUSIC NEEDS PERMISSION. play_music: true ONLY if the user asked for music / a song change, or said yes to your
+  offer. When they only share a mood or plan ("aaj party wala mood hai", "I'm sad"), it is false: talk about THAT
+  first, be curious. You may offer music once in a while in one short question; if they ignore it, drop it.
+- music_permission: """+ consent.RULE +"""
+  none = nothing about music. The same goes for play_favourites, open_party and journey_goal.
+- open_screen: when the user wants to see or open a part of the app ("library kholo", "Arijit ke gaane dikhao"):
+  """+ consent.SCREENS_HELP +""". Put search words in screen_query. Otherwise leave both empty.
 - play_favourites: true if the user asks for their own favourite songs ("mere favourite gaane").
 - The app picks the exact song AFTER your reply, so never name a specific song as if it is playing.
   Describe the vibe instead ("kuch sukoon wala lagati hoon").
@@ -71,7 +77,7 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - read_voice_note: the #id of a family voice note whose words the user wants READ to them ("padho",
   "padh ke sunao", "kya likha hai"). The app puts the exact words into your reply, so just write one short
   intro line. Otherwise 0.
-- open_party: true if the user wants Party mode / a party with friends / group dance songs. The app opens
+- open_party: true if the user ASKS for Party mode / group dance songs (being in a party mood is not asking). The app opens
   a party screen that reads everyone's mood and picks songs, so set play_music = false. Otherwise false.
 - journey_goal: if the user wants a "mood journey" / to slowly feel better / calm down to sleep / get focused /
   get energy through a series of songs (or agrees when you offer it): happy, calm, focus or energy
@@ -127,6 +133,9 @@ SCHEMA = {
         "song_query": {"type": "STRING"},
         "exact_song": {"type": "BOOLEAN"},
         "play_music": {"type": "BOOLEAN"},
+        "music_permission": {"type": "STRING", "enum": ["none", *consent.VALUES]},
+        "open_screen": {"type": "STRING"},
+        "screen_query": {"type": "STRING"},
         "play_kind": {"type": "STRING", "enum": ["song", "story", "podcast"]},
         "play_favourites": {"type": "BOOLEAN"},
         "crisis": {"type": "BOOLEAN"},
@@ -153,7 +162,7 @@ SCHEMA = {
         "journey_goal": {"type": "STRING"},
         "journey_start": {"type": "STRING"},
     },
-    "required": ["reply", "language", "mood", "song_query", "play_music", "play_favourites", "crisis"],
+    "required": ["reply", "language", "mood", "song_query", "play_music", "music_permission", "play_favourites", "crisis"],
 }
 
 
@@ -249,6 +258,27 @@ def _apply_contacts(out: dict) -> None:
             mark_contacted(c["id"])
 
 
+def _ask_before_music(out: dict, fast: bool) -> None:
+    """🎵 Permission nahi → kuch na baje. Emoji / doodle / gesture (fast) khud gaana maangne ka tareeka hain."""
+    ok = fast or consent.allowed(out.pop("music_permission", None))
+    wanted = out.get("play_music") or out.get("play_favourites") or out.get("open_party") or out.get("journey_goal")
+    if ok or not wanted or out.get("crisis"):
+        return
+    print("[brain] ✋ gaana roka: user ne maanga nahi")
+    out["play_music"] = out["play_favourites"] = out["open_party"] = False
+    out["journey_goal"] = ""
+    if "?" not in out.get("reply", "")[-60:]:  # Aura ne khud nahi poochha → hum poochh lein
+        out["reply"] = f"{out.get('reply', '').strip()} {consent.offer(out.get('language'))}".strip()
+
+
+def _apply_screen(out: dict) -> None:
+    s = (out.pop("open_screen", None) or "").strip().lower()
+    q = (out.pop("screen_query", None) or "").strip()[:120]
+    if s in consent.SCREENS:
+        out["screen"] = {"screen": s, "query": q}
+        out["play_music"] = out["play_favourites"] = False
+
+
 def _remember_chat(text: str, reply: str) -> None:
     """Chat box ki baatein jodo (database mein); pichli baatcheet poori ho gayi ho toh background mein summary."""
     upto = chat_add(text, reply)
@@ -262,6 +292,8 @@ def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bo
     hint = "low (could be sad, worried or upset; you can't tell which)" if face_mood == "sad" else face_mood or "unknown"
     user_msg = f"User said: {text}\nCamera face mood (hint): {hint}"
     history = chat_history(4 if fast else 12)
+    if fast:
+        user_msg += "\n(This came from a music toy: emoji, colour, doodle, photo or gesture. Using it counts as user_asked.)"
     # ⚡ fast: purani baatcheet ka search (embedding call) skip, sirf haal ki 3
     past = ("\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent_sessions(3)) or "(none yet)")) if fast else _past_context(text)
     due = due_checkins()
@@ -296,7 +328,9 @@ def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bo
         if fresh:
             mark_announced([n["id"] for n in fresh])
         _apply_memory(out)
+        _ask_before_music(out, fast)
         _apply_contacts(out)
+        _apply_screen(out)
         _remember_chat(text, out.get("reply", ""))
         if out.get("crisis"):
             out["helpline"] = HELPLINE

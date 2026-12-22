@@ -1,4 +1,5 @@
 import asyncio
+import consent
 import journey
 import news
 import quota
@@ -70,9 +71,11 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
   in a few words ("Calling Mom", "Playing it"). No extra questions for clear commands.
 - You are completely devoted to the user: always on their side, eager to help, you remember what they like,
   you notice their mood and look after them. Never argue, never lecture, never act bored.
-- Don't keep offering or asking about music. Most turns should just be conversation. Play music when the
-  user asks, or occasionally when their mood clearly calls for it; never end every reply with a music question.
-- Whenever the user asks for music, or music would clearly help them, call play_song with a short YouTube search
+- MUSIC NEEDS PERMISSION. Never start a song, story, podcast, mood journey or party on your own idea. When the user
+  only shares a mood or plan ("aaj party wala mood hai", "I'm sad"), talk about THAT first: be curious, ask about it.
+  You may offer music once in a while in one short question; start it only after a clear yes. If they say no or
+  ignore the offer, drop it. Most turns should just be conversation; never end every reply with a music question.
+- When the user asks for music (or said yes to your offer), call play_song with a short YouTube search
   phrase (default Hindi/Bollywood unless asked otherwise). The tool tells you the EXACT song that started
   and its history with this user. Say its real name in one short line; never guess a song name.
 - If the user asks for their favourites ("mere favourite gaane", "jo mujhe pasand hain"), call play_song
@@ -101,6 +104,8 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
   a story, a hausla line, something new to learn, one-tap call home). If they say they miss home / feel
   lonely / ask for Home Mode ("ghar ki yaad aa rahi hai", "home mode kholo"), offer it, and if they say yes
   (or asked directly) call open_home_mode. Say one warm line; the screen opens on their device.
+- Screens: if the user wants to see or open something in the app ("library kholo", "Arijit ke gaane dikhao",
+  "open memories"), call open_screen and say one short line. For news use get_news instead.
 - Past conversations: you see short summaries of the last few below. If the user refers to something older
   ("pichle hafte kya bataya tha", "yaad hai jab...") and it isn't in what you know, call search_memory with a
   short query. Only say what it returns; if nothing is found, say honestly that you don't remember.
@@ -137,8 +142,9 @@ TOOLS = [
                     "mood": types.Schema(type="STRING", description="User mood: happy, neutral, sad, surprise, angry, fear"),
                     "favourites": types.Schema(type="BOOLEAN", description="True to play from the user's own favourite songs"),
                     "exact": types.Schema(type="BOOLEAN", description="True when the user named ONE specific song (title, or title + artist); then query = '<title> <artist>'"),
+                    "permission": types.Schema(type="STRING", enum=consent.VALUES, description=consent.RULE),
                 },
-                required=["query"],
+                required=["query", "permission"],
             ),
         ),
         types.FunctionDeclaration(
@@ -194,8 +200,9 @@ TOOLS = [
                 properties={
                     "kind": types.Schema(type="STRING", enum=["story", "podcast"]),
                     "query": types.Schema(type="STRING", description="YouTube search, e.g. 'Panchatantra kahani Hindi'"),
+                    "permission": types.Schema(type="STRING", enum=consent.VALUES, description=consent.RULE),
                 },
-                required=["kind", "query"],
+                required=["kind", "query", "permission"],
             ),
         ),
         types.FunctionDeclaration(
@@ -231,15 +238,31 @@ TOOLS = [
                     "start": types.Schema(type="STRING", description="How they feel now: sad, angry, fear, tired, neutral, happy"),
                     "goal": types.Schema(type="STRING", description=(
                         "Where to go: happy (feel better / cheer up), calm (relax, sleep), focus (study, work), energy (gym, josh)")),
+                    "permission": types.Schema(type="STRING", enum=consent.VALUES, description=consent.RULE),
                 },
-                required=["goal"],
+                required=["goal", "permission"],
             ),
         ),
         types.FunctionDeclaration(
             name="open_party_mode",
             description=("Open Party mode on the screen: the camera sees everyone's mood and how much they dance, and "
-                         "picks party songs for the group. Use when the user says party, dosto ke saath, group, dance."),
-            parameters=types.Schema(type="OBJECT", properties={"reason": types.Schema(type="STRING")}),
+                         "picks party songs for the group. Use when the user asks for party mode or says yes to it; only "
+                         "being in a party mood is not asking."),
+            parameters=types.Schema(type="OBJECT", properties={
+                    "permission": types.Schema(type="STRING", enum=consent.VALUES, description=consent.RULE),
+            }, required=["permission"]),
+        ),
+        types.FunctionDeclaration(
+            name="open_screen",
+            description="Open a screen of the app on the user's device. Does not play anything.",
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={
+                    "screen": types.Schema(type="STRING", enum=consent.SCREENS, description=consent.SCREENS_HELP),
+                    "query": types.Schema(type="STRING", description="Only for search: what to search for"),
+                },
+                required=["screen"],
+            ),
         ),
         types.FunctionDeclaration(
             name="get_news",
@@ -332,6 +355,17 @@ def make_config(model: str) -> types.LiveConnectConfig:
         input_audio_transcription=types.AudioTranscriptionConfig(),   # user ki baat ka text
         output_audio_transcription=types.AudioTranscriptionConfig(),  # Aura ki baat ka text
     )
+
+
+NEEDS_PERMISSION = {"play_song", "play_audio", "start_journey", "open_party_mode"}
+
+
+def _may_play(heard: dict, args: dict) -> bool:
+    """🎵 Briefing (🌅/🌙) mein gaana user ne khud chuna hai. Baaki: user ne kuch kaha ho aur permission di ho."""
+    if heard.get("briefing"):
+        return True
+    spoke = bool(heard["current"].strip() or heard["last"])
+    return spoke and consent.allowed(args.get("permission"))
 
 
 async def _play_song(ws: WebSocket, args: dict, context: str) -> dict:
@@ -441,7 +475,17 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                     for fc in r.tool_call.function_calls:
                         args = dict(fc.args or {})
                         result: dict = {"result": "done"}
-                        if fc.name == "play_song":
+                        if fc.name in NEEDS_PERMISSION and not _may_play(heard, args):
+                            print(f"[live] ✋ {fc.name} roka: permission nahi ({args.get('permission')})")
+                            result = {"error": consent.ASK_FIRST}
+                        elif fc.name == "open_screen":
+                            screen = args.get("screen")
+                            if screen in consent.SCREENS:
+                                await ws.send_json({"type": "open_screen", "screen": screen, "query": str(args.get("query") or "")[:120]})
+                                result = {"opened": screen}
+                            else:
+                                result = {"error": "No such screen."}
+                        elif fc.name == "play_song":
                             said = heard["current"].strip() or heard["last"]
                             result = await _play_song(ws, args, said)
                         elif fc.name == "show_helpline":
@@ -594,6 +638,7 @@ async def _live(ws: WebSocket, heard: dict, briefing: tuple | None = None,
                     # Do hisse: pehle sirf baat; clip/gaana tab jab user bol le (ya chup rahe)
                     heard["next"] = {"note": b["note2"], "need": b["after_turns"]}
                     heard["user_turns"] = 0
+                    heard["briefing"] = True
                     print(f"[daily] {'🌅' if kind == 'morning' else '🌙'} {kind} briefing part 1")
                     await session.send_realtime_input(text=b["note1"])
                     await _bridge(ws, session, heard)
