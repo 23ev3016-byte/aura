@@ -23,7 +23,7 @@ import AppNav from "./components/AppNav";
 import Icon from "./components/Icon";
 import type { PlayFn } from "./components/SongRows";
 import { PAGES, pageFromHash, spokenPage } from "./lib/pages";
-import type { Page, ScreenReq } from "./lib/pages";
+import type { AppAction, Page, ScreenReq } from "./lib/pages";
 import { coreTitle, restAfter } from "./lib/queue";
 import NewsPanel, { NewsCard } from "./components/NewsPanel";
 import InstallCard from "./components/InstallCard";
@@ -34,6 +34,9 @@ import type { Vibe } from "./lib/party";
 import type { Match } from "./lib/faceId";
 import type { JourneyPlan, JourneyProgress, JourneyRequest } from "./lib/journey";
 import type { NewsResult } from "./components/NewsPanel";
+import SingSheet from "./components/SingSheet";
+import { isMusicOn } from "./lib/nowPlaying";
+import { setTalk } from "./lib/talk";
 import HomeMode from "./components/HomeMode";
 import WakeTrainer from "./components/WakeTrainer";
 import type { OrbState } from "./components/AuraOrb";
@@ -206,6 +209,19 @@ function App({ account, onLogout }: AppProps) {
     setPartyOpen(false);
     setTab(p);
   }, [setTab]);
+  // 🎤 Ga ke dhoondo
+  const [singOpen, setSingOpen] = useState(false);
+  const openSing = useCallback(() => setSingOpen(true), []);
+  const closeSing = useCallback(() => setSingOpen(false), []);
+  // 🎛️ "Hey Aura, ..." → app ka button (backend/consent.py ACTIONS)
+  const actionRef = useRef<(a: AppAction) => void>(() => {});
+  const runAction = useCallback((a: AppAction) => actionRef.current(a), []);
+  // 🤫 Kahani / khabar / message padha ja raha → gaana band
+  useEffect(() => {
+    const quiet = () => setControl({ id: Date.now(), action: "pause" });
+    window.addEventListener("aura-quiet", quiet);
+    return () => window.removeEventListener("aura-quiet", quiet);
+  }, []);
   // 🎶 User ne khud gaana chuna → turant, uske baad list ke baaki gaane
   const [playingId, setPlayingId] = useState<string | null>(null);
   const [likes, setLikes] = useState(0);
@@ -270,6 +286,7 @@ function App({ account, onLogout }: AppProps) {
     if (r.open_home) setHomeOpen(true); // 🏠 "ghar ki yaad aa rahi hai" → Home Mode
     if (r.open_party) setPartyOpen(true); // 🎉
     if (r.screen) openScreen(r.screen); // 🗣️
+    if (r.action) runAction(r.action); // 🎛️
     if (r.draft) setDraft(r.draft); // ✍️
     if (r.news) setNewsCard(r.news); // 📰 headlines + links screen par
     if (r.journey) {
@@ -288,8 +305,9 @@ function App({ account, onLogout }: AppProps) {
       return;
     }
     setRequest({ id: Date.now(), query: r.song_query, reply: r.reply, mood: r.mood, song: r.song, playId: r.play_id, silent });
-  }, [startJourney, openScreen]);
+  }, [startJourney, openScreen, runAction]);
 
+  const noteResumeRef = useRef(false); // note se pehle gaana baj raha tha?
   function stopNote() {
     noteAudioRef.current?.pause();
     noteAudioRef.current = null;
@@ -298,7 +316,7 @@ function App({ account, onLogout }: AppProps) {
     const queued = queuedSongRef.current;
     queuedSongRef.current = null;
     if (queued) setRequest({ ...queued, id: Date.now() }); // 🎵 line wala gaana ab
-    else setControl({ id: Date.now(), action: "resume" }); // purana gaana wapas
+    else if (noteResumeRef.current) setControl({ id: Date.now(), action: "resume" }); // purana gaana wapas (baj raha tha tabhi)
   }
 
   // Aura ki baat khatam (duck != speaking) → voice note bajao, gaana tab tak ruka rahe
@@ -308,6 +326,7 @@ function App({ account, onLogout }: AppProps) {
     const t = window.setTimeout(() => {
       setPendingNote(null);
       setPlayingNote(note);
+      noteResumeRef.current = isMusicOn();
       setControl({ id: Date.now(), action: "pause" });
       const a = new Audio(noteUrl(note.id));
       noteAudioRef.current = a;
@@ -332,6 +351,7 @@ function App({ account, onLogout }: AppProps) {
 
   // Live mode: pause/resume/next/volume (level = "volume 80 kar do" wala number)
   const handleMusicControl = useCallback((action: string, level?: number) => {
+    longTalkRef.current = false; // user ne khud kaha → uski marzi
     setControl({ id: Date.now(), action, level });
   }, []);
 
@@ -359,7 +379,7 @@ function App({ account, onLogout }: AppProps) {
         });
         if (!res.ok) return null;
         const r: ChatResult = await res.json();
-        handleChat(r);
+        handleChat(r, true); // 🤐 jawab screen par likha aata hai, gaane ke upar mat bolo
         return r;
       } catch {
         return null;
@@ -459,6 +479,24 @@ function App({ account, onLogout }: AppProps) {
   const [ttsSpeaking, setTtsSpeaking] = useState(false);
   useEffect(() => onTtsSpeaking(setTtsSpeaking), []);
   const musicDuck: DuckState = duck !== "off" ? duck : ttsSpeaking ? "speaking" : "off";
+  // 📖 Aura lambi baat / kahani suna rahi hai → sirf dheema nahi, gaana ruke; baat khatam → wahi gaana wapas
+  const longTalkRef = useRef(false);
+  useEffect(() => {
+    if (musicDuck === "speaking") {
+      const t = window.setTimeout(() => {
+        if (!isMusicOn()) return;
+        longTalkRef.current = true;
+        setControl({ id: Date.now(), action: "pause" });
+      }, 10000);
+      return () => window.clearTimeout(t);
+    }
+    if (!longTalkRef.current) return;
+    const t = window.setTimeout(() => {
+      longTalkRef.current = false;
+      setControl({ id: Date.now(), action: "resume" });
+    }, 1500);
+    return () => window.clearTimeout(t);
+  }, [musicDuck]);
 
   // ⏻ Ek button = Aura on. Phir chehra dekh ke khud baat shuru; baad mein mood badle toh dobara (5 min ka gap)
   const [power, setPower] = useState<PowerReq | null>(null);
@@ -488,7 +526,7 @@ function App({ account, onLogout }: AppProps) {
     else if (m === "awake") setArmed(true); // briefing / ✌️ se jaagi → tab bhi on hi hai
   }, []);
   const talking = liveMode === "awake" || liveMode === "waking";
-  const blocked = ttsSpeaking || homeOpen || partyOpen || tourOpen || helpline || !!playingNote || !!pendingNote;
+  const blocked = singOpen || ttsSpeaking || homeOpen || partyOpen || tourOpen || helpline || !!playingNote || !!pendingNote;
   useEffect(() => {
     if (!armed) return;
     let checking = false;
@@ -551,6 +589,27 @@ function App({ account, onLogout }: AppProps) {
       : liveMode === "off" ? "off"
         : liveMode === "sleeping" ? "sleeping"
           : duck === "user" ? "listening" : "idle";
+
+  useEffect(() => {
+    actionRef.current = ({ action, value }) => {
+      const ctrl: Record<string, string> = { like_song: "like", previous_song: "previous", open_player: "open", video_on: "video_on", video_off: "video_off" };
+      if (ctrl[action]) setControl({ id: Date.now(), action: ctrl[action] });
+      else if (action === "sing_to_search") setSingOpen(true);
+      else if (action === "dj_on" || action === "dj_off") setTalk("dj", action === "dj_on");
+      else if (action === "gestures_on" || action === "gestures_off") setGesturesOn(action === "gestures_on");
+      else if (action === "shake_on" || action === "shake_off") { if (shakeOn !== (action === "shake_on")) toggleShake(); }
+      else if (action === "theme" && THEMES.some((t) => t.id === value)) setTheme(value!);
+      else if (action === "morning_briefing") handleBriefing("morning");
+      else if (action === "night_briefing") handleBriefing("night");
+      else if (action === "turn_off") setPower({ id: Date.now(), on: false });
+      else if (action === "close_screen") {
+        setHomeOpen(false);
+        setPartyOpen(false);
+        setPartyQuery(null);
+        setControl({ id: Date.now(), action: "close" });
+      }
+    };
+  });
 
   const on = liveMode !== "off";
   return (
@@ -620,7 +679,7 @@ function App({ account, onLogout }: AppProps) {
       {/* 🏠 Home (subah/raat card hamesha chalta rahe, isliye hidden) */}
       <section className="aura-pane" hidden={tab !== "home"}>
         <HomeFeed
-          playingId={playingId} likes={likes} newNotes={newNotes} onPlay={playPicked} onGoto={setTab} onOpenHome={openHome}
+          playingId={playingId} likes={likes} newNotes={newNotes} onPlay={playPicked} onGoto={setTab} onOpenHome={openHome} onSing={openSing}
           onMix={(m) => setRequest({ id: Date.now(), query: m.query, reply: "", mood: "neutral", silent: true })}
           power={<PowerCard on={on} camOn={camOn} status={liveStatus} caption={caption} onPower={(v) => setPower({ id: Date.now(), on: v })} />}
         />
@@ -635,7 +694,7 @@ function App({ account, onLogout }: AppProps) {
 
       {tab === "search" && (
         <section className="aura-pane">
-          <SearchPage req={searchReq} onSearch={setSearchReq} playingId={playingId} onPlay={playPicked} accountId={account?.id ?? 0} />
+          <SearchPage req={searchReq} onSearch={setSearchReq} playingId={playingId} onPlay={playPicked} onSing={openSing} accountId={account?.id ?? 0} />
         </section>
       )}
       {tab === "library" && (
@@ -669,6 +728,7 @@ function App({ account, onLogout }: AppProps) {
           briefing={briefing}
           onModeChange={handleMode}
           onOpenScreen={openScreen}
+          onAction={runAction}
           onDraft={setDraft}
           power={power}
           onReady={handleReady}
@@ -731,7 +791,8 @@ function App({ account, onLogout }: AppProps) {
         />
       )}
       {gesturesOn && <GestureControl onAction={handleGesture} />}
-      <MuteButton show={on || ttsSpeaking} small={tab === "live"} />
+      {singOpen && <SingSheet onClose={closeSing} onPlay={(s) => playPicked(s, [s])} onSearch={(q) => openScreen({ screen: "search", query: q })} />}
+      <MuteButton show={on || partyOpen || (ttsSpeaking && !homeOpen)} small={tab === "live" && !homeOpen && !partyOpen} low={homeOpen || partyOpen} />
       <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} journey={journeyReq} onJourney={setJourneyProg} followQuery={partyQuery} onSong={setPlayingId} onLiked={onLiked} />
     </main>
   );

@@ -29,3 +29,35 @@ SCREENS_HELP = (
     "recently played songs); news; family (contacts, voice notes); messages (the list of WhatsApp messages they RECEIVED; writing or sending one is a draft, not this); memories (what you remember, mood graph); camera "
     "(optional mood camera); games (emoji, doodle, air-writing, photo, gestures); journey (mood journey); more (everything else, themes)"
 )
+
+
+# 🎛️ "Hey Aura, yeh gaana pasand hai" / "neon rang kar do": app ke button bol ke (kaam frontend/src/App.tsx runAction karta hai)
+ACTIONS = ["like_song", "previous_song", "open_player", "sing_to_search", "dj_on", "dj_off", "video_on", "video_off", "gestures_on",
+           "gestures_off", "shake_on", "shake_off", "theme", "voice", "morning_briefing", "night_briefing", "close_screen", "turn_off"]
+THEMES = {"velvet": "night", "lavender": "lavender", "sunset": "sunset", "ocean": "ocean", "neon": "neon"}
+VOICE_NAMES = {"warm": "Sulafat", "soft": "Achernar", "light": "Aoede", "firm": "Kore", "lively": "Puck"}
+ACTIONS_HELP = (
+    "like_song (save the current song to favourites); previous_song; open_player (big player with video); sing_to_search (the user "
+    "wants to sing or hum a part so you find the song: \"main gaata hoon, gaana dhoondo\"); dj_on / dj_off (say each song's name before it plays, or stop saying names; "
+    "video_on / video_off (small video); gestures_on / gestures_off (hand signs); shake_on / shake_off (shake phone = next "
+    "song); theme (value: velvet, lavender, sunset, ocean, neon); voice (YOUR voice, value: warm, soft, light, firm, lively; "
+    "from your next wake-up); morning_briefing / night_briefing; close_screen (close Home Mode / party / player); turn_off "
+    "(switch Aura off completely)"
+)
+
+
+def action(name, value) -> dict | None:
+    """Sahi button + sahi value ho tabhi. Voice yahin save hoti hai, baaki app karti hai."""
+    name, value = str(name or "").strip().lower(), str(value or "").strip().lower()
+    if name not in ACTIONS:
+        return None
+    if name == "theme":
+        value = THEMES.get(value, "")
+    elif name == "voice":
+        value = VOICE_NAMES.get(value, "")
+        if value:
+            import clock
+            clock.save_settings({"voice": value})
+    else:
+        return {"action": name}
+    return {"action": name, "value": value} if value else None

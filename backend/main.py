@@ -26,6 +26,8 @@ for _n in ("uvicorn.access", "uvicorn.error"):
     logging.getLogger(_n).addFilter(_HideToken())
 
 import httpx
+import sing
+import taste
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -74,6 +76,7 @@ async def _flush_loop():
         except Exception as e:  # loop kabhi na ruke
             print(f"[recall] flush loop error: {type(e).__name__}: {e}")
         try:
+            await asyncio.to_thread(taste.label_songs)
             saved = await asyncio.to_thread(daily_backup)
             if saved:
                 print(f"[backup] 💾 {saved.name}")
@@ -118,7 +121,8 @@ async def songs(mood: str = "neutral", q: str | None = None):
         result, cached = await search_songs(mood, q)
     except MusicError as e:
         raise HTTPException(e.status, e.message)
-    return {"mood": mood.lower(), "cached": cached, "songs": result}
+    # fit = user ki pasand se kitna mel (player zyada fit wala zyada chunta hai)
+    return {"mood": mood.lower(), "cached": cached, "songs": [{**s, "fit": w} for s, w in zip(result, taste.weights(result))]}
 
 
 @app.get("/api/search")
@@ -196,7 +200,7 @@ async def chat(body: ChatIn):
     if body.no_music:
         print(f"[chat] ⚡🧠 {t_brain:.1f}s ({out.get('model')}) · gaana pehle hi baj raha")
         return out
-    if out.get("call") or out.get("voice_note") or out.get("open_home") or out.get("screen") or out.get("draft") or out.get("web") or not (out.get("play_music") or out.get("play_favourites")):
+    if out.get("call") or out.get("voice_note") or out.get("open_home") or out.get("screen") or out.get("draft") or out.get("web") or out.get("action") or not (out.get("play_music") or out.get("play_favourites")):
         return out  # sirf baatcheet / call card → gaana mat badlo
     # Gaana backend chunta hai (Live jaisa) → tumhari baat ke saath database mein save
     t1 = time.perf_counter()
@@ -206,7 +210,7 @@ async def chat(body: ChatIn):
             song = await pick_media(kind, out.get("song_query", ""))  # 📖 / 🎧 lambi videos
         else:
             song = await pick_song(out.get("song_query", ""), out.get("mood", "neutral"), bool(out.get("play_favourites")),
-                                   exact=bool(out.get("exact_song")))
+                                   exact=bool(out.get("exact_song")), for_me=bool(out.get("for_me")))
     except MusicError as e:
         print(f"[music] {e.message}")
         song = None
@@ -245,6 +249,8 @@ app.include_router(home_router)  # 🏠 Home Mode: kahani / hausla / kuch naya j
 app.include_router(fun_router)  # 🎨 doodle / photo / air-writing + imported playlist
 app.include_router(messages_router)  # 📩 WhatsApp ke message (user ki marzi se)
 app.include_router(tts_router)
+app.include_router(taste.router)  # 🎧 pasand + aaj ke chune gaane
+app.include_router(sing.router)  # 🎤 ga ke dhoondo
 app.include_router(users_router)  # 👤 login (Google) / local mode
 app.include_router(privacy_router)  # 🔒 apna data download / sab bhool jao  # 🔊 Aura ki aawaz (Gemini TTS)
 

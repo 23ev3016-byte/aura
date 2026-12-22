@@ -1,3 +1,4 @@
+import { quietMusic } from "../lib/talk";
 import { useEffect, useState } from "react";
 import { API, apiFetch } from "../lib/api";
 import { speak } from "../lib/djVoice";
@@ -43,6 +44,7 @@ export default function NewNoteBanner({ refresh, onPlay }: { refresh: unknown; o
     setReading(text);
     setNote(null);
     await done();
+    quietMusic();
     speak(text);
   };
 

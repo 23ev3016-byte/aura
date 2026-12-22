@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { API, apiFetch, errorText } from "../lib/api";
 import { speak, speakLong, stopSpeaking } from "../lib/djVoice";
+import Icon from "./Icon";
+import { setMuted } from "../lib/mute";
+import { quietMusic, setTalk, talks, useTalk } from "../lib/talk";
 import { CallButtons } from "./HomePanel";
 import type { Contact } from "./HomePanel";
 import { OCCASION_LABEL } from "./VoiceNotes";
@@ -43,6 +46,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
   const [busy, setBusy] = useState<Card>(null);
   const [err, setErr] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  const voice = useTalk("home"); // 🔊 kahani khulte hi padhe ya sirf likhi dikhe
   const [note, setNote] = useState<HomeNote | null | undefined>(undefined); // undefined = abhi dekha nahi
   const [story, setStory] = useState<Story | null>(null);
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -60,6 +64,8 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
   }, [onClose]);
 
   async function run<T>(card: Exclude<Card, null>, job: () => Promise<T>): Promise<T | null> {
+    quietMusic(); // 🤫 kahani / aawaz ke peeche gaana nahi
+    stop();
     setBusy(card);
     setErr(null);
     setOpen(card);
@@ -75,6 +81,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
   }
 
   async function readAloud(text: string, long = false) {
+    quietMusic();
     setSpeaking(true);
     try {
       await (long ? speakLong(text) : speak(text));
@@ -98,19 +105,17 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
     run("story", async () => {
       const s = await post<Story>("/api/home/story", { mood });
       setStory(s);
-      readAloud(`${s.title}. ${s.text}`, true);
+      if (talks("home")) readAloud(`${s.title}. ${s.text}`, true);
     });
   const loadQuote = () =>
     run("quote", async () => {
       const q = await post<Quote>("/api/home/quote", { mood });
       setQuote(q);
-      readAloud(q.text);
     });
   const loadFact = () =>
     run("know", async () => {
       const f = await post<Fact>("/api/home/knowledge");
       setFact(f);
-      readAloud(f.text, true);
     });
   const loadContacts = () =>
     run("call", async () => {
@@ -119,6 +124,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
       setContacts((await r.json()).contacts ?? []);
     });
 
+  const toRead = open === "story" && story ? `${story.title}. ${story.text}` : open === "quote" ? quote?.text ?? "" : open === "know" ? fact?.text ?? "" : "";
   const loading = (c: Card) => busy === c && <p className="home-dim">⏳ One sec…</p>;
 
   return (
@@ -129,7 +135,10 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
             <div className="home-title">🏠 Home Mode</div>
             <div className="home-dim">Far from home, never alone 💜</div>
           </div>
-          <button className="chip" onClick={onClose} aria-label="Close Home Mode">✕ Close</button>
+          <div className="home-tools">
+            <button className="chip" aria-pressed={voice} aria-label="Read stories aloud" onClick={() => { if (voice) stop(); setTalk("home", !voice); }}><Icon name={voice ? "volume" : "mute"} size={18} /> <span>{voice ? "Voice on" : "Voice off"}</span></button>
+            <button className="chip" onClick={onClose} aria-label="Close Home Mode"><Icon name="close" size={18} /></button>
+          </div>
         </div>
 
         <div className="home-moods">
@@ -149,7 +158,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
           <button className="tile t-live" onClick={loadStory} disabled={!!busy}>
             <span className="tile-icon">📖</span>
             <b>A story</b>
-            <small>Read aloud for you</small>
+            <small>{voice ? "Read aloud for you" : "To read quietly"}</small>
           </button>
           <button className="tile t-fun" onClick={loadQuote} disabled={!!busy}>
             <span className="tile-icon">💪</span>
@@ -176,6 +185,13 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
         {open && (
           <div className="home-card glass">
             {err && <p>{err}</p>}
+            {(speaking || (!busy && toRead)) && (
+              <div className="home-actions home-listen">
+                <button className="chip" onClick={() => { if (speaking) return stop(); setMuted(false); readAloud(toRead, open !== "quote"); }}>
+                  <Icon name={speaking ? "close" : "volume"} size={18} /> {speaking ? "Stop" : "Listen"}
+                </button>
+              </div>
+            )}
 
             {open === "note" && (
               <>
@@ -256,12 +272,6 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
                   </div>
                 ))}
               </>
-            )}
-
-            {speaking && (
-              <div className="home-actions">
-                <button className="chip" onClick={stop}>⏹ Stop reading</button>
-              </div>
             )}
           </div>
         )}

@@ -5,7 +5,8 @@ import { djLine, speak, upNext } from "../lib/djVoice";
 import Icon from "./Icon";
 import { onApp, tellApp } from "../lib/android";
 import { setMusicOn } from "../lib/nowPlaying";
-import { clock } from "../lib/queue";
+import { setTalk, talks, useTalk } from "../lib/talk";
+import { clock, pickByFit } from "../lib/queue";
 import { confetti } from "../lib/confetti";
 import { API, apiFetch, errorText } from "../lib/api";
 
@@ -106,9 +107,8 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
   const playRef = useRef<{ id: number; duration: number } | null>(null);
   const kindRef = useRef("song"); // abhi kya baj raha hai
 
-  const [djOn, setDjOn] = useState(true);
-  const djRef = useRef(djOn);
-  djRef.current = djOn;
+  const djOn = useTalk("dj"); // har gaane se pehle bolna: default band
+  const holdRef = useRef(false); // ⏸ gaana load ho raha tha tabhi "ruko" aaya → load ho par baje nahi
 
   const [song, setSong] = useState<Song | null>(null);
   const queueRef = useRef<Song[]>([]); // 🎶 aage ke gaane
@@ -227,6 +227,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
 
   async function playNext(say?: string, silent = false, given?: { song: Song; playId?: number; log?: boolean }) {
     const run = ++runRef.current;
+    holdRef.current = false;
     let knownMood: Emotion | null = moodRef.current; // andaza nahi: pata na ho toh mood graph mein khaali
     if (!given && !journeyRef.current && queueRef.current.length) given = { song: queueRef.current.shift()!, log: true };
     let m: Emotion = moodRef.current ?? "neutral";
@@ -266,17 +267,24 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
         playId = given.playId ?? (given.log ? await logPlay(next, knownMood, null, "picked") : null);
       } else {
         // 1) Backend se gaane: query ho toh usse, warna mood se
-        let url = `${API}/api/songs?mood=${m}`;
-        if (q) url += `&q=${encodeURIComponent(q)}`;
-        const res = await apiFetch(url);
-        if (!res.ok) throw new Error(await errorText(res, "Backend error"));
-        const data: { songs: Song[] } = await res.json();
+        let data: { songs: (Song & { fit?: number })[] } = { songs: [] };
+        if (!q && !knownMood) {
+          // 🎧 Kuch maanga nahi, mood bhi pata nahi → uski pasand se
+          data = await apiFetch(`${API}/api/recommend`).then((r) => (r.ok ? r.json() : data)).catch(() => data);
+        }
+        if (!data.songs.some((s) => !playedRef.current.has(s.videoId))) {
+          let url = `${API}/api/songs?mood=${m}`;
+          if (q) url += `&q=${encodeURIComponent(q)}`;
+          const res = await apiFetch(url);
+          if (!res.ok) throw new Error(await errorText(res, "Backend error"));
+          data = await res.json();
+        }
 
         // 2) Naya gaana chuno (jo pehle nahi baja)
         const fresh = data.songs.filter((s) => !playedRef.current.has(s.videoId));
         const pool = fresh.length ? fresh : data.songs;
         if (!pool.length) throw new Error("No songs found");
-        next = pool[Math.floor(Math.random() * pool.length)];
+        next = pickByFit(pool, Math.random());
         playId = await logPlay(next, knownMood, q);
       }
       if (run !== runRef.current) return; // beech mein doosra gaana chun liya
@@ -296,7 +304,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
       playerRef.current?.pauseVideo?.();
       if (!silent) {
         if (say) await speak(say);
-        else if (djRef.current) await speak(moodRef.current && !given ? djLine(m, next.title) : upNext(next.title));
+        else if (talks("dj")) await speak(moodRef.current && !given ? djLine(m, next.title) : upNext(next.title));
       }
       if (run !== runRef.current) return;
 
@@ -310,7 +318,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
           videoId: next.videoId,
           width: "100%",
           height: "100%",
-          playerVars: { autoplay: 1, playsinline: 1 },
+          playerVars: { autoplay: holdRef.current ? 0 : 1, playsinline: 1 },
           events: {
             onReady: () => applyVolume(),
             onStateChange: (e: { data: number }) => {
@@ -324,7 +332,8 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
           },
         });
       } else {
-        playerRef.current.loadVideoById(next.videoId);
+        if (holdRef.current) playerRef.current.cueVideoById(next.videoId);
+        else playerRef.current.loadVideoById(next.videoId);
         applyVolume();
       }
     } catch (err) {
@@ -392,12 +401,29 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
     const p = playerRef.current;
     switch (control.action) {
       case "pause":
+        holdRef.current = true;
         p?.pauseVideo?.();
         break;
       case "resume":
+        holdRef.current = false;
         p?.playVideo?.();
         break;
+      case "previous":
+        playPrev();
+        break;
+      case "open":
+        if (song) setFull(true);
+        else setToast("Nothing is playing");
+        break;
+      case "close":
+        setFull(false);
+        break;
+      case "video_on":
+      case "video_off":
+        saveVideo(control.action === "video_on");
+        break;
       case "stop":
+        holdRef.current = true;
         finishCurrent();
         p?.stopVideo?.();
         break;
@@ -471,7 +497,8 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
     if (e.type === "pip") document.body.classList.toggle("pip", e.value);
     if (e.type === "pipclosed") playerRef.current?.pauseVideo?.();
   }), []);
-  const toggleVideo = () => { localStorage.setItem("aura_video", showVideo ? "0" : "1"); setShowVideo(!showVideo); };
+  function saveVideo(on: boolean) { localStorage.setItem("aura_video", on ? "1" : "0"); setShowVideo(on); }
+  const toggleVideo = () => saveVideo(!showVideo);
 
   // Esc dabao → poori screen band
   useEffect(() => {
@@ -534,7 +561,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
   );
   const tools = (
     <>
-      <button className={`pl-btn ${djOn ? "on" : ""}`} onClick={() => setDjOn((v) => !v)} aria-pressed={djOn} aria-label="DJ voice" title={`DJ voice ${djOn ? "on" : "off"}`}><Icon name="dj" size={20} /></button>
+      <button className={`pl-btn ${djOn ? "on" : ""}`} onClick={() => setTalk("dj", !djOn)} aria-pressed={djOn} aria-label="Announce songs" title={`Aura announces each song: ${djOn ? "on" : "off"}`}><Icon name="dj" size={20} /></button>
       <button className={`pl-btn ${showVideo ? "on" : ""}`} onClick={toggleVideo} disabled={!song} aria-pressed={showVideo} aria-label="Small video" title="Small video on every screen"><Icon name="video" size={20} /></button>
       <button className={`pl-btn ${sleepAt ? "on" : ""}`} onClick={() => setShowSleep((v) => !v)} aria-expanded={showSleep} aria-label="Sleep timer" title="Sleep timer"><Icon name="moon" size={20} /></button>
     </>

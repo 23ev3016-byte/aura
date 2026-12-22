@@ -20,13 +20,14 @@ DEFAULTS = {
     "live": 30,      # Aura Live sessions (Gemini Live)
     "vision": 30,    # photo / doodle / air-writing (Gemini Vision)
     "home": 60,      # Home Mode kahani / hausla / jaankari
+    "sing": 15,      # 🎤 ga ke gaana dhoondhna (Gemini + Groq + YouTube)
     "web": 20,       # 🔎 internet search (Groq; poore app ka ~200/din)
     "inbox": 500,    # 📩 phone se aaye message
     "youtube": 25,   # nayi YouTube search (cache se aaye toh ginti nahi) — poore app ka quota ~100/din
 }
 NAMES = {
     "chat": "chat", "stt": "voice input", "tts": "Aura's voice", "live": "Aura Live",
-    "vision": "photo / doodle", "home": "Home Mode", "youtube": "new song search", "web": "web search", "inbox": "messages",
+    "vision": "photo / doodle", "home": "Home Mode", "youtube": "new song search", "web": "web search", "sing": "singing search", "inbox": "messages",
 }
 
 

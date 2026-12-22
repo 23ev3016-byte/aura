@@ -27,5 +27,7 @@ const SPOKEN: Record<string, Page> = {
   home: "home", search: "search", aura: "live", library: "library", news: "news", family: "log", messages: "messages",
   memories: "yaadein", camera: "camera", games: "fun", journey: "journey", more: "more",
 };
+// 🎛️ Bol ke dabaya button (backend/consent.py ACTIONS)
+export type AppAction = { action: string; value?: string };
 export type ScreenReq = { screen: string; query?: string };
 export const spokenPage = (s: string): Page | null => (Object.hasOwn(SPOKEN, s) ? SPOKEN[s] : null);

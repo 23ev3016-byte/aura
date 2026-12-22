@@ -382,6 +382,15 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] Ask about a specific incident: a real answer with source names.
 - [ ] 🎤 question in chat: the reply is in the same voice as Aura Live.
 
+## Manual test checklist (sing to find, taste, quiet Aura)
+- [ ] Home → 🎤 next to search → sing a line of a song you know → right song plays in a few seconds.
+- [ ] Hum without words → an honest "couldn't catch that one".
+- [ ] "Hey Aura, main ek gaana gaata hoon, dhoondo" → she says one line, the recorder opens.
+- [ ] Finish a few songs of one singer → Library → Your taste shows the counts; next day Home shows "Because you play ...".
+- [ ] Play a song → Home Mode → A story → the song stops and stays stopped. Voice off → the story is only shown.
+- [ ] Next song → Aura says nothing. More → "Announce every song: on" → she says the name.
+- [ ] "Hey Aura": "yeh gaana like karo", "pichla gaana", "neon rang karo", "aaj ke din kya hua tha", "Aura off".
+
 ## Manual test checklist (search, player, tabs, permission)
 
 - [ ] New user: no camera permission is asked anywhere until More → Mood camera → Turn on camera.

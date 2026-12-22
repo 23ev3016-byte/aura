@@ -12,7 +12,7 @@ import { API, apiFetch } from "../lib/api";
 type HomeData = { name: string | null; events: { content: string; date: string }[] };
 type Props = {
   playingId: string | null; likes: number; newNotes: number; power: React.ReactNode; onPlay: PlayFn;
-  onMix: (m: Mix) => void; onGoto: (p: Page) => void; onOpenHome: () => void;
+  onMix: (m: Mix) => void; onGoto: (p: Page) => void; onOpenHome: () => void; onSing: () => void;
 };
 
 function greeting(h: number) {
@@ -27,10 +27,14 @@ function when(date: string) {
 }
 
 // 🏠 Home: Aura sabse upar, phir gaane, phir "koi apna chahiye"
-export default function HomeFeed({ playingId, likes, newNotes, power, onPlay, onMix, onGoto, onOpenHome }: Props) {
+export default function HomeFeed({ playingId, likes, newNotes, power, onPlay, onMix, onGoto, onOpenHome, onSing }: Props) {
   const [data, setData] = useState<HomeData | null>(null);
   const [recent, setRecent] = useState<Song[]>([]);
   const [liked, setLiked] = useState<Song[]>([]);
+  const [forYou, setForYou] = useState<{ songs: Song[]; artists: string[] }>({ songs: [], artists: [] });
+  useEffect(() => {
+    apiFetch(`${API}/api/recommend`).then((r) => r.json()).then((j) => Array.isArray(j.songs) && setForYou(j)).catch(() => {});
+  }, []);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const load = () => {
@@ -56,7 +60,10 @@ export default function HomeFeed({ playingId, likes, newNotes, power, onPlay, on
   return (
     <div className="page">
       <h1 className="hello">{greeting(now.getHours())}{data?.name ? `, ${data.name}` : ""}</h1>
-      <button className="search-pill" onClick={() => onGoto("search")}><Icon name="search" size={20} /> Search any song or artist</button>
+      <div className="search-line">
+        <button className="search-pill" onClick={() => onGoto("search")}><Icon name="search" size={20} /> Search any song or artist</button>
+        <button className="sing-btn" onClick={onSing} aria-label="Sing to find a song" title="Sing to find a song"><Icon name="dj" /></button>
+      </div>
       {power}
       {!!data?.events?.length && (
         <div className="pills">{data.events.slice(0, 3).map((e, i) => <span key={i} className="pill still"><b>{when(e.date)}</b> {e.content}</span>)}</div>
@@ -73,6 +80,7 @@ export default function HomeFeed({ playingId, likes, newNotes, power, onPlay, on
           </div>
         </section>
       )}
+      <SongShelf title={forYou.artists.length ? `Because you play ${forYou.artists.join(" and ")}` : "Made for you"} songs={forYou.songs} playingId={playingId} onPlay={onPlay} />
       <section className="shelf">
         <div className="shelf-head"><h2>Pick a vibe</h2><button className="text-btn" onClick={() => onGoto("search")}>Show all</button></div>
         <div className="shelf-row">

@@ -459,6 +459,9 @@ def music_context() -> str:
     if recent:
         lines.append("Recently played:")
         lines.extend(f"  - {r['title']} ({r['mood'] or '-'}, {_when(r['started_at'])})" for r in recent)
+    import taste  # yahan, kyunki taste ko db pehle chahiye
+    if t := taste.summary():
+        lines.append(t)
     return "\n".join(lines) or "(No songs played yet.)"
 
 
@@ -469,6 +472,13 @@ def person_notes(name: str, n: int = 25) -> list[str]:
     names = {x for x in (q, (name or "").strip().lower(), c["name"].lower() if c else "", (c.get("relation") or "").lower() if c else "") if len(x) >= 3}
     return [f"[#{f['id']}] {f['content']} (saved {_when(f['created_at'])})" for f in list_facts()
             if any(re.search(rf"(?<!\w){re.escape(x)}(?!\w)", f["content"].lower()) for x in names)][:n]
+
+
+def find_facts(query: str, n: int = 8) -> list[str]:
+    """🔎 Sab yaadon mein shabd se dhoondho (80 wali seema ke bahar wali bhi)."""
+    words = {w for w in re.findall(r"\w{4,}", (query or "").lower())}
+    hits = [(sum(w in f["content"].lower() for w in words), f) for f in list_facts()]
+    return [f"Saved fact: {f['content']}" for k, f in sorted(hits, key=lambda x: -x[0]) if k][:n]
 
 
 def memory_context() -> str:

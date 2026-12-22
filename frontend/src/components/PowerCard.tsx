@@ -29,11 +29,11 @@ export default function PowerCard({ on, camOn, status, caption, onPower }: Props
 }
 
 // 🔇 Har tab / har screen par: ek tap = Aura turant chup (gaana chalta rahe)
-export function MuteButton({ show, small }: { show: boolean; small?: boolean }) {
+export function MuteButton({ show, small, low }: { show: boolean; small?: boolean; low?: boolean }) {
   const muted = useMuted();
   if (!show && !muted) return null;
   return (
-    <button className={`mute-fab ${muted ? "muted" : ""} ${small ? "small" : ""}`} onClick={() => setMuted(!muted)} aria-pressed={muted} aria-label={muted ? "Aura muted" : "Mute Aura"}
+    <button className={`mute-fab ${muted ? "muted" : ""} ${small ? "small" : ""} ${low ? "low" : ""}`} onClick={() => setMuted(!muted)} aria-pressed={muted} aria-label={muted ? "Aura muted" : "Mute Aura"}
       title={muted ? "Aura is muted. Tap to unmute" : "Mute Aura's voice (music keeps playing)"}>
       <Icon name={muted ? "close" : "volume"} size={18} /> <span>{muted ? "Aura muted" : "Mute Aura"}</span>
     </button>

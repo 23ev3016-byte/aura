@@ -46,7 +46,7 @@ def test_typed_mode_reaches_prompt_and_exact_flag_reaches_music(monkeypatch):
         return {"reply": "Playing it!", "language": "english", "mood": "happy", "song_query": "Kesariya Arijit Singh",
                 "exact_song": True, "play_music": True, "music_permission": "user_asked", "play_favourites": False, "crisis": False}
 
-    async def fake_pick(query, mood="neutral", favourites=False, exact=False):
+    async def fake_pick(query, mood="neutral", favourites=False, exact=False, for_me=False):
         seen["exact"] = exact
         return RESULTS[3]
 

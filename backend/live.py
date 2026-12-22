@@ -1,5 +1,6 @@
 import asyncio
 import consent
+import home
 import journey
 import messages
 import news
@@ -18,7 +19,7 @@ from google import genai
 from google.genai import types
 
 from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_context, due_calls, due_checkins,
-                    find_contact, forget_fact, log_play, mark_checked_in, mark_contacted, mark_reminded,
+                    find_contact, find_facts, forget_fact, log_play, mark_checked_in, mark_contacted, mark_reminded,
                     memory_context, now_text, person_notes, public_contact, song_history)
 from daily import apply_marks, briefing_note, quiet_hours
 from clock import get_settings
@@ -83,6 +84,13 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
   and its history with this user. Say its real name in one short line; never guess a song name.
 - If the user asks for their favourites ("mere favourite gaane", "jo mujhe pasand hain"), call play_song
   with favourites=true.
+- Vague request ("kuch bhi bajao", "gaana laga do"): play_song with for_me=true. "Main sabse zyada kya sunta hoon?":
+  answer from the listening counts below.
+- If the user SINGS or hums to you to find a song and you surely know it from the words, call play_song with exact=true.
+  If you are not sure, or they say they will sing, call app_control with sing_to_search.
+- Every button of the app also works by voice: app_control for player and app settings, open_screen for pages,
+  on_this_day for history, morning_briefing / night_briefing for the briefings.
+- Before you tell a story, or anything longer than a few lines, call music_control pause so the music stops.
 - Stories: if the user asks for a story ("kahani sunao"), by default TELL an original short story yourself
   (about 2-3 minutes, warm and vivid, in their language, fitting their mood; calm and slow at bedtime).
   If they ask for a specific known story/series ("Panchatantra", "Akbar Birbal", "horror story YouTube se")
@@ -160,6 +168,7 @@ TOOLS = [
                     "query": types.Schema(type="STRING", description="Short YouTube search phrase, e.g. 'soothing hindi acoustic songs'"),
                     "mood": types.Schema(type="STRING", description="User mood: happy, neutral, sad, surprise, angry, fear"),
                     "favourites": types.Schema(type="BOOLEAN", description="True to play from the user's own favourite songs"),
+                    "for_me": types.Schema(type="BOOLEAN", description="True when they want music but named nothing ('kuch bhi bajao', 'meri pasand ka'): the app picks something new from their own taste"),
                     "exact": types.Schema(type="BOOLEAN", description="True when the user named ONE specific song (title, or title + artist); then query = '<title> <artist>'"),
                     "permission": types.Schema(type="STRING", enum=consent.VALUES, description=consent.RULE),
                 },
@@ -304,6 +313,19 @@ TOOLS = [
             description="Open Home Mode on the user's screen (family voices, story, motivation, learn something, call home).",
             parameters=types.Schema(type="OBJECT", properties={"reason": types.Schema(type="STRING")}),
         ),
+        types.FunctionDeclaration(
+            name="app_control",
+            description="Press a button in the app for the user. " + consent.ACTIONS_HELP,
+            parameters=types.Schema(type="OBJECT", properties={
+                "action": types.Schema(type="STRING", enum=consent.ACTIONS),
+                "value": types.Schema(type="STRING", description="Only for theme and voice"),
+            }, required=["action"]),
+        ),
+        types.FunctionDeclaration(
+            name="on_this_day",
+            description="Get one true, interesting thing that happened on today's date in history ('aaj ke din kya hua tha', 'kuch naya batao').",
+            parameters=types.Schema(type="OBJECT", properties={"reason": types.Schema(type="STRING")}),
+        ),
         _fn("web_search", "Search the internet for a real, current answer.",
             question="One complete question in English, with names, place and date made clear",
             language="Language the user is speaking, e.g. hinglish, hindi, english"),
@@ -411,7 +433,8 @@ async def _play_song(ws: WebSocket, args: dict, context: str) -> dict:
     query = args.get("query", "")
     mood = args.get("mood", "neutral")
     try:
-        song = await pick_song(query, mood, bool(args.get("favourites")), exact=bool(args.get("exact")))
+        song = await pick_song(query, mood, bool(args.get("favourites")), exact=bool(args.get("exact")),
+                               for_me=bool(args.get("for_me")))
     except MusicError as e:
         print(f"[music] {e.message}")
         return {"error": "Music service unavailable right now. Tell the user briefly."}
@@ -589,6 +612,19 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                         elif fc.name == "open_home_mode":
                             await ws.send_json({"type": "open_home"})
                             result = {"opened": True}
+                        elif fc.name == "app_control":
+                            act = consent.action(args.get("action"), args.get("value"))
+                            if act:
+                                await ws.send_json({"type": "app_action", **act})
+                                result = {"done": act["action"]}
+                                if act["action"] == "sing_to_search":
+                                    result["note"] = "A recorder opens and you go quiet. Say only: 'Gaao, sun rahi hoon' in their language."
+                            else:
+                                result = {"error": "No such option. Tell the user the choices."}
+                        elif fc.name == "on_this_day":
+                            fact = await asyncio.to_thread(home.make_knowledge) if quota.take("home") else None
+                            result = ({"fact": fact["text"], "source": fact["source"], "note": "Tell it in your own words, change no fact."}
+                                      if fact else {"error": quota.message("home")})
                         elif fc.name == "web_search":
                             if not quota.take("web"):
                                 result = {"error": quota.message("web")}
@@ -620,6 +656,7 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                             result = {"ok": bool(c and mark_contacted(c["id"]))}
                         elif fc.name == "search_memory":
                             found = await asyncio.to_thread(search_sessions, args.get("query", ""))
+                            found = find_facts(args.get("query", "")) + list(found or [])
                             print(f"[recall] 🔎 {args.get('query')} → {len(found)} mile")
                             result = {"results": found or ["Nothing found in past conversations."]}
                         elif fc.name == "forget":

@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 
-from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_context, due_calls, due_checkins,
+from memory import (CATEGORIES, MAX_IN_PROMPT, add_fact, call_note, find_facts, list_facts, checkin_note, contacts_context, due_calls, due_checkins,
                     find_contact, forget_fact, mark_checked_in, mark_contacted, mark_reminded, memory_context,
                     now_text, public_contact)
 import consent
@@ -70,6 +70,12 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
   none = nothing about music. The same goes for play_favourites, open_party and journey_goal.
 - open_screen: when the user wants to see or open a part of the app ("library kholo", "Arijit ke gaane dikhao"):
   """+ consent.SCREENS_HELP +""". Put search words in screen_query. Otherwise leave both empty.
+- for_me: true when they want music but named nothing ("kuch bhi bajao", "gaana laga do", "meri pasand ka"): play_music =
+  true and the app picks something new from their own taste.
+- app_action: press a button in the app: """+ consent.ACTIONS_HELP +""". Put the value for theme / voice in app_value.
+  Otherwise leave both empty. If they ask which song / singer they hear most, answer from the listening counts below.
+- on_this_day: true when they want something that happened on this date in history, or "kuch naya batao". The app puts the
+  real fact into your reply, so write only one short intro.
 - play_favourites: true if the user asks for their own favourite songs ("mere favourite gaane").
 - The app picks the exact song AFTER your reply, so never name a specific song as if it is playing.
   Describe the vibe instead ("kuch sukoon wala lagati hoon").
@@ -154,6 +160,10 @@ SCHEMA = {
         "screen_query": {"type": "STRING"},
         "play_kind": {"type": "STRING", "enum": ["song", "story", "podcast"]},
         "play_favourites": {"type": "BOOLEAN"},
+        "for_me": {"type": "BOOLEAN"},
+        "app_action": {"type": "STRING"},
+        "app_value": {"type": "STRING"},
+        "on_this_day": {"type": "BOOLEAN"},
         "crisis": {"type": "BOOLEAN"},
         "remember": {
             "type": "ARRAY",
@@ -326,6 +336,20 @@ def _apply_screen(out: dict) -> None:
         out["play_music"] = out["play_favourites"] = False
 
 
+def _apply_action(out: dict) -> None:
+    act = consent.action(out.pop("app_action", None), out.pop("app_value", None))
+    if act:
+        out["action"] = act
+        out["play_music"] = out["play_favourites"] = False
+    if out.pop("on_this_day", False) and not out.get("crisis"):
+        out["play_music"] = out["play_favourites"] = False
+        if not quota.take("home"):
+            out["reply"] = quota.message("home")
+            return
+        import home
+        out["reply"] = home.make_knowledge()["text"]
+
+
 def _apply_draft(out: dict) -> None:
     """✍️ WhatsApp ka message taiyaar: number hamare paas, bhejna user ke haath mein."""
     d = out.pop("draft", None)
@@ -384,6 +408,8 @@ def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bo
     if not fast:  # 📩 message ki baat ho rahi ho tabhi (abhi ya pichli do lines mein)
         inbox = context_for(" ".join([text, *(t for _, t in history[-2:])]))
         checkins += "\n\n" + inbox if inbox else ""
+    if not fast and len(list_facts()) > MAX_IN_PROMPT and (more := find_facts(text, 6)):  # 80 se zyada yaadein: is baat se judi purani bhi
+        checkins += "\n\nOLDER SAVED FACTS THAT MAY MATTER HERE:\n" + "\n".join(more)
     if notes:
         checkins += "\n\n" + notes
     fresh = [] if quiet else new_notes()
@@ -413,6 +439,7 @@ def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bo
         _ask_before_music(out, fast)
         _apply_contacts(out)
         _apply_screen(out)
+        _apply_action(out)
         _apply_draft(out)
         _apply_web(out, typed)
         _remember_chat(text, out.get("reply", ""))

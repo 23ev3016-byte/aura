@@ -5,7 +5,7 @@ import type { Song } from "./MusicPlayer";
 import type { Contact } from "./HomePanel";
 import type { VoiceNote } from "./VoiceNotes";
 import type { NewsResult } from "./NewsPanel";
-import type { ScreenReq } from "../lib/pages";
+import type { AppAction, ScreenReq } from "../lib/pages";
 import type { Draft } from "../lib/whatsapp";
 import type { JourneyPlan } from "../lib/journey";
 import { API, apiFetch, errorText } from "../lib/api";
@@ -26,6 +26,7 @@ export type ChatResult = {
   open_home?: boolean; // 🏠 Home Mode kholo
   news?: NewsResult; // 📰 asli headlines
   journey?: JourneyPlan; // 🌈 mood safar
+  action?: AppAction; // 🎛️ "yeh gaana pasand hai"
   screen?: ScreenReq; // 🗣️ "library kholo"
   draft?: Draft; // ✍️ WhatsApp ka message, user bhejega
   sources?: string[]; // 🔎 internet search kahan se

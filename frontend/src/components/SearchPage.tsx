@@ -7,7 +7,7 @@ import { API, apiFetch, errorText } from "../lib/api";
 import { MIXES } from "../lib/queue";
 
 export type SearchReq = { q: string; mix?: boolean }; // mix = taiyaar vibe (fix query, cache sab ka saanjha)
-type Props = { req: SearchReq; onSearch: (r: SearchReq) => void; playingId: string | null; onPlay: PlayFn; accountId: number };
+type Props = { req: SearchReq; onSearch: (r: SearchReq) => void; playingId: string | null; onPlay: PlayFn; onSing: () => void; accountId: number };
 type Result = { key: string; songs: Song[]; error: string };
 
 const keyOf = (r: SearchReq) => (r.mix ? "mix:" : "q:") + r.q;
@@ -22,7 +22,7 @@ function loadRecent(k: string): string[] {
 }
 
 // 🔍 Apni pasand ka gaana dhoondo. Enter par hi search (har akshar par nahi: YouTube ki roz ki limit)
-export default function SearchPage({ req, onSearch, playingId, onPlay, accountId }: Props) {
+export default function SearchPage({ req, onSearch, playingId, onPlay, onSing, accountId }: Props) {
   const store = `aura_searches_${accountId}`;
   const [text, setText] = useState(req.mix ? "" : req.q);
   const [res, setRes] = useState<Result | null>(null);
@@ -72,6 +72,7 @@ export default function SearchPage({ req, onSearch, playingId, onPlay, accountId
   const mix = req.mix ? MIXES.find((m) => m.query === req.q) : null;
   return (
     <div className="page">
+      <div className="search-line">
       <form className="search-box" role="search" onSubmit={(e) => {
         e.preventDefault();
         const q = text.trim();
@@ -86,6 +87,9 @@ export default function SearchPage({ req, onSearch, playingId, onPlay, accountId
         )}
         <button type="submit" className="search-go">Search</button>
       </form>
+      <button className="sing-btn" onClick={onSing} aria-label="Sing to find a song" title="Sing to find a song"><Icon name="dj" /></button>
+      </div>
+      {!req.q && <p className="dim">Don't know the name? Tap the mic and sing any part.</p>}
 
       {!req.q ? (
         <>

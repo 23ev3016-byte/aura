@@ -35,12 +35,13 @@ export async function recordWav(seconds: number, onLevel?: (l: number) => void):
 }
 
 /** `seconds` tak 16 kHz mono PCM. music=true → echo/noise filter band (ye filter gaane ko bigaad dete hain). */
-export async function recordPcm(seconds: number, onLevel?: (l: number) => void, music = false): Promise<Int16Array> {
+export async function recordPcm(seconds: number, onLevel?: (l: number) => void, music = false,
+  opt: { stream?: MediaStream; stop?: AbortSignal } = {}): Promise<Int16Array> { // stream = saanjha mic (hum band nahi karte), stop = pehle rok do
   const ctx = new AudioContext({ sampleRate: 16000 });
   let stream: MediaStream | null = null;
   try {
     await ctx.audioWorklet.addModule("/pcm-recorder-worklet.js");
-    stream = await navigator.mediaDevices.getUserMedia({
+    stream = opt.stream ?? await navigator.mediaDevices.getUserMedia({
       audio: { channelCount: 1, echoCancellation: !music, noiseSuppression: !music, autoGainControl: !music },
     });
     const src = ctx.createMediaStreamSource(stream);
@@ -56,19 +57,21 @@ export async function recordPcm(seconds: number, onLevel?: (l: number) => void, 
         onLevel?.(peak(c));
         if (got >= need) resolve();
       };
+      opt.stop?.addEventListener("abort", () => resolve(), { once: true });
+      if (opt.stop?.aborted) resolve();
       src.connect(node);
     });
     node.disconnect();
-    const pcm = new Int16Array(need);
+    const pcm = new Int16Array(Math.min(need, got));
     let o = 0;
     for (const c of chunks) {
-      pcm.set(c.subarray(0, Math.min(c.length, need - o)), o);
+      pcm.set(c.subarray(0, Math.min(c.length, pcm.length - o)), o);
       o += c.length;
-      if (o >= need) break;
+      if (o >= pcm.length) break;
     }
     return pcm;
   } finally {
-    stream?.getTracks().forEach((t) => t.stop());
+    if (!opt.stream) stream?.getTracks().forEach((t) => t.stop());
     ctx.close().catch(() => {});
   }
 }

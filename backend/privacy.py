@@ -49,7 +49,7 @@ def forget_all() -> dict:
         ids = [r[0] for r in con.execute("SELECT id FROM sessions WHERE user_id=?", (u,))]
         if ids:
             con.executemany("DELETE FROM sessions_fts WHERE rowid=?", [(i,) for i in ids])
-        for table in ("facts", "sessions", "chat_buffer", "plays", "messages"):
+        for table in ("facts", "sessions", "chat_buffer", "plays", "daily_recs", "messages"):
             counts[table] = con.execute(f"DELETE FROM {table} WHERE user_id=?", (u,)).rowcount
     print(f"[privacy] 🧹 user #{u} ne sab bhula diya: {counts}")
     return counts

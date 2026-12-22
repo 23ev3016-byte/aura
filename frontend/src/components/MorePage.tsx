@@ -5,6 +5,7 @@ import type { Page } from "../lib/pages";
 import type { Account } from "./AuthGate";
 import { API, apiFetch } from "../lib/api";
 import { playStream } from "../lib/streamVoice";
+import { setTalk, useTalk } from "../lib/talk";
 
 type Theme = { id: string; name: string; dot: string };
 type Props = {
@@ -47,6 +48,7 @@ export default function MorePage({ newNotes, camOn, themes, theme, onTheme, onGo
         </div>
       </section>
       <VoicePicker />
+      <WhenSheTalks />
       {account && (
         <section className="shelf">
           <div className="shelf-head"><h2>Account</h2></div>
@@ -86,6 +88,20 @@ function VoicePicker() {
         {VOICES.map(([id, label]) => <button key={id} className={`pill ${voice === id ? "on" : ""}`} aria-pressed={voice === id} onClick={() => pick(id)}>{label}</button>)}
       </div>
       <p className="dim" role="status">{note || "Tap one to hear it. She uses it from the next time she wakes up."}</p>
+    </section>
+  );
+}
+
+// 🤐 Kahan apne aap bole
+function WhenSheTalks() {
+  const dj = useTalk("dj"), home = useTalk("home");
+  return (
+    <section className="shelf">
+      <div className="shelf-head"><h2>When she talks by herself</h2></div>
+      <div className="pills">
+        <button className={`pill ${dj ? "on" : ""}`} aria-pressed={dj} onClick={() => setTalk("dj", !dj)}>Announce every song: {dj ? "on" : "off"}</button>
+        <button className={`pill ${home ? "on" : ""}`} aria-pressed={home} onClick={() => setTalk("home", !home)}>Read stories aloud: {home ? "on" : "off"}</button>
+      </div>
     </section>
   );
 }

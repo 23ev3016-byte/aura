@@ -10,6 +10,7 @@ from pathlib import Path
 import httpx
 from dotenv import load_dotenv
 
+import taste
 from memory import favourite_songs, recent_video_ids
 
 load_dotenv(Path(__file__).parent / ".env")
@@ -138,7 +139,8 @@ def _fresh_first(songs: list[dict]) -> dict | None:
         return None
     recent = set(recent_video_ids(AVOID_RECENT))
     fresh = [s for s in songs if s["videoId"] not in recent]
-    return random.choice(fresh or songs)
+    pool = fresh or songs
+    return random.choices(pool, taste.weights(pool))[0]  # 🎧 pasand ke singer thode zyada
 
 
 async def pick_media(kind: str, query: str) -> dict | None:
@@ -167,8 +169,14 @@ def best_match(songs: list[dict], query: str) -> dict | None:
     return max(enumerate(songs), key=score)[1]
 
 
-async def pick_song(query: str, mood: str = "neutral", favourites: bool = False, exact: bool = False) -> dict | None:
+async def pick_song(query: str, mood: str = "neutral", favourites: bool = False, exact: bool = False,
+                    for_me: bool = False) -> dict | None:
     """Ek gaana chuno. favourites=True → user ki history se; exact=True → wahi naam wala gaana; warna random."""
+    if for_me:  # "kuch bhi bajao" → aaj ke chune hue, uski pasand se
+        song = _fresh_first((await taste.recommend())["songs"])
+        if song:
+            return song
+        favourites = True
     if favourites:
         song = _fresh_first(favourite_songs(20))
         if song:

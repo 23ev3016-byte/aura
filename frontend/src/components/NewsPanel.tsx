@@ -1,3 +1,4 @@
+import { quietMusic } from "../lib/talk";
 import { useEffect, useState } from "react";
 import { API, apiFetch, errorText } from "../lib/api";
 import { speak, stopSpeaking } from "../lib/djVoice";
@@ -100,6 +101,7 @@ export default function NewsPanel({ gentle = false }: { gentle?: boolean }) {
       setSpeaking(false);
       return;
     }
+    quietMusic();
     setSpeaking(true);
     try {
       await speak(spokenNews(data));

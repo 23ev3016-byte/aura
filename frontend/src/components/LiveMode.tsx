@@ -4,7 +4,7 @@ import type { NewsResult } from "./NewsPanel";
 import type { JourneyPlan } from "../lib/journey";
 import { LiveClient } from "../lib/liveClient";
 import type { LiveEvent } from "../lib/liveClient";
-import type { ScreenReq } from "../lib/pages";
+import type { AppAction, ScreenReq } from "../lib/pages";
 import type { GreetMood } from "../lib/companion";
 import { setMuted } from "../lib/mute";
 import { isMusicOn } from "../lib/nowPlaying";
@@ -47,6 +47,7 @@ type Props = {
   onJourney?: (p: JourneyPlan) => void; // 🌈 mood safar
   onOpenParty?: () => void; // 🎉
   onOpenScreen?: (s: ScreenReq) => void; // 🗣️ "library kholo"
+  onAction?: (a: AppAction) => void; // 🎛️ app ke button
   onDraft?: (d: Draft) => void; // ✍️ WhatsApp message taiyaar
   power?: PowerReq | null;
   onReady?: () => void; // on hua aur mic mil gaya → ab khud baat shuru kar sakti hai
@@ -85,7 +86,7 @@ function playDing() {
   }
 }
 
-export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews, onJourney, onOpenParty, onOpenScreen, onDraft, power, onReady, onStatus, onCaption }: Props) {
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews, onJourney, onOpenParty, onOpenScreen, onAction, onDraft, power, onReady, onStatus, onCaption }: Props) {
   const onFailRef = useRef(onBriefingFailed);
   onFailRef.current = onBriefingFailed;
   const pendingBriefingRef = useRef<BriefingReq | null>(null); // briefing shuru hui par Live abhi juda nahi
@@ -120,8 +121,21 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   onPartyRef.current = onOpenParty;
   const onDraftRef = useRef(onDraft);
   const onScreenRef = useRef(onOpenScreen);
+  const onActionRef = useRef(onAction);
+  const afterRef = useRef<(() => void) | null>(null); // Aura ki line khatam hone par
+  function afterSpeech(job: () => void) {
+    const once = () => {
+      if (afterRef.current !== once) return;
+      afterRef.current = null;
+      job();
+    };
+    afterRef.current = once;
+    window.setTimeout(() => stateRef.current !== "speaking" && once(), 3000); // kuch na bole toh bhi
+    window.setTimeout(once, 8000);
+  }
   useEffect(() => {
     onScreenRef.current = onOpenScreen;
+    onActionRef.current = onAction;
     onDraftRef.current = onDraft;
   });
   const newTurnRef = useRef({ you: true, aura: true });
@@ -313,6 +327,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
           setLiveState("user");
           scheduleIdle(BACK_TO_NORMAL_MS);
           resetSleepTimer();
+          afterRef.current?.();
         }
         break;
       case "turn_complete":
@@ -360,6 +375,18 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         onDraftRef.current?.(e.draft);
         resetSleepTimer();
         break;
+      case "app_action": {
+        const a: AppAction = { action: e.action, value: e.value };
+        resetSleepTimer();
+        // 🎤 / ⏻: pehle Aura ki line, phir mic khaali karo
+        if (a.action === "turn_off") afterSpeech(() => setPower(false));
+        else if (a.action === "sing_to_search") afterSpeech(async () => {
+          if (modeRef.current === "awake") await goToSleep();
+          onActionRef.current?.(a);
+        });
+        else onActionRef.current?.(a);
+        break;
+      }
       case "open_screen":
         onScreenRef.current?.({ screen: e.screen, query: e.query });
         resetSleepTimer();

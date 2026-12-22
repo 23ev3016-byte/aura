@@ -24,6 +24,12 @@ export function restAfter(list: Song[], picked: Song): Song[] {
   });
 }
 
+/** Pasand ke hisaab se chuno: fit 4 wala gaana fit 1 wale se 4 guna zyada baar. r = 0..1 */
+export function pickByFit<T extends { fit?: number }>(list: T[], r: number): T {
+  let left = r * list.reduce((n, s) => n + (s.fit ?? 1), 0);
+  return list.find((s) => (left -= s.fit ?? 1) < 0) ?? list[list.length - 1];
+}
+
 export function clock(sec: number | undefined | null): string {
   if (!sec || !Number.isFinite(sec) || sec < 0) return "0:00";
   const s = Math.floor(sec);
