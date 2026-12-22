@@ -47,7 +47,7 @@ def test_wrong_code_rejected_and_locks_after_5():
 
 
 def test_lock_is_per_ip():
-    h1, h2 = {"cf-connecting-ip": "1.1.1.1"}, {"cf-connecting-ip": "2.2.2.2"}
+    h1, h2 = {"host": "x.trycloudflare.com", "cf-connecting-ip": "1.1.1.1"}, {"cf-connecting-ip": "2.2.2.2"}
     for _ in range(users.CODE_MAX_FAILS):
         client.post("/api/auth/code", json={"code": "galat"}, headers=h1)
     assert client.post("/api/auth/code", json={"code": "sahi-code-123"}, headers=h1).status_code == 429

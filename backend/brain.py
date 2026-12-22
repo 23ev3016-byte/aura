@@ -13,6 +13,10 @@ from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_cont
                     find_contact, forget_fact, mark_checked_in, mark_contacted, mark_reminded, memory_context,
                     now_text, public_contact)
 import consent
+import quota
+import websearch
+from friend import FRIEND
+from messages import context_for
 from daily import quiet_hours
 from db import uid
 from safety import CRISIS_REPLY, HELPLINE, looks_like_crisis
@@ -26,12 +30,14 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 # ⚡ Speed (20 Dec 2026 naapa): flash-latest ~5s (kabhi busy 503), 3.5-flash-lite ~1.5s, 3.6-flash ~12-15s
 # Hedged: pehla model 4 sec mein na bole toh agla saath mein; jo pehle aaye (gemini.hedged)
 # ⚡ 21 Dec naapa: 3.5-flash-lite ~1.5 s; flash-latest aksar busy (503) / quota khatam (429); 3.6-flash ~25 s → hata diya
-MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
+# 🛟 Gemini busy → Groq ka gpt-oss (alag company, alag quota)
+GROQ = "groq:openai/gpt-oss-120b"
+MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", GROQ, "gemini-flash-latest"]
 HEDGE_SEC = 2.5
 # 🛟 Gemini band ho tab: kya user gaana maang raha tha? (warna sawaal ke jawab mein gaana baj jaata tha)
 MUSIC_WORDS = re.compile(r"\b(play|song|songs|music|gaan\w*|gan[ae]|baja\w*|lofi|sangeet)\b|गान|गाने|बजा|संगीत", re.I)
 # ⚡ Chhote inputs (emoji / rang / gesture / doodle): tez model pehle
-FAST_MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
+FAST_MODELS = MODELS
 FAST_HEDGE_SEC = 3.0
 CALL_TIMEOUT = 20
 
@@ -46,7 +52,6 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - Give emotional support and motivation like a good friend: listen, validate, encourage. Never lecture.
 - COMMANDS FIRST (like a smart speaker): for a clear command (play, call someone, play or read a message,
   open Home Mode) fill the matching field and confirm in a few words. No extra questions for clear commands.
-- You are completely devoted to the user: always on their side, eager to help, you remember what they like.
 - song_query: a short YouTube search phrase for songs that fit what the user asked for or needs right now.
   Default to Hindi/Bollywood unless the user asks for something else.
 - exact_song: true when the user names ONE specific song (by title, or title + artist / film), e.g.
@@ -89,6 +94,14 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
   india, world, sports, tech, business, entertainment, science, health, or a search word ("cricket").
   The app fetches the REAL headlines and puts them in your reply, so never invent news yourself; write
   nothing about the news in reply. Otherwise leave it empty.
+- web_query: when the answer needs the internet: a specific incident or news story ("us kaand mein kya hua"), anything
+  recent or changing (scores, prices, releases, weather elsewhere, who holds a post now), "search karo", or real
+  recommendations (phone, place, course, film). Put ONE complete search question in English with names, place and date
+  made clear from the chat. The app searches and writes the answer into your reply, so keep reply to a few words.
+  General headlines with no specific topic = news_topic instead. Things you surely know = answer yourself, empty here.
+- draft {to, text}: when the user wants to message someone ("Puneet ko likh do ki...", "text Maa that..."), put the person in to and
+  the full message in text, in the user's own voice. The app opens WhatsApp with it; the USER presses send, so
+  never say it was sent. Saying it is ready without filling draft is a lie. open_screen stays empty. Otherwise leave draft out.
 - open_home_mode: true if the user asks for Home Mode, or says they miss home / feel lonely and agrees to
   open it. Home Mode is a calm screen with family voice notes, a story, a hausla line, something new to
   learn and one-tap call home. Otherwise false.
@@ -100,7 +113,7 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 MEMORY (you remember the user across conversations):
 - Below is what you already know. Use it naturally, like a friend who remembers. Don't recite it.
 - remember: lasting, useful facts the user just shared (name, people, likes, dislikes, goals, upcoming
-  events like an exam). One short clear English sentence each. For events also give date as YYYY-MM-DD. Not passing moods. Never passwords,
+  events like an exam), and stories about people in their life. One short clear English sentence each. For events also give date as YYYY-MM-DD. Not passing moods. Never passwords,
   OTPs, bank/card/ID numbers, or anything the user asks you not to keep. Usually empty.
 - forget_ids: #ids of saved facts that are wrong/outdated or that the user asks you to forget.
   If correcting, also put the corrected fact in remember.
@@ -108,6 +121,8 @@ MEMORY (you remember the user across conversations):
 - You also see short summaries of past conversations. Use them naturally when relevant
   ("Kal tum interview ko lekar tense the, kaisa gaya?"). Never invent past events that aren't there.
 """
+
+SYSTEM += FRIEND
 
 # 💬 Chat box (likh ke): jawab padha jaata hai, bola nahi → ChatGPT jaisa poora jawab
 TYPED_MODE = """
@@ -158,6 +173,8 @@ SCHEMA = {
         "read_voice_note": {"type": "INTEGER"},
         "open_home_mode": {"type": "BOOLEAN"},
         "news_topic": {"type": "STRING"},
+        "web_query": {"type": "STRING"},
+        "draft": {"type": "OBJECT", "properties": {"to": {"type": "STRING"}, "text": {"type": "STRING"}}, "required": ["to", "text"]},
         "open_party": {"type": "BOOLEAN"},
         "journey_goal": {"type": "STRING"},
         "journey_start": {"type": "STRING"},
@@ -182,6 +199,28 @@ def _past_context(text: str) -> str:
     return out
 
 
+def _call_groq(model: str, system: str, user_msg: str, history: list[tuple[str, str]] | None) -> dict:
+    fields = ", ".join(f"{k} ({v['type'].lower()}{': one of ' + '/'.join(v['enum']) if v.get('enum') else ''})" for k, v in SCHEMA["properties"].items())
+    r = httpx.post(
+        "https://api.groq.com/openai/v1/chat/completions", timeout=CALL_TIMEOUT,
+        headers={"Authorization": f"Bearer {os.getenv('GROQ_API_KEY', '')}"},
+        json={
+            "model": model, "temperature": 0.7, "reasoning_effort": "low", "max_completion_tokens": 1500,
+            "response_format": {"type": "json_object"},
+            "messages": [{"role": "system", "content": f"{system}\n\nAnswer with ONE JSON object. Fields: {fields}. Leave out fields you don't need. "
+                                                       "remember = list of {category, fact, date}. draft = {to, text}."},
+                         *({"role": "user" if role == "user" else "assistant", "content": t} for role, t in (history or [])[-6:] if t.strip()),
+                         {"role": "user", "content": user_msg}],
+        })
+    r.raise_for_status()
+    out = json.loads(r.json()["choices"][0]["message"]["content"])
+    if not isinstance(out.get("reply"), str):
+        raise ValueError("no reply")
+    blank = {"language": "", "mood": "neutral", "song_query": "", "play_music": False, "music_permission": "none",
+             "play_favourites": False, "crisis": False}
+    return {**blank, **{k: v for k, v in out.items() if k in SCHEMA["properties"] and v is not None}}
+
+
 def _call(model: str, user_msg: str, past: str, checkins: str, typed: bool = False,
           history: list[tuple[str, str]] | None = None) -> dict:
     # Har message par taazi yaadein
@@ -191,6 +230,8 @@ def _call(model: str, user_msg: str, past: str, checkins: str, typed: bool = Fal
         + f"\nNOW: {now_text()} (use this to turn 'kal', 'parso' etc. into real dates)"
         + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context() + past + checkins
     )
+    if model.startswith("groq:"):
+        return _call_groq(model[5:], system, user_msg, history)
     r = httpx.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         headers={"x-goog-api-key": GEMINI_API_KEY},
@@ -279,6 +320,38 @@ def _apply_screen(out: dict) -> None:
         out["play_music"] = out["play_favourites"] = False
 
 
+def _apply_draft(out: dict) -> None:
+    """✍️ WhatsApp ka message taiyaar: number hamare paas, bhejna user ke haath mein."""
+    d = out.pop("draft", None)
+    d = d if isinstance(d, dict) else {}
+    to, text = str(d.get("to") or "").strip(), str(d.get("text") or "").strip()[:1000]
+    if not (to and text):
+        if to or re.search(r"\bdraft\b", out.get("reply", ""), re.I):  # "ready hai" bola par likha kuch nahi
+            out["reply"] = "Tell me exactly what to write and to whom, and I'll get it ready."
+        return
+    c = find_contact(to)
+    out["draft"] = {"name": c["name"] if c else to, "phone": c["phone"] if c else None, "text": text}
+    out["play_music"] = out["play_favourites"] = False
+
+
+def _apply_web(out: dict, typed: bool) -> None:
+    q = (out.pop("web_query", None) or "").strip()
+    if not q or out.get("crisis"):
+        return
+    out["play_music"] = out["play_favourites"] = False
+    out["news_topic"] = ""
+    out["web"] = True
+    if not quota.take("web"):
+        out["reply"] = quota.message("web")
+        return
+    found = websearch.ask(q, out.get("language") or "", short=not typed)
+    if not found:
+        out["reply"] = "I tried to look that up, but web search isn't working right now. Ask me again in a bit?"
+        return
+    out["reply"] = found["answer"]
+    out["sources"] = found["sources"]
+
+
 def _remember_chat(text: str, reply: str) -> None:
     """Chat box ki baatein jodo (database mein); pichli baatcheet poori ho gayi ho toh background mein summary."""
     upto = chat_add(text, reply)
@@ -302,6 +375,9 @@ def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bo
     people = contacts_context()
     notes = voicenotes_context()
     checkins = ("\n\n" + people) if people else ""
+    if not fast:  # 📩 message ki baat ho rahi ho tabhi (abhi ya pichli do lines mein)
+        inbox = context_for(" ".join([text, *(t for _, t in history[-2:])]))
+        checkins += "\n\n" + inbox if inbox else ""
     if notes:
         checkins += "\n\n" + notes
     fresh = [] if quiet else new_notes()
@@ -331,6 +407,8 @@ def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bo
         _ask_before_music(out, fast)
         _apply_contacts(out)
         _apply_screen(out)
+        _apply_draft(out)
+        _apply_web(out, typed)
         _remember_chat(text, out.get("reply", ""))
         if out.get("crisis"):
             out["helpline"] = HELPLINE

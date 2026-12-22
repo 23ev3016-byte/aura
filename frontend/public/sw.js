@@ -9,13 +9,23 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== "aura-share").map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
 self.addEventListener("fetch", (e) => {
   const req = e.request;
+  // 📤 WhatsApp → Share → Aura: text isi phone par rakho, server ke log mein nahi (lib/whatsapp.ts padhta hai)
+  if (req.method === "POST" && new URL(req.url).pathname === "/share") {
+    e.respondWith((async () => {
+      const form = await req.formData();
+      const text = ["title", "text", "url"].map((k) => form.get(k)).filter(Boolean).join("\n");
+      await (await caches.open("aura-share")).put("/shared-text", new Response(text));
+      return Response.redirect("/#messages", 303);
+    })());
+    return;
+  }
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api") || url.pathname.startsWith("/ws")) return;

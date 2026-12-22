@@ -12,7 +12,7 @@
 ![ONNX](https://img.shields.io/badge/ONNX_Runtime-005CED?style=flat-square&logo=onnx&logoColor=white)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-0097A7?style=flat-square&logo=google&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-210_pytest_%2B_65_vitest-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-228_pytest_%2B_68_vitest-brightgreen?style=flat-square)
 
 ---
 
@@ -30,7 +30,13 @@ Music apps make you search. Aura just *notices*. Say "Hey Aura, I'm tired", or d
 - **Commands first**: "Mummy ko call karo", "play Kesariya", "read Mom's message", "open Home Mode", volume, sleep timer
 - **ChatGPT-like chat box**: full text answers to everyday questions, text-only by default; naming a song plays *that* song (best title match, no random covers)
 - **Hybrid speech-to-text**: Groq Whisper in the cloud, local `faster-whisper` as fallback
-- **Indian-accent voice**: Sarvam AI (bulbul:v3) for spoken replies, Gemini TTS and the browser voice as automatic fallbacks
+- **Voice fallbacks**: Sarvam AI (bulbul:v3), Gemini TTS, then the browser voice. If Gemini chat is busy, Groq gpt-oss answers
+
+**🤝 It behaves like a friend**
+- **Keeps your stories**: tell her about people in your life; she remembers and connects the dots later, always as a hunch with a reason, never as a fact
+- **WhatsApp messages** (your choice): on Android a free automation app passes notifications to Aura, on any phone you can paste one. She tells you who wrote, what she thinks, and drafts a reply that *you* send. OTPs are never saved; everything is deleted after 7 days
+- **Web search** for a specific incident, prices, scores or recommendations, with sources (Groq gpt-oss + browser search)
+- **One voice everywhere**: Gemini Live also reads chat replies, DJ lines and briefings, starting in ~1.2 s
 
 **😊 It reads your mood, with my own models**
 - **Own face-emotion model**: ResNet-18 trained on FER2013 + FER+ labels, int8 ONNX (11 MB, ~38 ms/face) in the browser. Test set: **82.4%** accuracy (pretrained FER+: 80.1%), sad recall 47% → **65%**
@@ -92,7 +98,7 @@ Music apps make you search. Aura just *notices*. Say "Hey Aura, I'm tired", or d
 | AI services | Gemini Live, Gemini (chat, vision, TTS, embeddings), Sarvam AI TTS, Groq Whisper, faster-whisper, openWakeWord |
 | Data | SQLite (per-user facts, sessions, plays, contacts, notes) + FTS5 |
 | APIs | YouTube Data API v3, Open-Meteo, Google News RSS, Wikipedia |
-| Testing | pytest (210), vitest (65), puppeteer layout checks |
+| Testing | pytest (228), vitest (68), puppeteer layout checks |
 
 ---
 
@@ -164,6 +170,8 @@ To point the frontend at another backend address, copy `frontend/.env.example` t
 ## Go live (phone + laptop, one HTTPS link)
 
 Aura can be opened from any phone or laptop through a free Cloudflare quick tunnel. The app and all data stay on your laptop; the tunnel only carries the traffic, over HTTPS (needed for the mic and camera on phones).
+
+**Fixed link:** if ngrok is logged in (`ngrok config add-authtoken ...`), the script uses it and the link never changes. Free plan: 1 GB data and 20,000 requests a month, and a one-time "Visit Site" page. `-Cloudflare` forces the changing Cloudflare link.
 
 **Needs:** `cloudflared` (`winget install Cloudflare.cloudflared`) and `ACCESS_CODE` set in `backend/.env`. The script refuses to start without it, because otherwise anyone with the link could open your memories and contacts.
 
@@ -347,6 +355,16 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] 7 din / 14 din / 30 din change the range; 🔢 Table shows the same numbers as rows.
 - [ ] New user with no plays or chats: a short "Abhi koi data nahi" note, no empty chart.
 - [ ] Phone (390 px): nothing sticks out sideways (`npm run ui:check`).
+
+## Manual test checklist (friend, messages, web search, voice)
+
+- [ ] Tell Aura a story about a friend. Next day ask about that friend: she remembers. Memories shows it under "Stories about people".
+- [ ] More → Messages: paste a message → Aura gives her view in the chat.
+- [ ] Android: connect MacroDroid with the shown steps. A new WhatsApp message shows a banner within a minute; with Aura on she says it herself (not in do-not-disturb).
+- [ ] Send yourself "123456 is your OTP": it never appears in Aura.
+- [ ] "Puneet ko likh do ki..." → a card; Open in WhatsApp opens the chat with the text, and nothing is sent until you press send.
+- [ ] Ask about a specific incident: a real answer with source names.
+- [ ] 🎤 question in chat: the reply is in the same voice as Aura Live.
 
 ## Manual test checklist (search, player, tabs, permission)
 

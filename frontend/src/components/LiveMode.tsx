@@ -1,3 +1,4 @@
+import type { Draft } from "../lib/whatsapp";
 import { useEffect, useRef, useState } from "react";
 import type { NewsResult } from "./NewsPanel";
 import type { JourneyPlan } from "../lib/journey";
@@ -19,7 +20,7 @@ export type Mode = "off" | "sleeping" | "waking" | "awake";
 // kind "wake" = bas jagao (✌️ gesture), koi briefing nahi
 // kind "mood" = 🙂 Aura chehra dekh ke khud baat shuru kare
 export type BriefingReq = {
-  id: number; kind: "morning" | "night" | "wake" | "mood"; lat?: number; lon?: number; mood?: GreetMood; first?: boolean;
+  id: number; kind: "morning" | "night" | "wake" | "mood"; lat?: number; lon?: number; mood?: GreetMood | "message"; first?: boolean;
 };
 // ⏻ Home ka on/off button (id badla → on/off karo)
 export type PowerReq = { id: number; on: boolean };
@@ -42,6 +43,7 @@ type Props = {
   onJourney?: (p: JourneyPlan) => void; // 🌈 mood safar
   onOpenParty?: () => void; // 🎉
   onOpenScreen?: (s: ScreenReq) => void; // 🗣️ "library kholo"
+  onDraft?: (d: Draft) => void; // ✍️ WhatsApp message taiyaar
   power?: PowerReq | null;
   onReady?: () => void; // on hua aur mic mil gaya → ab khud baat shuru kar sakti hai
   onStatus?: (s: string) => void;
@@ -79,7 +81,7 @@ function playDing() {
   }
 }
 
-export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews, onJourney, onOpenParty, onOpenScreen, power, onReady, onStatus, onCaption }: Props) {
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews, onJourney, onOpenParty, onOpenScreen, onDraft, power, onReady, onStatus, onCaption }: Props) {
   const onFailRef = useRef(onBriefingFailed);
   onFailRef.current = onBriefingFailed;
   const pendingBriefingRef = useRef<BriefingReq | null>(null); // briefing shuru hui par Live abhi juda nahi
@@ -112,9 +114,11 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   onJourneyRef.current = onJourney;
   const onPartyRef = useRef(onOpenParty);
   onPartyRef.current = onOpenParty;
+  const onDraftRef = useRef(onDraft);
   const onScreenRef = useRef(onOpenScreen);
   useEffect(() => {
     onScreenRef.current = onOpenScreen;
+    onDraftRef.current = onDraft;
   });
   const newTurnRef = useRef({ you: true, aura: true });
 
@@ -341,6 +345,10 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         onPartyRef.current?.(); // 🎉
         resetSleepTimer();
         break;
+      case "draft":
+        onDraftRef.current?.(e.draft);
+        resetSleepTimer();
+        break;
       case "open_screen":
         onScreenRef.current?.({ screen: e.screen, query: e.query });
         resetSleepTimer();
@@ -409,7 +417,13 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
 
   // ---------- 🌅/🌙 Briefing: jo bhi chal raha ho band karke seedha jaago ----------
   async function startBriefing(b: BriefingReq) {
-    if (b.kind === "mood" && (modeRef.current !== "sleeping" || micBusyRef.current)) return; // khud se beech mein na toke
+    // 📩 "Tell me": band ho toh bhi jaago; baat chal rahi ho toh usi mein poochh lo
+    const message = b.kind === "mood" && b.mood === "message";
+    if (message && modeRef.current === "awake") {
+      liveRef.current?.sendText("Read me my new WhatsApp messages and tell me what you think.");
+      return;
+    }
+    if (b.kind === "mood" && ((modeRef.current !== "sleeping" && !(message && modeRef.current === "off")) || micBusyRef.current)) return; // khud se beech mein na toke
     const q = new URLSearchParams(
       b.kind === "wake" ? {}
         : b.kind === "mood" ? { greet: b.mood ?? "unknown", first: b.first ? "1" : "0" }

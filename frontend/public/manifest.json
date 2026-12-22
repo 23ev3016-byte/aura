@@ -15,6 +15,7 @@
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
+  "share_target": { "action": "/share", "method": "POST", "enctype": "multipart/form-data", "params": { "title": "title", "text": "text", "url": "url" } },
   "shortcuts": [
     { "name": "Talk to Aura", "short_name": "Talk", "url": "/#live", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
     { "name": "Family", "short_name": "Family", "url": "/#log", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }

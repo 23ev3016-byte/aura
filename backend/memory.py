@@ -8,7 +8,7 @@ from pydantic import BaseModel
 import clock
 from db import _conn, add_user_col, uid
 
-CATEGORIES = ["profile", "people", "likes", "dislikes", "goals", "events", "other"]
+CATEGORIES = ["profile", "people", "likes", "dislikes", "goals", "events", "stories", "other"]
 CATEGORY_LABEL = {
     "profile": "About the user",
     "people": "User's people (family, friends)",
@@ -16,6 +16,7 @@ CATEGORY_LABEL = {
     "dislikes": "Dislikes",
     "goals": "Goals / dreams",
     "events": "Upcoming or important events",
+    "stories": "Going on with people in their life (told to you in confidence)",
     "other": "Other",
 }
 MAX_IN_PROMPT = 80     # prompt mein zyada se zyada itni yaadein (sabse nayi pehle)
@@ -459,6 +460,15 @@ def music_context() -> str:
         lines.append("Recently played:")
         lines.extend(f"  - {r['title']} ({r['mood'] or '-'}, {_when(r['started_at'])})" for r in recent)
     return "\n".join(lines) or "(No songs played yet.)"
+
+
+def person_notes(name: str, n: int = 25) -> list[str]:
+    """👤 Ek insaan ke baare mein sab yaadein (80 wali seema ke bahar wali bhi)."""
+    q = _canon(name)
+    c = find_contact(name) if q else None
+    names = {x for x in (q, (name or "").strip().lower(), c["name"].lower() if c else "", (c.get("relation") or "").lower() if c else "") if len(x) >= 3}
+    return [f"[#{f['id']}] {f['content']} (saved {_when(f['created_at'])})" for f in list_facts()
+            if any(re.search(rf"(?<!\w){re.escape(x)}(?!\w)", f["content"].lower()) for x in names)][:n]
 
 
 def memory_context() -> str:

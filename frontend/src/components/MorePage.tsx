@@ -14,6 +14,7 @@ export default function MorePage({ newNotes, camOn, themes, theme, onTheme, onGo
   const items: { icon: IconName; title: string; sub: string; go: () => void; tag?: string }[] = [
     { icon: "news", title: "News", sub: "Say \"show me the news\"", go: () => onGoto("news") },
     { icon: "family", title: "Family", sub: newNotes ? `${newNotes} new voice notes` : "Contacts, calls, voice notes", go: () => onGoto("log") },
+    { icon: "message", title: "Messages", sub: "WhatsApp messages, and what Aura thinks", go: () => onGoto("messages") },
     { icon: "home", title: "Home Mode", sub: "Say \"I miss home\"", go: onOpenHome },
     { icon: "journey", title: "Mood journey", sub: "Move your mood step by step", go: () => onGoto("journey") },
     { icon: "party", title: "Party mode", sub: "Songs for the whole room. Can use the camera", go: onParty },

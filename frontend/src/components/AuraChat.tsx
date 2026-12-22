@@ -6,6 +6,7 @@ import type { Contact } from "./HomePanel";
 import type { VoiceNote } from "./VoiceNotes";
 import type { NewsResult } from "./NewsPanel";
 import type { ScreenReq } from "../lib/pages";
+import type { Draft } from "../lib/whatsapp";
 import type { JourneyPlan } from "../lib/journey";
 import { API, apiFetch, errorText } from "../lib/api";
 
@@ -26,12 +27,15 @@ export type ChatResult = {
   news?: NewsResult; // 📰 asli headlines
   journey?: JourneyPlan; // 🌈 mood safar
   screen?: ScreenReq; // 🗣️ "library kholo"
+  draft?: Draft; // ✍️ WhatsApp ka message, user bhejega
+  sources?: string[]; // 🔎 internet search kahan se
   open_party?: boolean; // 🎉 Party mode kholo
 };
 
-type Msg = { from: "you" | "aura"; text: string };
+type Msg = { from: "you" | "aura"; text: string; sources?: string[] };
+export type AskReq = { id: number; text: string };
 
-type Props = { faceMood: Emotion | null; onResult: (r: ChatResult, silent?: boolean) => void };
+type Props = { ask?: AskReq | null; faceMood: Emotion | null; onResult: (r: ChatResult, silent?: boolean) => void };
 
 const VOICE_KEY = "aura.chatVoice";
 
@@ -40,7 +44,7 @@ const pill: React.CSSProperties = {
   fontWeight: 700, cursor: "pointer",
 };
 
-export default function AuraChat({ faceMood, onResult }: Props) {
+export default function AuraChat({ ask, faceMood, onResult }: Props) {
   const [text, setText] = useState("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [busy, setBusy] = useState(false);
@@ -75,7 +79,7 @@ export default function AuraChat({ faceMood, onResult }: Props) {
       });
       if (!res.ok) throw new Error(await errorText(res, "Chat error"));
       const r: ChatResult = await res.json();
-      addMsg({ from: "aura", text: r.reply });
+      addMsg({ from: "aura", text: r.reply, sources: r.sources });
       onResult(r, !voice && !spoken);
     } catch (e) {
       addMsg({ from: "aura", text: "❌ " + (e instanceof Error ? e.message : String(e)) });
@@ -83,6 +87,15 @@ export default function AuraChat({ faceMood, onResult }: Props) {
       setBusy(false);
     }
   }
+
+  // 📩 Doosri screen se aaya sawaal ("is message ke baare mein kya lagta hai?")
+  const askedRef = useRef(0);
+  useEffect(() => {
+    if (!ask || askedRef.current === ask.id) return;
+    askedRef.current = ask.id;
+    send(ask.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask]);
 
   // Mic: ek click = shuru, doosra click = band → Groq → Gemini
   async function toggleMic() {
@@ -155,6 +168,7 @@ export default function AuraChat({ faceMood, onResult }: Props) {
             }}
           >
             {m.from === "aura" ? <RichText text={m.text} /> : m.text}
+            {!!m.sources?.length && <small style={{ display: "block", marginTop: 6, opacity: 0.7 }}>From {m.sources.join(", ")}</small>}
           </div>
         ))}
         {busy && <div style={{ opacity: 0.6 }}>✨ Thinking…</div>}

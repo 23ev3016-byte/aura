@@ -1,6 +1,6 @@
 // 🧭 App ki screens. 5 tab neeche (phone) / left mein (laptop); baaki "More" ke andar.
 // id = URL ka #hash (purane #live #fun #log #yaadein link chalte rahein)
-export type Page = "home" | "search" | "live" | "library" | "more" | "news" | "log" | "yaadein" | "journey" | "fun" | "camera";
+export type Page = "home" | "search" | "live" | "library" | "more" | "news" | "log" | "messages" | "yaadein" | "journey" | "fun" | "camera";
 export const PAGES: Record<Page, { title: string; parent?: Page }> = {
   home: { title: "Home" },
   search: { title: "Search" },
@@ -9,6 +9,7 @@ export const PAGES: Record<Page, { title: string; parent?: Page }> = {
   more: { title: "More" },
   news: { title: "News", parent: "more" },
   log: { title: "Family", parent: "more" },
+  messages: { title: "Messages", parent: "more" },
   journey: { title: "Mood journey", parent: "more" },
   fun: { title: "Play with Aura", parent: "more" },
   camera: { title: "Mood camera", parent: "more" },
@@ -23,7 +24,7 @@ export function pageFromHash(hash: string): Page {
 
 // 🗣️ Aura ka bola hua naam (backend/consent.py SCREENS) → screen
 const SPOKEN: Record<string, Page> = {
-  home: "home", search: "search", aura: "live", library: "library", news: "news", family: "log",
+  home: "home", search: "search", aura: "live", library: "library", news: "news", family: "log", messages: "messages",
   memories: "yaadein", camera: "camera", games: "fun", journey: "journey", more: "more",
 };
 export type ScreenReq = { screen: string; query?: string };

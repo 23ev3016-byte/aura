@@ -3,7 +3,9 @@ import MoodCamera from "./components/MoodCamera";
 import MusicPlayer from "./components/MusicPlayer";
 import type { ChatRequest, ControlCmd, DuckState, Song } from "./components/MusicPlayer";
 import AuraChat from "./components/AuraChat";
-import type { ChatResult } from "./components/AuraChat";
+import type { AskReq, ChatResult } from "./components/AuraChat";
+import MessagesPage, { DraftCard, MessageBanner, useNewMessages } from "./components/Messages";
+import type { Draft } from "./lib/whatsapp";
 import HelplineCard from "./components/HelplineCard";
 import LiveMode from "./components/LiveMode";
 import type { BriefingReq, Mode as LiveModeState, PowerReq } from "./components/LiveMode";
@@ -115,6 +117,8 @@ function App({ account, onLogout }: AppProps) {
     }
   }, [theme]);
   const [callCard, setCallCard] = useState<Contact | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null); // ✍️ WhatsApp message taiyaar
+  const [ask, setAsk] = useState<AskReq | null>(null); // 📩 Messages page → chat
   const [newsCard, setNewsCard] = useState<NewsResult | null>(null); // 📰 chat / Live ki khabrein
   const [journeyReq, setJourneyReq] = useState<JourneyRequest | null>(null); // 🌈 player ko naya safar
   const [journeyProg, setJourneyProg] = useState<JourneyProgress>(null); // 🌈 kaunsa padaav
@@ -212,10 +216,10 @@ function App({ account, onLogout }: AppProps) {
     setRequest({ id: Date.now(), query: next, reply: "", mood: "neutral", silent: true, song, queue: restAfter(list, song), log: true });
   }, []);
 
-  // Har 30 sec mein dekho: koi naya (bina suna) voice note?
+  // Har minute (page saamne ho) dekho: koi naya (bina suna) voice note?
   useEffect(() => {
     const check = () =>
-      apiFetch(`${API}/api/voice-notes`)
+      !document.hidden && apiFetch(`${API}/api/voice-notes`)
         .then((r) => r.json())
         // 🤖 AI clips "naye" nahi ginte — sirf apno ke asli, bina sune notes
         .then((j: { notes?: { play_count: number; is_ai?: number }[] }) =>
@@ -223,7 +227,7 @@ function App({ account, onLogout }: AppProps) {
         )
         .catch(() => {});
     check();
-    const t = window.setInterval(check, 30000);
+    const t = window.setInterval(check, 60000);
     return () => window.clearInterval(t);
   }, [playingNote, tab]);
 
@@ -266,6 +270,7 @@ function App({ account, onLogout }: AppProps) {
     if (r.open_home) setHomeOpen(true); // 🏠 "ghar ki yaad aa rahi hai" → Home Mode
     if (r.open_party) setPartyOpen(true); // 🎉
     if (r.screen) openScreen(r.screen); // 🗣️
+    if (r.draft) setDraft(r.draft); // ✍️
     if (r.news) setNewsCard(r.news); // 📰 headlines + links screen par
     if (r.journey) {
       startJourney(r.journey, r.reply, silent); // 🌈 jawab + pehla padaav player bolega
@@ -410,8 +415,18 @@ function App({ account, onLogout }: AppProps) {
   const runFallbackBriefing = useCallback(
     async (b: BriefingReq) => {
       if (b.kind === "wake") return;
+      if (b.kind === "mood" && b.mood === "message") {
+        // 📩 Live band: message seedha padh do (asli shabd)
+        const j = await apiFetch(`${API}/api/messages`).then((r) => r.json()).catch(() => null);
+        const m = j?.messages?.[0];
+        if (m) {
+          setBriefingNote(`${m.sender}: ${m.text}`);
+          await speak(`${m.sender}: ${m.text}`);
+        }
+        return;
+      }
       if (b.kind === "mood") {
-        const line = greetLine(b.mood ?? "unknown");
+        const line = greetLine(b.mood && b.mood !== "message" ? b.mood : "unknown");
         setBriefingNote(`💜 ${line} (Live is down right now. Talk to me with 🎤 in the Talk tab chat.)`);
         await speak(line);
         return;
@@ -493,6 +508,25 @@ function App({ account, onLogout }: AppProps) {
     };
   }, [armed, talking, blocked]);
 
+  // 📩 Naya WhatsApp message: Aura on hai (so rahi) → khud bataye, warna sirf banner
+  const [newMsgs, seenMsgs, hideMsgs] = useNewMessages(tab === "messages");
+  const tellMsgs = useCallback(() => {
+    setBriefing({ id: Date.now(), kind: "mood", mood: "message" });
+    hideMsgs();
+  }, [hideMsgs]);
+  const toldRef = useRef(0);
+  const lastMsg = newMsgs[0]?.id ?? 0;
+  useEffect(() => {
+    if (!armed || talking || blocked || isMuted() || !lastMsg || toldRef.current >= lastMsg) return;
+    let stop = false;
+    apiFetch(`${API}/api/daily/status`).then((r) => r.json()).then((s) => {
+      if (stop || s.quiet) return; // 🔕
+      toldRef.current = lastMsg;
+      tellMsgs();
+    }).catch(() => {});
+    return () => { stop = true; };
+  }, [armed, talking, blocked, lastMsg, tellMsgs]);
+
   // Live mode: off / idle / user / speaking → gaane ka volume
   const handleLiveState = useCallback((s: LiveState) => {
     setDuck(s);
@@ -541,6 +575,8 @@ function App({ account, onLogout }: AppProps) {
             <button className="chip" onClick={() => setBriefingNote(null)} aria-label="Close">✕</button>
           </div>
         )}
+        <MessageBanner items={newMsgs} onTell={tellMsgs} onClose={seenMsgs} />
+        {draft && <DraftCard key={draft.text} draft={draft} onClose={() => setDraft(null)} />}
         {callCard && <CallCard contact={callCard} onClose={() => setCallCard(null)} />}
         {greet && (
           <div className="glass greet-card" role="status">
@@ -627,6 +663,7 @@ function App({ account, onLogout }: AppProps) {
           briefing={briefing}
           onModeChange={handleMode}
           onOpenScreen={openScreen}
+          onDraft={setDraft}
           power={power}
           onReady={handleReady}
           onStatus={setLiveStatus}
@@ -638,13 +675,18 @@ function App({ account, onLogout }: AppProps) {
           onOpenParty={() => setPartyOpen(true)}
         />
         {/* 💬 Backup: Live na chale (ya mic/wake word fail) tab bhi type/mic se baat (Hard Rule 1) */}
-        <AuraChat faceMood={mood} onResult={handleChat} />
+        <AuraChat ask={ask} faceMood={mood} onResult={handleChat} />
         <WakeTrainer />
       </section>
 
       {tab === "fun" && (
         <section className="aura-pane">
           <FunPanel onChat={chatSend} onPlaySong={handleListSong} gesturesOn={gesturesOn} setGesturesOn={setGesturesOn} onOpenHome={openHome} shakeOn={shakeOn} onToggleShake={toggleShake} />
+        </section>
+      )}
+      {tab === "messages" && (
+        <section className="aura-pane">
+          <MessagesPage onAsk={(t) => { setAsk({ id: Date.now(), text: t }); setTab("live"); }} />
         </section>
       )}
       {tab === "log" && (

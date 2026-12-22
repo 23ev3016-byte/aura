@@ -1,8 +1,10 @@
 import asyncio
 import consent
 import journey
+import messages
 import news
 import quota
+import websearch
 import copy
 import json
 import os
@@ -16,9 +18,10 @@ from google.genai import types
 
 from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_context, due_calls, due_checkins,
                     find_contact, forget_fact, log_play, mark_checked_in, mark_contacted, mark_reminded,
-                    memory_context, now_text, public_contact, song_history)
+                    memory_context, now_text, person_notes, public_contact, song_history)
 from daily import apply_marks, briefing_note, quiet_hours
 from db import uid
+from friend import FRIEND, MESSAGE_RULE
 from music import MusicError, pick_media, pick_song
 from safety import HELPLINE
 from recall import recent_sessions, save_session, search_sessions
@@ -69,8 +72,6 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
 - COMMANDS FIRST (like a smart speaker): when the user gives a clear command (play / pause / next / volume,
   call someone, play or read a message, open Home Mode, set a timer), do it AT ONCE with the tool and confirm
   in a few words ("Calling Mom", "Playing it"). No extra questions for clear commands.
-- You are completely devoted to the user: always on their side, eager to help, you remember what they like,
-  you notice their mood and look after them. Never argue, never lecture, never act bored.
 - MUSIC NEEDS PERMISSION. Never start a song, story, podcast, mood journey or party on your own idea. When the user
   only shares a mood or plan ("aaj party wala mood hai", "I'm sad"), talk about THAT first: be curious, ask about it.
   You may offer music once in a while in one short question; start it only after a clear yes. If they say no or
@@ -94,6 +95,13 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
 - If the user wants the music to stop by itself later ("30 minute baad band kar dena", sleep timer), call
   music_control with action sleep_timer and level = minutes.
 - Never say you did something (played, paused, skipped...) unless you actually called the tool for it.
+- The internet: for a specific incident or news story, anything recent or changing (scores, prices, releases), "search
+  karo", or real recommendations, call web_search with one complete question. Say one tiny filler first ("ruk, dekhti
+  hoon"). Then tell it in your own words, like a friend. For general headlines use get_news.
+- WhatsApp: if the user asks about messages ("Puneet ne kya likha", "koi message aaya?"), call read_messages. To write to
+  someone, call draft_message; it puts a card on screen; the USER taps Open in WhatsApp and
+  then send, so never say WhatsApp is open or the message was sent.
+- Before giving your view on someone in the user's life, call about_person to recall everything you know about them.
 - Never claim abilities or knowledge you don't have.
 - Calling family/friends: when the user asks to call someone ("Mummy ko call karo", "call Puneet") or agrees to
   your suggestion, call call_contact right away with their name or relation. On a phone the call starts by
@@ -121,7 +129,7 @@ MEMORY (you remember the user across conversations):
 - Below is what you already know about the user. Use it naturally, like a friend who remembers
   (call them by name, recall their people, likes and plans). Don't recite it or say "according to my memory".
 - When the user shares something lasting and useful about themselves (name, family/friends, likes,
-  dislikes, goals, upcoming events like an exam or interview, favourite songs/artists), call remember
+  dislikes, goals, stories about people in their life, upcoming events like an exam or interview, favourite songs/artists), call remember
   with one short clear sentence in English, e.g. "Has an interview at TCS on 15 Dec".
 - Remember only stable facts, not passing moods ("tired today"). Never remember passwords, OTPs,
   bank/card/ID numbers or anything the user asks you not to keep.
@@ -129,6 +137,15 @@ MEMORY (you remember the user across conversations):
   #id (and call remember with the corrected fact if there is one).
 - After remember or forget, confirm in a few words only ("Yaad rakh liya!"), then continue the chat.
 """
+
+SYSTEM += FRIEND
+
+
+def _fn(name: str, desc: str, /, **props) -> types.FunctionDeclaration:
+    """Sab zaroori STRING argument wala chhota tool."""
+    return types.FunctionDeclaration(name=name, description=desc, parameters=types.Schema(
+        type="OBJECT", properties={k: types.Schema(type="STRING", description=v) for k, v in props.items()}, required=list(props)))
+
 
 TOOLS = [
     types.Tool(function_declarations=[
@@ -285,6 +302,13 @@ TOOLS = [
             description="Open Home Mode on the user's screen (family voices, story, motivation, learn something, call home).",
             parameters=types.Schema(type="OBJECT", properties={"reason": types.Schema(type="STRING")}),
         ),
+        _fn("web_search", "Search the internet for a real, current answer.",
+            question="One complete question in English, with names, place and date made clear",
+            language="Language the user is speaking, e.g. hinglish, hindi, english"),
+        _fn("read_messages", "Get WhatsApp messages the user received in the last 7 days.", sender="Name or relation, or 'all'"),
+        _fn("about_person", "Recall everything you know about one person in the user's life.", name="Name or relation"),
+        _fn("draft_message", "Open WhatsApp with a ready message for the user to send.",
+            to="Name or relation", text="The full message in the user's own voice"),
         types.FunctionDeclaration(
             name="log_contact",
             description="Record that the user just talked to someone (resets their call reminder).",
@@ -549,6 +573,32 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                         elif fc.name == "open_home_mode":
                             await ws.send_json({"type": "open_home"})
                             result = {"opened": True}
+                        elif fc.name == "web_search":
+                            if not quota.take("web"):
+                                result = {"error": quota.message("web")}
+                            else:
+                                found = await asyncio.to_thread(websearch.ask, args.get("question", ""), args.get("language", ""))
+                                result = ({"answer": found["answer"], "sources": found["sources"]} if found
+                                          else {"error": "Web search is not working right now. Say so honestly, don't guess."})
+                        elif fc.name == "read_messages":
+                            got = messages.recent(args.get("sender", ""), 12)
+                            messages.mark_seen([m["id"] for m in got])
+                            result = ({"rule": MESSAGE_RULE, "messages": messages.as_text(got)} if got else
+                                      {"error": "No messages here. Aura only sees messages the user connected or pasted (More, Messages)."})
+                        elif fc.name == "about_person":
+                            name = args.get("name", "")
+                            past = await asyncio.to_thread(search_sessions, name)
+                            result = {"saved": person_notes(name) or ["Nothing saved about this person yet."],
+                                      "past_conversations_maybe_related": past,
+                                      "recent_messages": messages.as_text(messages.recent(name, 8)) if name.strip() else "", "rule": MESSAGE_RULE}
+                        elif fc.name == "draft_message":
+                            c, text = find_contact(args.get("to", "")), str(args.get("text") or "").strip()[:1000]
+                            if text:
+                                await ws.send_json({"type": "draft", "draft": {"name": c["name"] if c else args.get("to", ""),
+                                                                                "phone": c["phone"] if c else None, "text": text}})
+                                result = {"ready": True, "note": "A card with the text is on their screen. Say it's ready: tap Open in WhatsApp, then send. It is NOT sent yet."}
+                            else:
+                                result = {"error": "Ask what the message should say."}
                         elif fc.name == "log_contact":
                             c = find_contact(args.get("name", ""))
                             result = {"ok": bool(c and mark_contacted(c["id"]))}
@@ -598,7 +648,7 @@ async def live(ws: WebSocket):
     q = ws.query_params
     briefing = q.get("briefing") if q.get("briefing") in ("morning", "night") else None
 
-    greet = q.get("greet") if q.get("greet") in GREET_MOODS else None
+    greet = q.get("greet") if q.get("greet") in GREET_MOODS or q.get("greet") == "message" else None
 
     def _num(k: str) -> float | None:
         try:
@@ -656,7 +706,11 @@ async def _live(ws: WebSocket, heard: dict, briefing: tuple | None = None,
                         "the NEW VOICE NOTES" if fresh else "",
                         "the DUE CHECK-INS" if due else "", "the CALL REMINDERS" if calls else ""] if x)
                     print(f"[memory] 💬 proactive: {[c['content'] for c in due]} {[c['name'] for c in calls]}")
-                if greet:
+                fresh_msgs = messages.unseen()[-5:] if greet and greet[0] == "message" else []
+                if fresh_msgs:
+                    messages.mark_seen([m["id"] for m in fresh_msgs])
+                    await session.send_realtime_input(text=messages.arrived_note(fresh_msgs))
+                elif greet and greet[0] != "message":
                     print(f"[live] 🙂 Aura khud shuru kar rahi: {greet[0]}")
                     await session.send_realtime_input(text=greet_note(greet[0], greet[1], what))
                 elif what:

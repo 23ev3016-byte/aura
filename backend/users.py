@@ -35,7 +35,8 @@ load_dotenv(Path(__file__).parent / ".env")
 TOKEN_DAYS = 30
 GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 # Bina login ke khulne wale raaste
-PUBLIC_PATHS = {"/api/health", "/api/auth/config", "/api/auth/google", "/api/auth/code", "/api/auth/guest"}
+PUBLIC_PATHS = {"/api/health", "/api/auth/config", "/api/auth/google", "/api/auth/code", "/api/auth/guest",
+                "/api/messages/hook"}  # phone apni alag key se aata hai
 GUEST_TOKEN_DAYS = 365  # bina Google ke account: token hi chaabi hai, isliye lamba
 CODE_MAX_FAILS = 5
 CODE_LOCK_SEC = 15 * 60
@@ -195,8 +196,11 @@ _fails: dict[str, list[float]] = {}  # IP → galat koshishon ka time
 
 
 def _client_ip(request: Request) -> str:
-    # Cloudflare tunnel asli IP is header mein deta hai
-    return request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    # Cloudflare tunnel asli IP is header mein deta hai. Doosre raaste (ngrok / apna server) par yeh header koi bhi
+    # nakli bhej sakta hai → wahan uvicorn ka X-Forwarded-For wala IP
+    host = (request.headers.get("host") or "").split(":")[0]
+    cf = request.headers.get("cf-connecting-ip") if host.endswith(".trycloudflare.com") else None
+    return cf or (request.client.host if request.client else "?")
 
 
 @router.post("/api/auth/code")

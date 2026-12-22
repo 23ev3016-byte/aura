@@ -9,7 +9,11 @@
 # - backend/.env mein ACCESS_CODE hona zaroori hai, warna yeh script chalegi hi nahi
 #   (bina code ke koi bhi tumhari yaadein / contacts dekh sakta).
 
-param([switch]$NoBuild, [int]$Port = 8000)
+# - ngrok login ho (ngrok config add-authtoken ...) → HAR BAAR WAHI LINK (free: 1 GB data + 20,000 requests / mahina,
+#   aur naye browser mein ek baar "Visit Site" page). Nahi toh Cloudflare ka naya link.
+#   Zabardasti Cloudflare:  start-live.ps1 -Cloudflare
+
+param([switch]$NoBuild, [switch]$Cloudflare, [int]$Port = 8000)
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 $backend = Join-Path $root "backend"
@@ -25,7 +29,12 @@ if (-not ($hasCode -or $hasGoogle)) {
     Write-Host "❌ backend/.env mein ACCESS_CODE nahi hai. Pehle ek lamba code daalo (dekho .env.example)." -ForegroundColor Red
     exit 1
 }
-if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
+$useNgrok = $false
+if (-not $Cloudflare -and (Get-Command ngrok -ErrorAction SilentlyContinue)) {
+    $cfg = Join-Path $env:LOCALAPPDATA "ngrok\ngrok.yml"
+    $useNgrok = (Test-Path $cfg) -and (Select-String -Path $cfg -Pattern 'authtoken:\s*\S+' -Quiet)
+}
+if (-not $useNgrok -and -not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
     Write-Host "❌ cloudflared nahi mila: winget install Cloudflare.cloudflared" -ForegroundColor Red
     exit 1
 }
@@ -56,18 +65,36 @@ for ($i = 0; $i -lt 60; $i++) {
 }
 if (-not $ok) { Write-Host "❌ Backend start nahi hua — dekho $logs\backend.err.log" -ForegroundColor Red; exit 1 }
 
-# 5) Tunnel
-Write-Host "🌐 Cloudflare tunnel..."
-$tlog = Join-Path $logs "tunnel.log"
-Remove-Item $tlog -ErrorAction SilentlyContinue
-$tu = Start-Process -FilePath "cloudflared" -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:$Port", "--logfile", "`"$tlog`"" `
-    -WindowStyle Hidden -PassThru
+# 5) Tunnel: pehle ngrok (pakka link), na chale toh Cloudflare
 $url = $null
-for ($i = 0; $i -lt 60 -and -not $url; $i++) {
-    Start-Sleep -Seconds 1
-    if (Test-Path $tlog) {
-        $m = Select-String -Path $tlog -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' | Select-Object -First 1
-        if ($m) { $url = $m.Matches[0].Value }
+$tlog = Join-Path $logs "tunnel.log"
+if ($useNgrok) {
+    Write-Host "🌐 ngrok (pakka link)..."
+    Remove-Item $tlog -ErrorAction SilentlyContinue
+    $tu = Start-Process -FilePath "ngrok" -ArgumentList "http", "$Port", "--log", "`"$tlog`"", "--log-format", "logfmt" -WindowStyle Hidden -PassThru
+    for ($i = 0; $i -lt 20 -and -not $url; $i++) {
+        Start-Sleep -Seconds 1
+        $m = Select-String -Path $tlog -Pattern 'started tunnel.*url=(https://\S+)' -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($m) { $url = $m.Matches[0].Groups[1].Value }
+    }
+    if (-not $url) {
+        Write-Host "⚠️ ngrok nahi chala, Cloudflare par ja raha hoon (dekho $tlog)" -ForegroundColor Yellow
+        try { Stop-Process -Id $tu.Id -Force -ErrorAction Stop } catch {}
+    }
+}
+if (-not $url) {
+    Write-Host "🌐 Cloudflare tunnel..."
+    $tlog = Join-Path $logs "tunnel.log"
+    Remove-Item $tlog -ErrorAction SilentlyContinue
+    $tu = Start-Process -FilePath "cloudflared" -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:$Port", "--logfile", "`"$tlog`"" `
+        -WindowStyle Hidden -PassThru
+    $url = $null
+    for ($i = 0; $i -lt 60 -and -not $url; $i++) {
+        Start-Sleep -Seconds 1
+        if (Test-Path $tlog) {
+            $m = Select-String -Path $tlog -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' | Select-Object -First 1
+            if ($m) { $url = $m.Matches[0].Value }
+        }
     }
 }
 "$($be.Id) $($tu.Id)" | Set-Content (Join-Path $logs "pids.txt")

@@ -1,5 +1,6 @@
 import type { Emotion } from "./emotionModel";
 import { API, apiFetch } from "./api";
+import { playStream } from "./streamVoice";
 import { isMuted, onMuteChange } from "./mute";
 
 // Har mood ke liye DJ ki lines (English)
@@ -43,10 +44,11 @@ export function djLine(mood: Emotion, title: string) {
   return `${line} Up next: ${shortTitle(title)}.`;
 }
 
-// 🔊 Aura ki asli aawaz (backend → Gemini TTS, Live wali voice). Fail ho toh browser ki aawaz.
+// 🔊 Har jagah Live wali hi aawaz (streamVoice). Na chale toh /api/tts (Sarvam / Gemini), phir browser ki aawaz.
 const TTS_URL = `${API}/api/tts`;
 let current: HTMLAudioElement | null = null;
 let currentUrl: string | null = null;
+let streaming: AbortController | null = null;
 let seq = 0; // naya speak() aaya → purana chup
 
 // 🔉 Aura bol rahi hai? → App gaana dheema karti hai (Live jaisa ducking)
@@ -64,6 +66,8 @@ export function onTtsSpeaking(l: SpeakListener): () => void {
 }
 
 function stopCurrent() {
+  streaming?.abort();
+  streaming = null;
   current?.pause();
   current = null;
   if (currentUrl) URL.revokeObjectURL(currentUrl);
@@ -121,6 +125,12 @@ export async function speak(text: string): Promise<void> {
   stopCurrent();
   setSpeaking(false);
   if (!text.trim()) return;
+  const live = new AbortController();
+  streaming = live;
+  const spoke = await playStream(text, live.signal, () => my === seq && setSpeaking(true));
+  if (my !== seq) return;
+  setSpeaking(false);
+  if (spoke) return;
   try {
     const ctrl = new AbortController();
     const t = window.setTimeout(() => ctrl.abort(), 8000); // 8 sec mein na aaye toh browser wali aawaz

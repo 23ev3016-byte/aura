@@ -19,6 +19,7 @@ export type LiveEvent =
   | { type: "voice_note"; note: { id: number; from: string; occasion: string; ai?: boolean } }
   | { type: "call_suggest"; contact: { id: number; name: string; relation: string | null; phone: string }; auto?: boolean }
   | { type: "note_text"; from: string; text: string }
+  | { type: "draft"; draft: import("./whatsapp").Draft }
   | { type: "open_home" }
   | { type: "open_party" }
   | { type: "open_screen"; screen: string; query?: string }

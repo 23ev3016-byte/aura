@@ -23,9 +23,9 @@ def offer(language: str | None) -> str:
 
 
 # 🗣️ "Aura, library kholo" → kaunsi screen (naam frontend/src/lib/pages.ts se milte hain)
-SCREENS = ["home", "search", "aura", "library", "news", "family", "memories", "camera", "games", "journey", "more"]
+SCREENS = ["home", "search", "aura", "library", "news", "family", "messages", "memories", "camera", "games", "journey", "more"]
 SCREENS_HELP = (
     "home; search (find a song, artist or album: put the words in query); aura (talk / chat); library (liked and "
-    "recently played songs); news; family (contacts, voice notes); memories (what you remember, mood graph); camera "
+    "recently played songs); news; family (contacts, voice notes); messages (the list of WhatsApp messages they RECEIVED; writing or sending one is a draft, not this); memories (what you remember, mood graph); camera "
     "(optional mood camera); games (emoji, doodle, air-writing, photo, gestures); journey (mood journey); more (everything else, themes)"
 )

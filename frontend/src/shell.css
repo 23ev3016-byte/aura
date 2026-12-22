@@ -211,3 +211,21 @@
   .app .mute-fab { bottom: calc(var(--pl-h) + 60px); right: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { .row.ghost, .spin { animation-duration: 3s; } }
+
+/* ---------- 📩 Messages ---------- */
+.card-row { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 14px; border-radius: var(--r); background: var(--surface-2); text-align: left; }
+.card-text { flex: 1; min-width: 0; }
+.card-text small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--text-dim); font-size: 13px; }
+.card-row.draft { flex-direction: column; align-items: stretch; }
+.pill { text-decoration: none; }
+.msg-form { display: flex; flex-direction: column; gap: 10px; max-width: 620px; }
+.msg-form h2 { font-size: 20px; font-weight: 800; }
+.msg-form .pill { align-self: flex-start; }
+.msg-form .pill:disabled { opacity: 0.45; }
+.msg-form input, .msg-form textarea, .draft textarea { width: 100%; padding: 12px 14px; border: 0; border-radius: 8px; background: var(--surface-2); color: var(--text); font: 500 16px/1.4 var(--font); resize: vertical; }
+.draft textarea { background: var(--surface); }
+.steps { margin: 12px 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; max-width: 620px; line-height: 1.5; }
+.copy { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.copy code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 8px 10px; border-radius: 6px; background: var(--surface-2); font-size: 13px; }
+.msg-body { white-space: normal !important; }
+.page p.dim { font-size: 14px; line-height: 1.5; margin: 6px 0 12px; }

@@ -21,6 +21,7 @@ from brain import think
 from daily import router as daily_router
 from fun import router as fun_router
 from home import router as home_router
+from messages import router as messages_router
 from tts import router as tts_router
 from users import AuthMiddleware
 from users import router as users_router
@@ -173,7 +174,7 @@ async def chat(body: ChatIn):
     if body.no_music:
         print(f"[chat] ⚡🧠 {t_brain:.1f}s ({out.get('model')}) · gaana pehle hi baj raha")
         return out
-    if out.get("call") or out.get("voice_note") or out.get("open_home") or out.get("screen") or not (out.get("play_music") or out.get("play_favourites")):
+    if out.get("call") or out.get("voice_note") or out.get("open_home") or out.get("screen") or out.get("draft") or out.get("web") or not (out.get("play_music") or out.get("play_favourites")):
         return out  # sirf baatcheet / call card → gaana mat badlo
     # Gaana backend chunta hai (Live jaisa) → tumhari baat ke saath database mein save
     t1 = time.perf_counter()
@@ -220,6 +221,7 @@ app.include_router(voice_router)  # 🎙️ family voice notes
 app.include_router(daily_router)  # 🌅 morning / 🌙 night mode
 app.include_router(home_router)  # 🏠 Home Mode: kahani / hausla / kuch naya jaano
 app.include_router(fun_router)  # 🎨 doodle / photo / air-writing + imported playlist
+app.include_router(messages_router)  # 📩 WhatsApp ke message (user ki marzi se)
 app.include_router(tts_router)
 app.include_router(users_router)  # 👤 login (Google) / local mode
 app.include_router(privacy_router)  # 🔒 apna data download / sab bhool jao  # 🔊 Aura ki aawaz (Gemini TTS)
