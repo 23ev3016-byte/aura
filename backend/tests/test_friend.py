@@ -178,3 +178,19 @@ def test_login_token_never_in_the_log():
     for f in logging.getLogger("uvicorn.error").filters:
         f.filter(r)
     assert "abc" not in r.getMessage() and "token=***" in r.getMessage()
+
+
+def test_voice_choice_reaches_live_and_reader():
+    import clock
+    with new_user():
+        name = lambda: live.make_config(live.LIVE_MODELS[0]).speech_config.voice_config.prebuilt_voice_config.voice_name
+        assert name() == "Sulafat"
+        clock.save_settings({"voice": "Kore"})
+        clock.save_settings({"morning_time": "08:00"})  # doosri setting aawaz na badle
+        assert name() == "Kore"
+        with pytest.raises(ValueError):
+            clock.save_settings({"voice": "Nobody"})
+
+
+def test_stage_marks_are_not_shown():
+    assert live.spoken("<no speech>{pause}") == "" and live.spoken("Haan, 2 < 3 hai") == "Haan, 2 < 3 hai"

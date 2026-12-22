@@ -27,6 +27,7 @@ export type PowerReq = { id: number; on: boolean };
 
 const BACK_TO_NORMAL_MS = 2500; // baatcheet khatam → itne der baad volume normal
 const USER_FALLBACK_MS = 6000; // tum bole par Aura ne jawab nahi diya → itne der baad normal
+const KEEP = 4; // screen par itni hi baatein, baaki "Earlier messages" mein
 const AUTO_SLEEP_MS = 15000; // itni der koi na bole → Aura so jaaye
 
 type Props = {
@@ -133,6 +134,9 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   const [status, setStatus] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [helpline, setHelpline] = useState(false);
+  const [older, setOlder] = useState(false); // purani baatein dikhao
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { const box = endRef.current?.parentElement; if (box) box.scrollTop = box.scrollHeight; }, [lines]); // nayi baat hamesha saamne
   const [text, setText] = useState("");
   const [level, setLevel] = useState(0);
 
@@ -513,9 +517,12 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
 
       {helpline && <HelplineCard onClose={() => setHelpline(false)} />}
 
+      {lines.length > KEEP && (
+        <button className="older" onClick={() => setOlder(!older)} aria-expanded={older}>{older ? "Hide earlier" : `Earlier messages (${lines.length - KEEP})`}</button>
+      )}
       {lines.length > 0 && (
-        <div style={{ maxHeight: 240, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
-          {lines.map((l, i) => (
+        <div style={{ maxHeight: older ? 380 : 300, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginTop: 12 }}>
+          {(older ? lines : lines.slice(-KEEP)).map((l, i) => (
             <div
               key={i}
               style={{
@@ -528,6 +535,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
               {l.text}
             </div>
           ))}
+          <div ref={endRef} />
         </div>
       )}
 

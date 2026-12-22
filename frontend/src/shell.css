@@ -122,6 +122,9 @@
   .app .mute-fab.small span { display: none; }
 }
 
+/* 💬 Purani baatein sameti hui */
+.older { display: block; margin: 10px auto 6px; min-height: 36px; padding: 6px 14px; border: 0; border-radius: 999px; background: none; color: var(--text-dim); font-size: 13px; font-weight: 600; cursor: pointer; }
+
 /* ---------- 🧭 Nav ---------- */
 .nav { position: fixed; z-index: 61; left: 0; right: 0; bottom: 0; background: var(--bg-2); padding-bottom: env(safe-area-inset-bottom); }
 .nav-brand, .nav-side { display: none; }
@@ -184,6 +187,10 @@
 .np-tools { display: flex; align-items: center; justify-content: space-between; }
 /* YouTube ka niyam: player kam se kam 200x200, aur dikhe */
 .dock-video { left: 8px; right: auto; width: 200px; height: 200px; aspect-ratio: auto; border-radius: 12px; bottom: calc(var(--nav-h) + var(--pl-h) + 14px + env(safe-area-inset-bottom)); }
+/* ✕ video ke upar nahi, bagal mein (player dhakna mana hai) */
+.video-x { position: fixed; z-index: 56; left: 214px; bottom: calc(var(--nav-h) + var(--pl-h) + 174px + env(safe-area-inset-bottom)); width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--text); cursor: pointer; }
+/* Picture-in-picture: sirf video */
+body.pip .dock-video { inset: 0 !important; width: 100vw !important; height: 100vh !important; border-radius: 0; opacity: 1; transform: none; z-index: 9999; }
 .dock-video.in-np { z-index: 101; transition: none; }
 .recovery-code { font: 700 20px/1.5 ui-monospace, monospace; letter-spacing: 1px; user-select: all; overflow-wrap: anywhere; }
 
@@ -192,6 +199,7 @@
   :root { --nav-h: 0px; --pl-h: 84px; }
   .app { padding: 24px 32px calc(var(--pl-h) + 60px) 272px; max-width: 1500px; }
   .dock-video { left: auto; right: 16px; width: 356px; }
+  .video-x { left: auto; right: 380px; }
   .app .mute-fab { right: auto; left: 256px; }
   .app h1 { font-size: 30px; }
   .nav { right: auto; top: 0; bottom: var(--pl-h); width: 240px; padding: 20px 12px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }

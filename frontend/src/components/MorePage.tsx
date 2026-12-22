@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import type { IconName } from "./Icon";
 import type { Page } from "../lib/pages";
 import type { Account } from "./AuthGate";
 import { API, apiFetch } from "../lib/api";
+import { playStream } from "../lib/streamVoice";
 
 type Theme = { id: string; name: string; dot: string };
 type Props = {
@@ -45,6 +46,7 @@ export default function MorePage({ newNotes, camOn, themes, theme, onTheme, onGo
           ))}
         </div>
       </section>
+      <VoicePicker />
       {account && (
         <section className="shelf">
           <div className="shelf-head"><h2>Account</h2></div>
@@ -54,6 +56,37 @@ export default function MorePage({ newNotes, camOn, themes, theme, onTheme, onGo
       )}
       <p className="dim"><a href="/terms.html" target="_blank" rel="noreferrer">Terms</a> · <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy Policy</a></p>
     </div>
+  );
+}
+
+// 🎙️ Aura ki aawaz: tap karo, sun lo, wahi rahegi (Live, chat, DJ sab mein)
+const VOICES = [["Sulafat", "Warm"], ["Achernar", "Soft"], ["Aoede", "Light"], ["Kore", "Firm"], ["Puck", "Lively"]];
+function VoicePicker() {
+  const [voice, setVoice] = useState("");
+  const [note, setNote] = useState("");
+  const playing = useRef<AbortController | null>(null);
+  useEffect(() => {
+    apiFetch(`${API}/api/daily/settings`).then((r) => r.json()).then((s) => setVoice(s.voice ?? "")).catch(() => {});
+    return () => playing.current?.abort();
+  }, []);
+  async function pick(v: string) {
+    playing.current?.abort();
+    const mine = (playing.current = new AbortController());
+    setNote("");
+    const r = await apiFetch(`${API}/api/daily/settings`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: v }) }).catch(() => null);
+    if (!r?.ok) return setNote("Couldn't save the voice. Try again.");
+    setVoice(v);
+    const ok = await playStream("Arre, main yahin hoon. Batao, aaj ka din kaisa tha?", mine.signal, () => {});
+    if (!ok && !mine.signal.aborted) setNote("Saved. The sample is busy right now, so try it by talking to Aura.");
+  }
+  return (
+    <section className="shelf">
+      <div className="shelf-head"><h2>Aura's voice</h2></div>
+      <div className="pills">
+        {VOICES.map(([id, label]) => <button key={id} className={`pill ${voice === id ? "on" : ""}`} aria-pressed={voice === id} onClick={() => pick(id)}>{label}</button>)}
+      </div>
+      <p className="dim" role="status">{note || "Tap one to hear it. She uses it from the next time she wakes up."}</p>
+    </section>
   );
 }
 

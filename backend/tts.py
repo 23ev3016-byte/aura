@@ -189,8 +189,8 @@ async def _live_pcm(text: str):
     """24 kHz mono PCM tukde. Pehla model na jude toh doosra."""
     from google.genai import types
 
-    from live import LIVE_MODELS, client
-    cfg = types.LiveConnectConfig(response_modalities=["AUDIO"], system_instruction=READER)
+    from live import LIVE_MODELS, client, voice_config
+    cfg = types.LiveConnectConfig(response_modalities=["AUDIO"], speech_config=voice_config(), system_instruction=READER)
     async with _readers:
         for i, model in enumerate(LIVE_MODELS):
             started = False

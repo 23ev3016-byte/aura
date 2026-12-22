@@ -3,6 +3,7 @@ import type { JourneyPlan, JourneyProgress, JourneyRequest } from "../lib/journe
 import type { Emotion } from "../lib/emotionModel";
 import { djLine, speak, upNext } from "../lib/djVoice";
 import Icon from "./Icon";
+import { onApp, tellApp } from "../lib/android";
 import { clock } from "../lib/queue";
 import { confetti } from "../lib/confetti";
 import { API, apiFetch, errorText } from "../lib/api";
@@ -462,6 +463,14 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
   }
   const likeAt = (e: React.MouseEvent) => doLike({ x: e.clientX, y: e.clientY });
 
+  // 📺 Android app: gaana chal raha ho aur Home dabao → chhoti tairti video (picture-in-picture)
+  useEffect(() => tellApp(playing ? "playing" : "paused"), [playing]);
+  useEffect(() => onApp((e) => {
+    if (e.type === "pip") document.body.classList.toggle("pip", e.value);
+    if (e.type === "pipclosed") playerRef.current?.pauseVideo?.();
+  }), []);
+  const toggleVideo = () => { localStorage.setItem("aura_video", showVideo ? "0" : "1"); setShowVideo(!showVideo); };
+
   // Esc dabao → poori screen band
   useEffect(() => {
     if (!full) return;
@@ -524,7 +533,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
   const tools = (
     <>
       <button className={`pl-btn ${djOn ? "on" : ""}`} onClick={() => setDjOn((v) => !v)} aria-pressed={djOn} aria-label="DJ voice" title={`DJ voice ${djOn ? "on" : "off"}`}><Icon name="dj" size={20} /></button>
-      <button className={`pl-btn ${showVideo ? "on" : ""}`} onClick={() => { localStorage.setItem("aura_video", showVideo ? "0" : "1"); setShowVideo(!showVideo); }} disabled={!song} aria-pressed={showVideo} aria-label="Small video" title="Small video on every screen"><Icon name="video" size={20} /></button>
+      <button className={`pl-btn ${showVideo ? "on" : ""}`} onClick={toggleVideo} disabled={!song} aria-pressed={showVideo} aria-label="Small video" title="Small video on every screen"><Icon name="video" size={20} /></button>
       <button className={`pl-btn ${sleepAt ? "on" : ""}`} onClick={() => setShowSleep((v) => !v)} aria-expanded={showSleep} aria-label="Sleep timer" title="Sleep timer"><Icon name="moon" size={20} /></button>
     </>
   );
@@ -559,6 +568,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
       <div ref={videoRef} className={`dock-video ${song && (showVideo || full) ? "open" : ""} ${full ? "in-np" : ""}`}>
         <div ref={holderRef} />
       </div>
+      {song && showVideo && !full && <button className="video-x" onClick={toggleVideo} aria-label="Hide video"><Icon name="close" size={18} /></button>}
 
       <section className="pl" aria-label="Player">
         <i className="pl-line" style={{ width: `${time.of ? Math.min(100, (time.at / time.of) * 100) : 0}%` }} />

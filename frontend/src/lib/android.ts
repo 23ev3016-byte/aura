@@ -2,9 +2,9 @@
 export const inAndroidApp = typeof navigator !== "undefined" && /AuraAndroid\//.test(navigator.userAgent ?? "");
 export const isAndroid = typeof navigator !== "undefined" && /Android/.test(navigator.userAgent ?? "");
 
-export type AppEvent = { type: "messages"; value: boolean } | { type: "shared"; value: string } | { type: "check"; value: boolean } | { type: "error"; value: string };
+export type AppEvent = { type: "messages"; value: boolean } | { type: "shared"; value: string } | { type: "check"; value: boolean } | { type: "pip"; value: boolean } | { type: "pipclosed"; value: boolean } | { type: "error"; value: string };
 
-export function tellApp(cmd: "ready" | "disconnect" | "connect", key?: string) {
+export function tellApp(cmd: "ready" | "disconnect" | "connect" | "playing" | "paused", key?: string) {
   if (inAndroidApp) window.location.href = `aura://${cmd}${key ? `?key=${encodeURIComponent(key)}` : ""}`;
 }
 

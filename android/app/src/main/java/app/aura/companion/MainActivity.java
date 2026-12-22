@@ -3,13 +3,16 @@ package app.aura.companion;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PictureInPictureParams;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.Rational;
 import android.view.View;
 import android.view.WindowInsets;
 import android.webkit.PermissionRequest;
@@ -39,7 +42,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> files;
     private Uri dial;
     private String shared;
-    private boolean waitingForAccess, loaded;
+    private boolean waitingForAccess, loaded, playing, stopped;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -55,6 +58,7 @@ public class MainActivity extends Activity {
             return v.onApplyWindowInsets(in);
         });
         setContentView(web);
+        keepMusicQuality();
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -111,12 +115,60 @@ public class MainActivity extends Activity {
                 MessageListener.prefs(this).edit().remove("key").apply();
                 tellStatus();
                 break;
+            case "playing":
+            case "paused":
+                playing = "playing".equals(u.getHost());
+                if (android.os.Build.VERSION.SDK_INT >= 31) setPictureInPictureParams(pip().setAutoEnterEnabled(playing).build());
+                break;
             case "ready": // page khula: haal batao, aur share kiya hua text do
                 tellStatus();
                 if (shared != null) tell("shared", shared);
                 shared = null;
                 break;
         }
+    }
+
+    /** 🔊 Mic khulte hi WebView phone ko "call mode" mein daal deta hai: gaane patle aur fate hue bajte hain. Wapas normal karo. */
+    private void keepMusicQuality() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return;
+        AudioManager am = getSystemService(AudioManager.class);
+        am.addOnModeChangedListener(getMainExecutor(), mode -> {
+            if (mode != AudioManager.MODE_IN_COMMUNICATION) return;
+            am.setMode(AudioManager.MODE_NORMAL); // sirf hamari apni maang hat-ti hai; doosri app ki call par asar nahi
+            am.clearCommunicationDevice();
+        });
+    }
+
+    // ---------- 📺 Home dabaya aur gaana chal raha hai → chhoti tairti video ----------
+
+    private PictureInPictureParams.Builder pip() {
+        return new PictureInPictureParams.Builder().setAspectRatio(new Rational(16, 9));
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (playing && android.os.Build.VERSION.SDK_INT < 31) enterPictureInPictureMode(pip().build()); // 31+ par apne aap
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean on, android.content.res.Configuration c) {
+        super.onPictureInPictureModeChanged(on, c);
+        tell("pip", on);
+        if (!on && stopped) tell("pipclosed", true); // ✕ dabaya
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        stopped = true;
+        if (isInPictureInPictureMode()) tell("pipclosed", true); // screen lock
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        stopped = false;
     }
 
     private void explainAccess() {

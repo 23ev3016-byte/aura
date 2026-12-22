@@ -8,6 +8,7 @@ import websearch
 import copy
 import json
 import os
+import re
 import time
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_cont
                     find_contact, forget_fact, log_play, mark_checked_in, mark_contacted, mark_reminded,
                     memory_context, now_text, person_notes, public_contact, song_history)
 from daily import apply_marks, briefing_note, quiet_hours
+from clock import get_settings
 from db import uid
 from friend import FRIEND, MESSAGE_RULE
 from music import MusicError, pick_media, pick_song
@@ -352,6 +354,17 @@ def _tools_for(model: str) -> list:
     return tools
 
 
+def voice_config() -> types.SpeechConfig:
+    """User ki chuni hui aawaz (Live, chat, DJ sab mein ek hi)."""
+    return types.SpeechConfig(voice_config=types.VoiceConfig(
+        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=get_settings()["voice"])))
+
+
+def spoken(text: str) -> str:
+    """Gemini kabhi likh deta hai "<no speech>{pause}": yeh nishaan screen par na aayein."""
+    return re.sub(r"<[^<>]{1,30}>|\{[^{}]{1,30}\}", "", text)
+
+
 def make_config(model: str) -> types.LiveConnectConfig:
     # Har baar Aura jaagti hai → taazi yaadein prompt mein
     recent = recent_sessions(3)
@@ -374,6 +387,7 @@ def make_config(model: str) -> types.LiveConnectConfig:
     )
     return types.LiveConnectConfig(
         response_modalities=["AUDIO"],
+        speech_config=voice_config(),
         system_instruction=system,
         tools=_tools_for(model),
         input_audio_transcription=types.AudioTranscriptionConfig(),   # user ki baat ka text
@@ -478,8 +492,10 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                         heard["current"] += sc.input_transcription.text
                         await ws.send_json({"type": "user_text", "text": sc.input_transcription.text})
                     if sc.output_transcription and sc.output_transcription.text:
-                        heard["aura"] += sc.output_transcription.text
-                        await ws.send_json({"type": "aura_text", "text": sc.output_transcription.text})
+                        said = spoken(sc.output_transcription.text)
+                        heard["aura"] += said
+                        if said:
+                            await ws.send_json({"type": "aura_text", "text": said})
                     if sc.model_turn:
                         heard["aura_busy"] = True
                         for p in sc.model_turn.parts:

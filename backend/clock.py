@@ -16,7 +16,10 @@ DEFAULTS = {
     "auto_start": False,   # mic apne aap khulna = privacy → user khud on kare
     "quiet_from": "23:00",
     "quiet_until": "06:00",
+    "voice": "Sulafat",
 }
+# 🎙️ Gemini Live ki aawazein (23 Dec 2026 dono Live model par chala kar dekhi)
+VOICES = ("Sulafat", "Achernar", "Aoede", "Kore", "Puck")
 TIME_KEYS = ("morning_time", "night_time", "quiet_from", "quiet_until")
 
 
@@ -33,6 +36,8 @@ def init_settings() -> None:
                 quiet_until TEXT
             )"""
         )
+        if "voice" not in {r["name"] for r in con.execute("PRAGMA table_info(user_settings)")}:
+            con.execute("ALTER TABLE user_settings ADD COLUMN voice TEXT")
 
 
 def valid_tz(tz: str | None) -> bool:
@@ -69,17 +74,19 @@ def save_settings(changes: dict) -> dict:
             continue
         if k in TIME_KEYS and not _valid_hhmm(v):
             raise ValueError(f"{k}: time HH:MM mein chahiye (jaise 07:30)")
+        if k == "voice" and v not in VOICES:
+            raise ValueError("Unknown voice")
         if k == "tz" and not valid_tz(v):
             raise ValueError(f"Time zone samajh nahi aaya: {v}")
         s[k] = bool(v) if k == "auto_start" else v
     with _conn() as con:
         con.execute(
-            """INSERT INTO user_settings (user_id, tz, morning_time, night_time, auto_start, quiet_from, quiet_until)
-               VALUES (?,?,?,?,?,?,?)
+            """INSERT INTO user_settings (user_id, tz, morning_time, night_time, auto_start, quiet_from, quiet_until, voice)
+               VALUES (?,?,?,?,?,?,?,?)
                ON CONFLICT(user_id) DO UPDATE SET tz=excluded.tz, morning_time=excluded.morning_time,
                  night_time=excluded.night_time, auto_start=excluded.auto_start,
-                 quiet_from=excluded.quiet_from, quiet_until=excluded.quiet_until""",
-            (uid(), s["tz"], s["morning_time"], s["night_time"], int(s["auto_start"]), s["quiet_from"], s["quiet_until"]),
+                 quiet_from=excluded.quiet_from, quiet_until=excluded.quiet_until, voice=excluded.voice""",
+            (uid(), s["tz"], s["morning_time"], s["night_time"], int(s["auto_start"]), s["quiet_from"], s["quiet_until"], s["voice"]),
         )
     return s
 

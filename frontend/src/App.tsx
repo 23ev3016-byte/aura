@@ -476,7 +476,13 @@ function App({ account, onLogout }: AppProps) {
     setCamOn(on);
     if (!on) setMood(null); // camera band → purana mood mat maano
   }, []);
+  const [awake, setAwake] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const askId = ask?.id;
+  useEffect(() => { if (askId) setChatOpen(true); }, [askId]);
   const handleMode = useCallback((m: LiveModeState) => {
+    setAwake(m === "awake");
+    if (m === "waking") setChatOpen(false);
     setLiveMode(m);
     if (m === "off") setArmed(false);
     else if (m === "awake") setArmed(true); // briefing / ✌️ se jaagi → tab bhi on hi hai
@@ -675,8 +681,8 @@ function App({ account, onLogout }: AppProps) {
           onOpenParty={() => setPartyOpen(true)}
         />
         {/* 💬 Backup: Live na chale (ya mic/wake word fail) tab bhi type/mic se baat (Hard Rule 1) */}
-        <AuraChat ask={ask} faceMood={mood} onResult={handleChat} />
-        <WakeTrainer />
+        <div hidden={awake && !chatOpen}><AuraChat ask={ask} faceMood={mood} onResult={handleChat} /></div>
+        {awake ? !chatOpen && <button className="older" onClick={() => setChatOpen(true)}>Open text chat</button> : <WakeTrainer />}
       </section>
 
       {tab === "fun" && (

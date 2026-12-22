@@ -44,6 +44,8 @@ const pill: React.CSSProperties = {
   fontWeight: 700, cursor: "pointer",
 };
 
+const KEEP = 4;
+
 export default function AuraChat({ ask, faceMood, onResult }: Props) {
   const [text, setText] = useState("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -51,6 +53,7 @@ export default function AuraChat({ ask, faceMood, onResult }: Props) {
   // 🔇 Chat box ka jawab padha jaata hai; bolna sirf jab user 🔊 on kare (yaad rehta hai)
   const [voice, setVoice] = useState(() => localStorage.getItem(VOICE_KEY) === "1");
   const listRef = useRef<HTMLDivElement | null>(null);
+  const [older, setOlder] = useState(false); // purani baatein dikhao
   const [recording, setRecording] = useState(false);
   const recRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -156,8 +159,11 @@ export default function AuraChat({ ask, faceMood, onResult }: Props) {
       </div>
       <p style={{ margin: "4px 0 12px", opacity: 0.7, fontSize: 13 }}>Ask anything, or name a song to play it.</p>
 
+      {msgs.length > KEEP && (
+        <button type="button" className="older" onClick={() => setOlder(!older)} aria-expanded={older}>{older ? "Hide earlier" : `Earlier messages (${msgs.length - KEEP})`}</button>
+      )}
       <div ref={listRef} style={{ maxHeight: 380, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
-        {msgs.map((m, i) => (
+        {(older ? msgs : msgs.slice(-KEEP)).map((m, i) => (
           <div
             key={i}
             style={{

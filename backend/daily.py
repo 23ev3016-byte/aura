@@ -427,6 +427,7 @@ class SettingsIn(BaseModel):
     auto_start: bool | None = None
     quiet_from: str | None = None
     quiet_until: str | None = None
+    voice: str | None = None
 
 
 @router.get("/api/daily/settings")
