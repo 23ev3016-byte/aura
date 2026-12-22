@@ -334,6 +334,7 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
           <li>To reply, Aura sends your words and some memories to <b>Google Gemini</b>; mic audio and web searches go to <b>Groq</b>, which also answers when Gemini is busy. If her main voice (Gemini) is down, the text she speaks goes to <b>Sarvam AI</b>.
           </li>
           <li>WhatsApp messages you connect or paste are kept for 7 days, and go to Gemini only when you ask about them or she tells you about a new one.</li>
+          <li>Aura uses Gemini's free plan for now, so Google may use what you say to improve its products. Don't share anything you must keep secret.</li>
           <li>Phone numbers never go to Gemini. Wake-word audio never leaves Aura's server.</li>
         </ul>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

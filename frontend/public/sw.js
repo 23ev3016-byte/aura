@@ -32,7 +32,12 @@ self.addEventListener("fetch", (e) => {
 
   // Page: hamesha taaza (naya version turant), internet na ho toh offline page
   if (req.mode === "navigate") {
-    e.respondWith(fetch(req).catch(() => caches.match("/offline.html")));
+    // ngrok: "Visit Site" page dobara nahi; laptop band ho toh uske error page ki jagah hamara (14416 / 112 ke saath)
+    e.respondWith(
+      fetch(req.url, { headers: { "ngrok-skip-browser-warning": "1" }, credentials: "same-origin", redirect: "manual" })
+        .then((res) => (res.headers.has("ngrok-error-code") ? caches.match("/offline.html") : res))
+        .catch(() => caches.match("/offline.html")),
+    );
     return;
   }
   // Build files (naam mein hash) aur models: ek baar laao, phir cache se (tez + kam data)

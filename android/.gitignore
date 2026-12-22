@@ -1,0 +1,5 @@
+.gradle/
+build/
+local.properties
+# Signing key: khoi toh purani app update nahi hogi, leak hui toh koi nakli update bana sakta hai. Git mein kabhi nahi.
+keystore/

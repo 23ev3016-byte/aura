@@ -1,0 +1,320 @@
+package app.aura.companion;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.View;
+import android.view.WindowInsets;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Aura ki web app, phone ki taaqat ke saath: call, WhatsApp notification, share.
+ * Page → app: aura:// link (sirf Aura ka apna main page; YouTube iframe jaisa koi aur nahi). App → page: "aura-android" event.
+ */
+public class MainActivity extends Activity {
+    private static final Uri HOME = Uri.parse(BuildConfig.AURA_URL);
+    private static final int ASK_MEDIA = 1, ASK_CALL = 2, PICK_FILE = 3;
+    private WebView web;
+    private PermissionRequest media;
+    private ValueCallback<Uri[]> files;
+    private Uri dial;
+    private String shared;
+    private boolean waitingForAccess, loaded;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        web = new WebView(this);
+        web.setBackgroundColor(getColor(R.color.bg));
+        web.setOnApplyWindowInsetsListener((v, in) -> { // status bar / keyboard ke neeche na chhupe
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
+                ((View) v.getParent()).setPadding(i.left, i.top, i.right, i.bottom);
+                return WindowInsets.CONSUMED;
+            }
+            return v.onApplyWindowInsets(in);
+        });
+        setContentView(web);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false); // Aura khud bol sake
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setUserAgentString(s.getUserAgentString() + " AuraAndroid/" + BuildConfig.VERSION_NAME);
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+        web.setWebViewClient(new Client());
+        web.setWebChromeClient(new Chrome());
+        takeShared(getIntent());
+        if (state != null) web.restoreState(state);
+        if (web.getUrl() == null) load(shared != null ? "/#messages" : "/");
+    }
+
+    private void load(String path) {
+        web.loadUrl(BuildConfig.AURA_URL + path, Map.of("ngrok-skip-browser-warning", "1"));
+    }
+
+    private static boolean ours(Uri u) {
+        return u != null && HOME.getScheme().equals(u.getScheme()) && HOME.getAuthority().equals(u.getAuthority());
+    }
+
+    private boolean listening() {
+        String on = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+        return on != null && on.contains(new ComponentName(this, MessageListener.class).flattenToString());
+    }
+
+    private void tell(String type, Object value) {
+        try {
+            String detail = new JSONObject().put("type", type).put("value", value).toString();
+            web.evaluateJavascript("window.dispatchEvent(new CustomEvent('aura-android',{detail:" + detail + "}))", null);
+        } catch (org.json.JSONException ignored) {
+        }
+    }
+
+    private void tellStatus() {
+        tell("messages", !MessageListener.prefs(this).getString("key", "").isEmpty() && listening());
+    }
+
+    private void command(Uri u) {
+        switch (String.valueOf(u.getHost())) {
+            case "connect":
+                String key = u.getQueryParameter("key");
+                if (key == null || !key.matches("[A-Za-z0-9_-]{20,64}")) return;
+                MessageListener.prefs(this).edit().putString("key", key).apply();
+                if (listening()) tellStatus();
+                else explainAccess();
+                break;
+            case "disconnect":
+                MessageListener.prefs(this).edit().remove("key").apply();
+                tellStatus();
+                break;
+            case "ready": // page khula: haal batao, aur share kiya hua text do
+                tellStatus();
+                if (shared != null) tell("shared", shared);
+                shared = null;
+                break;
+        }
+    }
+
+    private void explainAccess() {
+        new AlertDialog.Builder(this)
+                .setTitle("Let Aura read WhatsApp messages?")
+                .setMessage("Android calls this notification access. It lets an app see all your notifications, but Aura only uses "
+                        + "WhatsApp ones from single chats. Messages with OTPs or passwords never leave this phone. The rest go to your "
+                        + "Aura account and are deleted after 7 days.\n\nOn the next screen, turn on Aura. If it is greyed out: open Settings, "
+                        + "Apps, Aura, tap the three dots and choose Allow restricted settings, then come back.")
+                .setPositiveButton("Continue", (d, w) -> {
+                    waitingForAccess = true;
+                    open(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                })
+                .setNegativeButton("Not now", (d, w) -> {
+                    MessageListener.prefs(this).edit().remove("key").apply();
+                    tellStatus();
+                })
+                .setCancelable(false).show();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (waitingForAccess) {
+            waitingForAccess = false;
+            tellStatus();
+        }
+    }
+
+    private void takeShared(Intent i) {
+        if (i != null && Intent.ACTION_SEND.equals(i.getAction())) {
+            String t = i.getStringExtra(Intent.EXTRA_TEXT);
+            shared = t == null ? null : t.substring(0, Math.min(1500, t.length()));
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        takeShared(i);
+        if (loaded) showShared();
+    }
+
+    /** Page reload nahi (gaana na ruke): Messages kholo, woh "ready" bolega, tab text milega. */
+    private void showShared() {
+        if (shared == null) return;
+        web.evaluateJavascript("location.hash='messages'", null);
+        tell("check", true);
+    }
+
+    private void open(Intent i) {
+        try {
+            startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            tell("error", "No app on this phone can open that.");
+        }
+    }
+
+    private void call() {
+        Uri u = dial;
+        dial = null;
+        if (u == null) return;
+        boolean ok = checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED;
+        open(new Intent(ok ? Intent.ACTION_CALL : Intent.ACTION_DIAL, u)); // mana kiya → dialer, number bhara hua
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] names, int[] results) {
+        if (code == ASK_CALL) call();
+        if (code == ASK_MEDIA && media != null) {
+            grantMedia(media);
+            media = null;
+        }
+    }
+
+    private void grantMedia(PermissionRequest r) {
+        List<String> ok = new ArrayList<>();
+        for (String want : r.getResources()) {
+            String p = permissionFor(want);
+            if (p != null && checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED) ok.add(want);
+        }
+        if (ok.isEmpty()) r.deny();
+        else r.grant(ok.toArray(new String[0]));
+    }
+
+    private static String permissionFor(String want) {
+        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(want)) return Manifest.permission.RECORD_AUDIO;
+        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(want)) return Manifest.permission.CAMERA;
+        return null;
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        if (code == PICK_FILE && files != null) {
+            files.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
+            files = null;
+        }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (web.canGoBack()) web.goBack();
+        else moveTaskToBack(true); // gaana chalta rahe
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        web.saveState(out);
+    }
+
+    @Override
+    protected void onDestroy() {
+        web.destroy();
+        super.onDestroy();
+    }
+
+    private class Client extends WebViewClient {
+        @Override
+        public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
+            loaded = false;
+        }
+
+        @Override
+        public void onPageFinished(WebView v, String url) {
+            loaded = ours(Uri.parse(url));
+            if (loaded) showShared();
+        }
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            Uri u = r.getUrl();
+            if (!r.isForMainFrame()) return !"https".equals(u.getScheme()); // iframe se call / app kholna nahi
+            if (ours(u)) return false;
+            boolean fromAura = v.getUrl() != null && ours(Uri.parse(v.getUrl()));
+            if ("aura".equals(u.getScheme())) {
+                if (fromAura) command(u);
+            } else if ("tel".equals(u.getScheme())) {
+                if (!fromAura) return true;
+                dial = u;
+                if (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) call();
+                else requestPermissions(new String[]{Manifest.permission.CALL_PHONE}, ASK_CALL);
+            } else if ("https".equals(u.getScheme()) || "whatsapp".equals(u.getScheme())) {
+                open(new Intent(Intent.ACTION_VIEW, u)); // wa.me → WhatsApp, khabar → browser
+            }
+            return true;
+        }
+
+        @Override
+        public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+            if (r.isForMainFrame()) sorry(v);
+        }
+
+        @Override
+        public void onReceivedHttpError(WebView v, WebResourceRequest r, android.webkit.WebResourceResponse e) {
+            if (r.isForMainFrame()) sorry(v); // laptop / server band → ngrok apna 404 page deta hai
+        }
+
+        private void sorry(WebView v) {
+            v.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='background:#0b0710;color:#f6f1fb;"
+                    + "font:17px sans-serif;padding:20vh 28px;text-align:center'><h2>Can't reach Aura</h2><p>Check your internet and try again.</p>"
+                    + "<p><a style='color:#ff4d8d' href='" + BuildConfig.AURA_URL + "'>Try again</a></p><p>Need someone now? Tele-MANAS "
+                    + "<b>14416</b> or emergency <b>112</b>.</p>", "text/html", "utf-8", null);
+        }
+    }
+
+    private class Chrome extends WebChromeClient {
+        @Override
+        public void onPermissionRequest(PermissionRequest r) {
+            runOnUiThread(() -> {
+                if (!ours(r.getOrigin())) {
+                    r.deny();
+                    return;
+                }
+                List<String> need = new ArrayList<>();
+                for (String want : r.getResources()) {
+                    String p = permissionFor(want);
+                    if (p != null && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) need.add(p);
+                }
+                if (need.isEmpty()) {
+                    grantMedia(r);
+                    return;
+                }
+                if (media != null) media.deny();
+                media = r;
+                requestPermissions(need.toArray(new String[0]), ASK_MEDIA);
+            });
+        }
+
+        @Override
+        public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+            if (files != null) files.onReceiveValue(null);
+            files = cb;
+            try {
+                startActivityForResult(p.createIntent(), PICK_FILE);
+            } catch (ActivityNotFoundException e) {
+                files = null;
+                return false;
+            }
+            return true;
+        }
+    }
+}

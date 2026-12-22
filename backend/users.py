@@ -35,7 +35,7 @@ load_dotenv(Path(__file__).parent / ".env")
 TOKEN_DAYS = 30
 GOOGLE_ISSUERS = ("accounts.google.com", "https://accounts.google.com")
 # Bina login ke khulne wale raaste
-PUBLIC_PATHS = {"/api/health", "/api/auth/config", "/api/auth/google", "/api/auth/code", "/api/auth/guest",
+PUBLIC_PATHS = {"/api/health", "/api/auth/config", "/api/auth/google", "/api/auth/code", "/api/auth/guest", "/api/auth/recover",
                 "/api/messages/hook"}  # phone apni alag key se aata hai
 GUEST_TOKEN_DAYS = 365  # bina Google ke account: token hi chaabi hai, isliye lamba
 CODE_MAX_FAILS = 5
@@ -203,28 +203,69 @@ def _client_ip(request: Request) -> str:
     return cf or (request.client.host if request.client else "?")
 
 
+def _tries_left(ip: str) -> None:
+    """5 galat code → 15 min band."""
+    now = time.time()
+    recent = _fails[ip] = [t for t in _fails.get(ip, []) if now - t < CODE_LOCK_SEC]
+    if len(recent) >= CODE_MAX_FAILS:
+        wait = int((CODE_LOCK_SEC - (now - recent[0])) / 60) + 1
+        raise HTTPException(429, f"Too many wrong tries. Try again in {wait} min.")
+
+
+def _wrong_code(ip: str) -> HTTPException:
+    _fails.setdefault(ip, []).append(time.time())
+    print(f"[auth] ❌ galat code ({len(_fails[ip])}/{CODE_MAX_FAILS})")
+    return HTTPException(403, "Wrong code")
+
+
 @router.post("/api/auth/code")
 def api_code(body: CodeIn, request: Request):
     if auth_mode() != "code":
         raise HTTPException(400, "Code login is off")
     ip = _client_ip(request)
-    now = time.time()
-    recent = [t for t in _fails.get(ip, []) if now - t < CODE_LOCK_SEC]
-    if len(recent) >= CODE_MAX_FAILS:
-        wait = int((CODE_LOCK_SEC - (now - recent[0])) / 60) + 1
-        raise HTTPException(429, f"Too many wrong tries. Try again in {wait} min.")
+    _tries_left(ip)
     if not hmac.compare_digest(body.code.strip().encode(), access_code().encode()):
-        _fails[ip] = recent + [now]
-        print(f"[auth] ❌ galat code ({len(recent) + 1}/{CODE_MAX_FAILS})")
-        raise HTTPException(403, "Wrong code")
+        raise _wrong_code(ip)
     _fails.pop(ip, None)
     print("[auth] 🔑 code login: owner")
     return {"token": make_token(OWNER_ID), "user": public_user(OWNER_ID)}
 
 
+# ---------- 🔑 Recovery code: phone badla / browser saaf hua → wahi Aura wapas ----------
+
+_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # I, L, O, 0, 1 nahi (padhne mein gadbad)
+
+
+def _code_hash(code: str) -> str:
+    return hashlib.sha256("".join(c for c in code.upper() if c.isalnum()).encode()).hexdigest()
+
+
+@router.post("/api/auth/recovery")
+def api_new_recovery():
+    """Naya code (purana band). Sirf ek baar dikhta hai; hum hash rakhte hain. 16 random akshar = andaza lagana namumkin."""
+    raw = "".join(secrets.choice(_ALPHABET) for _ in range(16))
+    with _conn() as con:
+        con.execute("UPDATE users SET recovery_hash=? WHERE id=?", (_code_hash(raw), uid()))
+    return {"code": "-".join(raw[i:i + 4] for i in range(0, 16, 4))}
+
+
+@router.post("/api/auth/recover")
+def api_recover(body: CodeIn, request: Request):
+    ip = _client_ip(request)
+    _tries_left(ip)
+    with _conn() as con:
+        r = con.execute("SELECT id FROM users WHERE recovery_hash=?", (_code_hash(body.code),)).fetchone()
+    if not r:
+        raise _wrong_code(ip)
+    _fails.pop(ip, None)
+    print(f"[auth] 🔑 recovery: user #{r['id']}")
+    return {"token": make_token(r["id"], GUEST_TOKEN_DAYS), "user": public_user(r["id"])}
+
+
 class GuestIn(BaseModel):
     name: str
     agree: bool = False
+    adult: bool = False  # 18+ (18 se kam ke liye maa-baap ki verified haan chahiye, jo hum abhi nahi lete)
 
 
 _signups: dict[str, list[float]] = {}  # IP → naye account kab bane
@@ -240,6 +281,8 @@ def api_guest(body: GuestIn, request: Request):
         raise HTTPException(400, "Apna naam likho")
     if not body.agree:
         raise HTTPException(400, "Please read the privacy note and tick the box first")
+    if not body.adult:
+        raise HTTPException(400, "Aura is only for people who are 18 or older right now")
     ip = _client_ip(request)
     now = time.time()
     recent = [t for t in _signups.get(ip, []) if now - t < 86400]

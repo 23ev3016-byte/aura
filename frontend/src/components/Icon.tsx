@@ -1,6 +1,7 @@
 // ✏️ Saaf line icons (nav + player). Emoji har phone par alag dikhte hain, isliye yahan SVG.
 const D = {
   home: "M3 11.2 12 4l9 7.2V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+  power: "M12 3v9M6.6 6.9a7.8 7.8 0 1 0 10.8 0",
   search: "M10.8 18a7.2 7.2 0 1 1 0-14.4 7.2 7.2 0 0 1 0 14.4zM16 16l5 5",
   aura: "M5 10v4M9 6v12M13 3v18M17 7v10M21 10v4",
   library: "M4 4v16M9 4v16M14 4.5l5.5 15",

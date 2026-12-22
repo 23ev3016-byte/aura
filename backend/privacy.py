@@ -74,6 +74,8 @@ def delete_account() -> dict:
                     counts[t] = n
         if u != OWNER_ID:
             con.execute("DELETE FROM users WHERE id=?", (u,))
+        else:
+            con.execute("UPDATE users SET recovery_hash=NULL WHERE id=?", (u,))
     for f in files:
         (VOICE_DIR / f).unlink(missing_ok=True)
     model_path(u).unlink(missing_ok=True)

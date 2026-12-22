@@ -1,7 +1,9 @@
+import { useState } from "react";
 import Icon from "./Icon";
 import type { IconName } from "./Icon";
 import type { Page } from "../lib/pages";
 import type { Account } from "./AuthGate";
+import { API, apiFetch } from "../lib/api";
 
 type Theme = { id: string; name: string; dot: string };
 type Props = {
@@ -47,8 +49,40 @@ export default function MorePage({ newNotes, camOn, themes, theme, onTheme, onGo
         <section className="shelf">
           <div className="shelf-head"><h2>Account</h2></div>
           <div className="pills"><span className="pill still">{account.name ?? account.email ?? "You"}</span><button className="pill" onClick={onLogout}>Log out</button></div>
+          <Recovery />
         </section>
       )}
+      <p className="dim"><a href="/terms.html" target="_blank" rel="noreferrer">Terms</a> · <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy Policy</a></p>
     </div>
+  );
+}
+
+// 🔑 Naya phone / app / browser → wahi Aura
+function Recovery() {
+  const [code, setCode] = useState("");
+  const [err, setErr] = useState("");
+  const [copied, setCopied] = useState(false);
+  const make = () => {
+    setErr("");
+    apiFetch(`${API}/api/auth/recovery`, { method: "POST" })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((j) => setCode(j.code))
+      .catch(() => setErr("Couldn't make a code. Check the internet and try again."));
+  };
+  if (!code) {
+    return (
+      <>
+        <p className="dim">Your Aura is saved in this browser only. A recovery code opens it on another phone, or if this browser gets cleared.</p>
+        <div className="pills"><button className="pill on" onClick={make}>Get a recovery code</button></div>
+        {err && <p className="pl-err" role="alert">{err}</p>}
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="recovery-code">{code}</p>
+      <div className="pills"><button className="pill on" onClick={() => navigator.clipboard?.writeText(code).then(() => setCopied(true), () => {})}>{copied ? "Copied" : "Copy"}</button></div>
+      <p className="dim">Write it down now, it is shown only once. Anyone with this code can open your Aura. Making a new one stops the old one.</p>
+    </>
   );
 }

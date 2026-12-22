@@ -82,7 +82,7 @@ function LoginScreen({ clientId, onLogin }: { clientId: string; onLogin: (token:
 }
 
 // 🔑 Code login (live link par): sirf jisko secret code pata ho
-function CodeLogin({ onLogin, onBack }: { onLogin: (token: string, user: Account) => void; onBack?: () => void }) {
+function CodeLogin({ onLogin, onBack, recover }: { onLogin: (token: string, user: Account) => void; onBack?: () => void; recover?: boolean }) {
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,7 +92,7 @@ function CodeLogin({ onLogin, onBack }: { onLogin: (token: string, user: Account
     setBusy(true);
     setMsg(null);
     try {
-      const r = await fetch(`${API}/api/auth/code`, {
+      const r = await fetch(`${API}/api/auth/${recover ? "recover" : "code"}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code }),
@@ -113,12 +113,12 @@ function CodeLogin({ onLogin, onBack }: { onLogin: (token: string, user: Account
         <div className="aura-logo" style={{ fontSize: 44 }}>Aura</div>
         <p style={{ opacity: 0.85, margin: "8px 0 20px" }}>Feels you. Plays you.</p>
         <input
-          type="password"
-          autoComplete="current-password"
-          placeholder="🔑 Access code"
+          type={recover ? "text" : "password"}
+          autoComplete={recover ? "off" : "current-password"}
+          placeholder={recover ? "Recovery code" : "🔑 Access code"}
           value={code}
           onChange={(e) => setCode(e.target.value)}
-          aria-label="Access code"
+          aria-label={recover ? "Recovery code" : "Access code"}
           style={{ width: "100%", padding: "12px 16px", borderRadius: 999, fontSize: 16 }}
         />
         <button className="chip" type="submit" disabled={busy} style={{ marginTop: 14, padding: "10px 22px" }}>
@@ -131,7 +131,7 @@ function CodeLogin({ onLogin, onBack }: { onLogin: (token: string, user: Account
           </p>
         )}
         <p style={{ opacity: 0.6, fontSize: 12, marginTop: 20 }}>
-          🔒 Owner access. 5 wrong tries = 15 min lock.
+          {recover ? "You find it in your old Aura: More, Account, Get a recovery code." : "🔒 Owner access. 5 wrong tries = 15 min lock."}
         </p>
       </form>
     </main>
@@ -144,7 +144,8 @@ function Welcome({ cfg, onLogin }: { cfg: Config; onLogin: (token: string, user:
   const [agree, setAgree] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [other, setOther] = useState<"code" | "google" | null>(null);
+  const [other, setOther] = useState<"code" | "google" | "recover" | null>(null);
+  if (other === "recover") return <CodeLogin recover onLogin={onLogin} onBack={() => setOther(null)} />;
   if (other === "code") return <CodeLogin onLogin={onLogin} onBack={() => setOther(null)} />;
   if (other === "google" && cfg.client_id) return <LoginScreen clientId={cfg.client_id} onLogin={onLogin} />;
 
@@ -159,7 +160,7 @@ function Welcome({ cfg, onLogin }: { cfg: Config; onLogin: (token: string, user:
       const r = await fetch(`${API}/api/auth/guest`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, agree }),
+        body: JSON.stringify({ name, agree, adult: agree }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.detail ?? `Error ${r.status}`);
@@ -193,20 +194,22 @@ function Welcome({ cfg, onLogin }: { cfg: Config; onLogin: (token: string, user:
           <ul style={{ paddingLeft: 18, margin: "6px 0" }}>
             <li style={li}>Your data lives on the Aura server, in your account only.</li>
             <li style={li}>Your words and photos go to <b>Google Gemini</b>, mic audio and web searches to <b>Groq</b> (it also answers when Gemini is busy), and sometimes Aura's spoken replies to <b>Sarvam AI</b>. Music plays via <b>YouTube</b>.</li>
+            <li style={li}>Aura uses Gemini's free plan for now, so Google may use what you say to improve its products. Don't share anything you must keep secret.</li>
             <li style={li}>The camera is optional and off until you turn it on. Its video never leaves your phone. Only the mood it reads (a word like "sad") goes to Gemini so Aura can respond.</li>
             <li style={li}>Aura is a friend, not a therapist. In a crisis: 14416 or 112.</li>
-            <li style={li}>Your account lives in this browser. Download or delete anytime in Memories.</li>
+            <li style={li}>Your account lives in this browser. Get a recovery code in More to open it on another phone. Download or delete anytime in Memories.</li>
           </ul>
         </div>
         <label style={{ display: "flex", gap: 8, alignItems: "center", justifyContent: "center", fontSize: 14, cursor: "pointer" }}>
           <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-          Got it
+          <span>I am 18 or older and I agree to the <a href="/terms.html" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy Policy</a></span>
         </label>
         <button className="chip" type="submit" disabled={busy} style={{ marginTop: 14, padding: "12px 26px", fontSize: 16 }}>
           {busy ? "⏳ Creating…" : "✨ Start my Aura"}
         </button>
         {msg && <p style={{ marginTop: 12 }}>{msg}</p>}
         <div style={{ marginTop: 18, fontSize: 12.5, opacity: 0.7, display: "flex", gap: 14, justifyContent: "center", flexWrap: "wrap" }}>
+          <button type="button" className="link-btn" onClick={() => setOther("recover")}>Already have an Aura? Use your recovery code</button>
           {cfg.client_id && (
             <button type="button" className="link-btn" onClick={() => setOther("google")}>Sign in with Google</button>
           )}

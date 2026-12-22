@@ -32,7 +32,7 @@ def public_mode(monkeypatch):
 
 
 def signup(name="Riya", ip="9.9.9.9"):
-    r = client.post("/api/auth/guest", json={"name": name, "agree": True}, headers={"host": "x.trycloudflare.com", "cf-connecting-ip": ip})
+    r = client.post("/api/auth/guest", json={"name": name, "agree": True, "adult": True}, headers={"host": "x.trycloudflare.com", "cf-connecting-ip": ip})
     assert r.status_code == 200, r.text
     return r.json()["user"]["id"], {"Authorization": f"Bearer {r.json()['token']}"}
 
@@ -44,11 +44,11 @@ def test_config_shows_signup():
 
 def test_signup_off_by_default(monkeypatch):
     monkeypatch.delenv("PUBLIC_SIGNUP")
-    assert client.post("/api/auth/guest", json={"name": "X", "agree": True}).status_code == 400
+    assert client.post("/api/auth/guest", json={"name": "X", "agree": True, "adult": True}).status_code == 400
 
 
 def test_signup_needs_name_and_privacy_yes():
-    assert client.post("/api/auth/guest", json={"name": "  ", "agree": True}).status_code == 400
+    assert client.post("/api/auth/guest", json={"name": "  ", "agree": True, "adult": True}).status_code == 400
     assert client.post("/api/auth/guest", json={"name": "Riya", "agree": False}).status_code == 400
 
 
@@ -69,7 +69,7 @@ def test_signup_limit_per_ip(monkeypatch):
     monkeypatch.setenv("SIGNUP_PER_IP", "2")
     signup("a", ip="5.5.5.5")
     signup("b", ip="5.5.5.5")
-    r = client.post("/api/auth/guest", json={"name": "c", "agree": True}, headers={"host": "x.trycloudflare.com", "cf-connecting-ip": "5.5.5.5"})
+    r = client.post("/api/auth/guest", json={"name": "c", "agree": True, "adult": True}, headers={"host": "x.trycloudflare.com", "cf-connecting-ip": "5.5.5.5"})
     assert r.status_code == 429
     signup("d", ip="6.6.6.6")  # doosra network chalega
 
@@ -78,7 +78,7 @@ def test_max_users(monkeypatch):
     with db._conn() as con:
         total = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
     monkeypatch.setenv("MAX_USERS", str(total))
-    r = client.post("/api/auth/guest", json={"name": "z", "agree": True})
+    r = client.post("/api/auth/guest", json={"name": "z", "agree": True, "adult": True})
     assert r.status_code == 503
 
 

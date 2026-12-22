@@ -34,7 +34,7 @@ Music apps make you search. Aura just *notices*. Say "Hey Aura, I'm tired", or d
 
 **🤝 It behaves like a friend**
 - **Keeps your stories**: tell her about people in your life; she remembers and connects the dots later, always as a hunch with a reason, never as a fact
-- **WhatsApp messages** (your choice): on Android a free automation app passes notifications to Aura, on any phone you can paste one. She tells you who wrote, what she thinks, and drafts a reply that *you* send. OTPs are never saved; everything is deleted after 7 days
+- **WhatsApp messages** (your choice): the Aura app for Android hears new ones, on any phone you can paste one. She tells you who wrote, what she thinks, and drafts a reply that *you* send. OTPs are never saved; everything is deleted after 7 days
 - **Web search** for a specific incident, prices, scores or recommendations, with sources (Groq gpt-oss + browser search)
 - **One voice everywhere**: Gemini Live also reads chat replies, DJ lines and briefings, starting in ~1.2 s
 
@@ -185,6 +185,22 @@ powershell -ExecutionPolicy Bypass -File restart-backend.ps1 # backend only (aft
 - Open it on the phone, type the access code once. The login lasts 30 days on that device. Five wrong codes lock that IP for 15 minutes.
 - The backend serves the built frontend itself (`npm run build:live`), so there is one address and no CORS setup.
 - Honest limits: the link works only while the laptop is on and awake, and it changes every time the script starts. A fixed address needs a Cloudflare account (named tunnel) or a cloud host.
+
+## Android app (WhatsApp messages, one-tap calls)
+
+`android/` is a small native app: Aura's web page plus what a web page can't do. It hears WhatsApp notifications (single chats only, after you allow it), places calls, and receives Share.
+
+- Build: `powershell -ExecutionPolicy Bypass -File android\build-apk.ps1` (needs Android Studio). It puts `aura.apk` on your link: `<your link>/aura.apk`.
+- Install: open that link on the phone, allow the install, open Aura, then More → Messages → **Connect WhatsApp**. If the switch is greyed out: Settings → Apps → Aura → ⋮ → **Allow restricted settings**.
+- The address is `auraUrl` in `android/gradle.properties`. Raise `versionCode` in `android/app/build.gradle` for every new version.
+- **Back up `android/keystore/`** (never in git). Without that key, phones refuse the update.
+- Manual test: a WhatsApp message shows a banner within a minute; an OTP message does not; Disconnect stops it.
+
+## Backups and account recovery
+
+- The backend copies `aura.db` once a day to `backend/data/backups` and keeps 7 (`BACKUP_DIR` moves them). Same laptop by default, and voice note files are not included.
+- To restore: stop the backend, copy the backup over `backend/data/aura.db`, start again.
+- More → Account → **Get a recovery code** opens the same Aura on another phone or browser ("Already have an Aura?" on the first screen). Only a hash is stored.
 
 ## Aura's voice (Sarvam AI)
 

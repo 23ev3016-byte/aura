@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { API, apiFetch, errorText } from "../lib/api";
+import { inAndroidApp, isAndroid, onApp, tellApp } from "../lib/android";
 import { takeShared, waLink } from "../lib/whatsapp";
 import type { Draft } from "../lib/whatsapp";
 import Icon from "./Icon";
@@ -75,12 +76,22 @@ export default function MessagesPage({ onAsk }: { onAsk: (text: string) => void 
   const [text, setText] = useState("");
   const [key, setKey] = useState("");
   const [err, setErr] = useState("");
+  const [appOn, setAppOn] = useState(false); // 🤖 app ko notification access mila aur key hai
   const load = useCallback(() => {
     apiFetch(`${API}/api/messages`).then((r) => r.json()).then(setBox).catch(() => setErr("Couldn't load messages. Check the internet."));
   }, []);
   useEffect(() => {
     load();
     takeShared().then((t) => { if (t) setText(t); }); // WhatsApp → Share → Aura
+    const off = onApp((e) => {
+      if (e.type === "messages") setAppOn(e.value);
+      if (e.type === "check") tellApp("ready"); // Messages pehle se khula tha, kuch share hua
+      if (e.type === "shared") setText(e.value);
+      if (e.type === "error") setErr(e.value);
+    });
+    tellApp("ready");
+    const every = setInterval(() => { if (!document.hidden) load(); }, 20_000); // naya message khud dikhe
+    return () => { clearInterval(every); off(); };
   }, [load]);
 
   async function ask() {
@@ -93,9 +104,12 @@ export default function MessagesPage({ onAsk }: { onAsk: (text: string) => void 
   async function connect() {
     const r = await post("/key").catch(() => null);
     if (!r?.ok) return setErr("Couldn't make a key. Try again.");
-    setKey((await r.json()).key);
+    const k = (await r.json()).key;
+    if (inAndroidApp) tellApp("connect", k); // app khud key rakh leti hai, permission maangti hai
+    else setKey(k);
     load();
   }
+  const disconnect = () => { tellApp("disconnect"); post("/key", undefined, "DELETE").then(load); };
   const hook = `${API || window.location.origin}/api/messages/hook`;
   return (
     <div className="page">
@@ -109,8 +123,16 @@ export default function MessagesPage({ onAsk }: { onAsk: (text: string) => void 
       </form>
 
       <section>
-        <div className="shelf-head"><h2>Let Aura hear new messages</h2>{box?.phone && <span className="tag">{box.phone.last_used_at ? "Connected" : "Waiting for the first message"}</span>}</div>
-        <p className="dim">Android only. A free app called MacroDroid passes your WhatsApp notifications to Aura. iPhones don't allow this, so use paste there.</p>
+        <div className="shelf-head"><h2>Let Aura hear new messages</h2>{(inAndroidApp ? appOn : box?.phone) && <span className="tag">{box?.phone?.last_used_at ? "Connected" : "Waiting for the first message"}</span>}</div>
+        {inAndroidApp ? (
+          <p className="dim">Aura tells you when someone writes, and what she makes of it. Single chats only, no groups.</p>
+        ) : (
+          <>
+            <p className="dim">This needs the Aura app for Android. iPhones don't let apps read messages, so use paste there.</p>
+            {isAndroid && <div className="pills"><a className="pill on" href="/aura.apk" download>Get the Android app</a></div>}
+            <p className="dim">It is not on the Play Store yet, so your phone will ask before installing it.</p>
+          </>
+        )}
         {key ? (
           <ol className="steps">
             <li>Install <b>MacroDroid</b> from the Play Store and tap Add Macro.</li>
@@ -122,8 +144,9 @@ export default function MessagesPage({ onAsk }: { onAsk: (text: string) => void 
           </ol>
         ) : (
           <div className="pills">
-            <button className="pill on" onClick={connect}>{box?.phone ? "Show steps with a new key" : "Connect my phone"}</button>
-            {box?.phone && <button className="pill" onClick={() => post("/key", undefined, "DELETE").then(load)}>Disconnect</button>}
+            {inAndroidApp && !appOn && <button className="pill on" onClick={connect}>Connect WhatsApp</button>}
+            {!inAndroidApp && <button className="pill" onClick={connect}>Use MacroDroid instead</button>}
+            {box?.phone && <button className="pill" onClick={disconnect}>Disconnect</button>}
           </div>
         )}
         {key && <p className="dim">Keep the key private. It is shown only once.</p>}

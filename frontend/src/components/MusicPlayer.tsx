@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import type { JourneyPlan, JourneyProgress, JourneyRequest } from "../lib/journey";
 import type { Emotion } from "../lib/emotionModel";
 import { djLine, speak, upNext } from "../lib/djVoice";
@@ -93,7 +93,9 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
   const [, setTick] = useState(0); // "23 min baaki" ko har 30 sec update karne ke liye
   const [toast, setToast] = useState<string | null>(null); // 👍 "favourite mein" jaisa chhota sandesh
   const [playing, setPlaying] = useState(false); // ▶/⏸ button ke liye
-  const [showVideo, setShowVideo] = useState(false); // 📺 video dikhao / chhupao
+  const [showVideo, setShowVideo] = useState(() => localStorage.getItem("aura_video") !== "0"); // 📺 YouTube ka niyam: video dikhe (user chhupa sakta hai)
+  const slotRef = useRef<HTMLDivElement>(null); // poori screen mein video ki jagah
+  const videoRef = useRef<HTMLDivElement>(null);
   const [showSleep, setShowSleep] = useState(false); // 😴 timer ke options
   const [full, setFull] = useState(false); // 🖼️ Now Playing poori screen
   const [liked, setLiked] = useState<string | null>(null); // kis gaane ko ❤️ kiya (videoId)
@@ -467,6 +469,23 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [full]);
+  // 📺 Poori screen: wahi YouTube player (naya banaye bina) cover ki jagah par rakho
+  useLayoutEffect(() => {
+    const slot = slotRef.current, box = videoRef.current;
+    if (!full || !slot || !box) return;
+    const place = () => {
+      const r = slot.getBoundingClientRect();
+      Object.assign(box.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, bottom: "auto" });
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(slot);
+    const np = slot.parentElement!;
+    ro.observe(np);
+    np.addEventListener("scroll", place);
+    np.addEventListener("animationend", place); // khulne ki animation ke baad sahi jagah
+    return () => { ro.disconnect(); np.removeEventListener("scroll", place); np.removeEventListener("animationend", place); box.removeAttribute("style"); };
+  }, [full, song]);
   const isLiked = !!song && liked === song.videoId;
   const bigArt = song ? `https://i.ytimg.com/vi/${song.videoId}/hqdefault.jpg` : "";
 
@@ -505,7 +524,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
   const tools = (
     <>
       <button className={`pl-btn ${djOn ? "on" : ""}`} onClick={() => setDjOn((v) => !v)} aria-pressed={djOn} aria-label="DJ voice" title={`DJ voice ${djOn ? "on" : "off"}`}><Icon name="dj" size={20} /></button>
-      <button className={`pl-btn ${showVideo ? "on" : ""}`} onClick={() => { setShowVideo((v) => !v); setFull(false); }} disabled={!song} aria-pressed={showVideo} aria-label="Video" title="Video"><Icon name="video" size={20} /></button>
+      <button className={`pl-btn ${showVideo ? "on" : ""}`} onClick={() => { localStorage.setItem("aura_video", showVideo ? "0" : "1"); setShowVideo(!showVideo); }} disabled={!song} aria-pressed={showVideo} aria-label="Small video" title="Small video on every screen"><Icon name="video" size={20} /></button>
       <button className={`pl-btn ${sleepAt ? "on" : ""}`} onClick={() => setShowSleep((v) => !v)} aria-expanded={showSleep} aria-label="Sleep timer" title="Sleep timer"><Icon name="moon" size={20} /></button>
     </>
   );
@@ -536,8 +555,8 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
 
   return (
     <>
-      {/* 📺 YouTube video: chhupa ho tab bhi poore size ka (warna YouTube band ho jaata hai) */}
-      <div className={`dock-video ${showVideo && song ? "open" : ""}`}>
+      {/* 📺 YouTube video: chhoti (har screen) ya poori screen mein cover ki jagah. Chhupi ho tab bhi asli size (warna YouTube band) */}
+      <div ref={videoRef} className={`dock-video ${song && (showVideo || full) ? "open" : ""} ${full ? "in-np" : ""}`}>
         <div ref={holderRef} />
       </div>
 
@@ -572,7 +591,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
             <span>{label ?? "Now playing"}</span>
             <i />
           </div>
-          <img className="np-art" src={bigArt} alt="" />
+          <div className="np-art" ref={slotRef} />
           <div className="np-head"><div><div className="np-title">{song.title}</div><div className="np-sub">{song.channel}</div></div>{likeBtn}</div>
           {bar}
           <div className="pl-ctrl np-ctrl">{skip("prev")}{playBtn(true)}{skip("next")}</div>

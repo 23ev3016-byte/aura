@@ -17,7 +17,7 @@ export default function PowerCard({ on, camOn, status, caption, onPower }: Props
   return (
     <section className={`power-card glass ${on ? "on" : ""}`}>
       <button className="power-btn" onClick={() => onPower(!on)} aria-pressed={on} aria-label={on ? "Turn Aura off" : "Turn Aura on"}>
-        ⏻
+        <Icon name="power" size={28} />
       </button>
       <div className="power-text">
         <b>{on ? "Aura is on" : "Talk to Aura"}</b>

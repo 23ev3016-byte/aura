@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Banti hai: android/build-apk.ps1
+public/aura.apk

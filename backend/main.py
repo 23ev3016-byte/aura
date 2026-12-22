@@ -17,6 +17,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+from backup import daily_backup
 from brain import think
 from daily import router as daily_router
 from fun import router as fun_router
@@ -57,6 +58,12 @@ async def _flush_loop():
                 print(f"[recall] 🧹 {n} chup baatcheet ki summary bani")
         except Exception as e:  # loop kabhi na ruke
             print(f"[recall] flush loop error: {type(e).__name__}: {e}")
+        try:
+            saved = await asyncio.to_thread(daily_backup)
+            if saved:
+                print(f"[backup] 💾 {saved.name}")
+        except Exception as e:
+            print(f"[backup] ❌ {type(e).__name__}: {e}")
         await asyncio.sleep(FLUSH_EVERY_SEC)
 
 

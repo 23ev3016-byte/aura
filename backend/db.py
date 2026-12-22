@@ -61,6 +61,8 @@ def init_users() -> None:
                 last_login_at REAL
             )"""
         )
+        if "recovery_hash" not in {r["name"] for r in con.execute("PRAGMA table_info(users)")}:
+            con.execute("ALTER TABLE users ADD COLUMN recovery_hash TEXT")  # 🔑 naye phone par wahi account
         # Owner hamesha maujood (local mode isi se chalta hai)
         con.execute("INSERT OR IGNORE INTO users (id, name, created_at) VALUES (?, ?, ?)", (OWNER_ID, None, time.time()))
 

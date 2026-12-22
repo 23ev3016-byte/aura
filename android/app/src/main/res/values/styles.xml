@@ -1,0 +1,7 @@
+<resources>
+    <style name="Aura" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorAccent">#FF4D8D</item>
+    </style>
+    <color name="bg">#0B0710</color>
+</resources>
