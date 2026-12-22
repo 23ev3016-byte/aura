@@ -1,4 +1,5 @@
 import { WS_API, withToken } from "./api";
+import { isMuted, onMuteChange } from "./mute";
 
 export type LiveEvent =
   | { type: "ready"; model: string }
@@ -22,6 +23,7 @@ export type LiveEvent =
   | { type: "open_party" }
   | { type: "journey"; plan: import("./journey").JourneyPlan }
   | { type: "news"; label: string; items: { title: string; source: string; link: string; published: string | null }[] }
+  | { type: "voice_mute"; on: boolean }
   | { type: "interrupted" }
   | { type: "turn_complete" }
   | { type: "error"; message: string }
@@ -40,9 +42,13 @@ export class LiveClient {
   private lead = 0.15; // sec ka buffer jab bolna shuru ho (net dheema ho toh khud badhta hai)
   private sources: AudioBufferSourceNode[] = [];
   private speaking = false;
+  private offMute: () => void;
 
   constructor(onEvent: (e: LiveEvent) => void) {
     this.onEvent = onEvent;
+    this.offMute = onMuteChange(() => {
+      if (isMuted()) this.stopPlayback(); // 🔇 beech vaakya mein bhi turant chup
+    });
   }
 
   // query = "?briefing=morning&lat=..&lon=.." (🌅/🌙 briefing) ya khaali
@@ -88,7 +94,7 @@ export class LiveClient {
   // Aawaaz ke tukdon ko line se, bina gap ke bajao
   private play(buf: ArrayBuffer) {
     const ctx = this.playCtx;
-    if (!ctx) return;
+    if (!ctx || isMuted()) return; // 🔇 aawaz chhodo, text aata rahega
     const pcm = new Int16Array(buf);
     const f = new Float32Array(pcm.length);
     for (let i = 0; i < pcm.length; i++) f[i] = pcm[i] / 32768;
@@ -133,6 +139,7 @@ export class LiveClient {
   }
 
   stop() {
+    this.offMute();
     this.stopPlayback();
     this.node?.disconnect();
     this.stream?.getTracks().forEach((t) => t.stop());

@@ -58,7 +58,8 @@ export default function AuraChat({ faceMood, onResult }: Props) {
   }, [msgs, busy]);
 
   // Text → Gemini (DJ ka dimaag)
-  async function send(t: string) {
+  // spoken = 🎤 se bola → jawab bhi bol ke (chhota); type kiya → text, jab tak 🔊 on na ho
+  async function send(t: string, spoken = false) {
     const clean = t.trim();
     if (!clean) return;
     addMsg({ from: "you", text: clean });
@@ -68,12 +69,12 @@ export default function AuraChat({ faceMood, onResult }: Props) {
       const res = await apiFetch(`${API}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: clean, face_mood: faceMood, typed: true }),
+        body: JSON.stringify({ text: clean, face_mood: faceMood, typed: !spoken }),
       });
       if (!res.ok) throw new Error(await errorText(res, "Chat error"));
       const r: ChatResult = await res.json();
       addMsg({ from: "aura", text: r.reply });
-      onResult(r, !voice);
+      onResult(r, !voice && !spoken);
     } catch (e) {
       addMsg({ from: "aura", text: "❌ " + (e instanceof Error ? e.message : String(e)) });
     } finally {
@@ -106,7 +107,7 @@ export default function AuraChat({ faceMood, onResult }: Props) {
           if (!res.ok) throw new Error(await errorText(res, "Transcribe error"));
           const j: { text: string } = await res.json();
           if (!j.text) throw new Error("Didn't catch that. Try again 🙂");
-          await send(j.text);
+          await send(j.text, true);
         } catch (e) {
           addMsg({ from: "aura", text: "❌ " + (e instanceof Error ? e.message : String(e)) });
           setBusy(false);
@@ -128,7 +129,7 @@ export default function AuraChat({ faceMood, onResult }: Props) {
           type="button"
           className="chip"
           aria-pressed={voice}
-          title={voice ? "Aura reads replies aloud" : "Replies are text only"}
+          title={voice ? "Aura reads replies aloud" : "Typed messages get text replies; speak with 🎤 to hear Aura"}
           onClick={() => {
             const v = !voice;
             setVoice(v);

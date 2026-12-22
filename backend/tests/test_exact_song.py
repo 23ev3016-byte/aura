@@ -41,7 +41,7 @@ def test_pick_song_exact_ignores_random_and_recent(monkeypatch):
 def test_typed_mode_reaches_prompt_and_exact_flag_reaches_music(monkeypatch):
     seen = {}
 
-    def fake_call(model, user_msg, past, checkins, typed=False):
+    def fake_call(model, user_msg, past, checkins, typed=False, history=None):
         seen["typed"] = typed
         return {"reply": "Playing it!", "language": "english", "mood": "happy", "song_query": "Kesariya Arijit Singh",
                 "exact_song": True, "play_music": True, "play_favourites": False, "crisis": False}

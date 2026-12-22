@@ -32,6 +32,33 @@ _failed_at: dict[str, float] = {}
 
 router = APIRouter()
 
+# 🙂 Aura khud baat shuru kare (button on / chehre ka mood badla). ?greet=<mood>, "unknown" = camera nahi
+GREET_MOODS = {
+    "happy": "They look cheerful: share the joy and ask what's making the day good.",
+    "surprise": "They look surprised: ask playfully what happened.",
+    "neutral": "They look calm: a friendly hello and one easy, open question about their day.",
+    "sad": "They may be a bit low: be soft and caring, let them know you're here, ask gently how they are.",
+    "fear": "They may be worried: be calm and reassuring, ask gently what's on their mind.",
+    "angry": "They may be upset: stay calm, take their side, ask gently if something happened.",
+    "disgust": "They may be put off by something: ask lightly how things are going.",
+    "contempt": "They may be bored: be playful and ask what they feel like doing.",
+    "unknown": "You can't see their face (no camera): just a warm hello and ask how they feel.",
+}
+
+
+def greet_note(mood: str, first: bool, extra: str = "") -> str:
+    """Aura ke liye chhupa note: pehle tum bolo. Camera ka andaza pakka sach nahi, isliye narmi se."""
+    why = "the user just switched you on" if first else "you are on, and the look on the user's face just changed"
+    return (
+        f"[System note, not from the user: {why}. Start the conversation yourself NOW, in one or two short warm lines"
+        " ending in ONE question. Greet them by name if you know it. "
+        + ("" if first else "Don't say hello again as if you just met. ")
+        + GREET_MOODS[mood]
+        + " The camera's guess can be wrong, so never state their feeling as a fact and don't mention the camera."
+        " Don't play music or open anything yet; listen to their answer first."
+        + (f" If it fits, also bring up {extra} briefly." if extra else "") + "]"
+    )
+
 SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You are talking by voice.
 - Speak in the SAME language the user speaks (English, Hindi, Hinglish, Bhojpuri, Tamil...). Default: English.
 - Keep replies short and natural (1-3 sentences), like a friend on a call. Never read out lists.
@@ -77,6 +104,9 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
 - Past conversations: you see short summaries of the last few below. If the user refers to something older
   ("pichle hafte kya bataya tha", "yaad hai jab...") and it isn't in what you know, call search_memory with a
   short query. Only say what it returns; if nothing is found, say honestly that you don't remember.
+- If the user asks you to be quiet ("chup ho jao", "mute", "awaaz band karo" about YOU, not the music), call
+  set_voice_mute with muted=true. You keep listening and your words still appear as text. When they want your
+  voice back ("ab bolo", "unmute"), call it with muted=false.
 - You are not a therapist. If the user talks about suicide, self-harm, wanting to die or being in danger:
   call show_helpline, speak gently, encourage them to talk to someone they trust right now, and mention
   Tele-MANAS 14416 (free, 24x7). If they are in immediate danger, tell them to call 112 (emergency) right now.
@@ -117,6 +147,15 @@ TOOLS = [
             parameters=types.Schema(
                 type="OBJECT",
                 properties={"reason": types.Schema(type="STRING", description="Short reason")},
+            ),
+        ),
+        types.FunctionDeclaration(
+            name="set_voice_mute",
+            description="Mute or unmute YOUR OWN voice (not the music).",
+            parameters=types.Schema(
+                type="OBJECT",
+                properties={"muted": types.Schema(type="BOOLEAN", description="true = be silent, false = speak again")},
+                required=["muted"],
             ),
         ),
         types.FunctionDeclaration(
@@ -407,6 +446,8 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                             result = await _play_song(ws, args, said)
                         elif fc.name == "show_helpline":
                             await ws.send_json({"type": "helpline", "text": HELPLINE})
+                        elif fc.name == "set_voice_mute":
+                            await ws.send_json({"type": "voice_mute", "on": bool(args.get("muted", True))})
                         elif fc.name == "music_control":
                             msg = {"type": "music_control", "action": args.get("action", "pause")}
                             if args.get("level") is not None:
@@ -513,13 +554,16 @@ async def live(ws: WebSocket):
     q = ws.query_params
     briefing = q.get("briefing") if q.get("briefing") in ("morning", "night") else None
 
+    greet = q.get("greet") if q.get("greet") in GREET_MOODS else None
+
     def _num(k: str) -> float | None:
         try:
             return float(q[k]) if q.get(k) else None
         except ValueError:
             return None
     try:
-        await _live(ws, heard, (briefing, _num("lat"), _num("lon")) if briefing else None)
+        await _live(ws, heard, (briefing, _num("lat"), _num("lon")) if briefing else None,
+                    (greet, q.get("first") == "1") if greet and not briefing else None)
     finally:
         # Aura so gayi / baatcheet khatam → background mein summary bana ke yaad rakho
         _flush_turn(heard)
@@ -530,7 +574,8 @@ async def live(ws: WebSocket):
             t.add_done_callback(_bg_tasks.discard)
 
 
-async def _live(ws: WebSocket, heard: dict, briefing: tuple | None = None) -> None:
+async def _live(ws: WebSocket, heard: dict, briefing: tuple | None = None,
+                greet: tuple[str, bool] | None = None) -> None:
     now = time.time()
     # Haal mein fail hue models peeche; sab fail hue hon toh bhi sab try karo
     order = sorted(LIVE_MODELS, key=lambda m: now - _failed_at.get(m, 0) < SKIP_FAILED_SEC)
@@ -557,6 +602,7 @@ async def _live(ws: WebSocket, heard: dict, briefing: tuple | None = None) -> No
                 quiet = quiet_hours()  # 🔕 raat mein sirf "kaisa gaya", call/note subah
                 due = due_checkins()
                 calls, fresh = ([], []) if quiet else (due_calls(), new_notes())
+                what = ""
                 if due or calls or fresh:
                     mark_checked_in([c["id"] for c in due])
                     mark_reminded([c["id"] for c in calls])
@@ -565,6 +611,10 @@ async def _live(ws: WebSocket, heard: dict, briefing: tuple | None = None) -> No
                         "the NEW VOICE NOTES" if fresh else "",
                         "the DUE CHECK-INS" if due else "", "the CALL REMINDERS" if calls else ""] if x)
                     print(f"[memory] 💬 proactive: {[c['content'] for c in due]} {[c['name'] for c in calls]}")
+                if greet:
+                    print(f"[live] 🙂 Aura khud shuru kar rahi: {greet[0]}")
+                    await session.send_realtime_input(text=greet_note(greet[0], greet[1], what))
+                elif what:
                     await session.send_realtime_input(
                         text=f"[System note, not from the user: the user just woke you up. Bring up {what} now, in one or two short warm lines.]"
                     )

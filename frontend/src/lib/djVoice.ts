@@ -1,5 +1,6 @@
 import type { Emotion } from "./emotionModel";
 import { API, apiFetch } from "./api";
+import { isMuted, onMuteChange } from "./mute";
 
 // Har mood ke liye DJ ki lines (English)
 const LINES: Record<Emotion, string[]> = {
@@ -112,6 +113,7 @@ function browserSpeak(text: string): Promise<void> {
 }
 
 export async function speak(text: string): Promise<void> {
+  if (isMuted()) return; // 🔇 text screen par hai, aawaz nahi
   const my = ++seq;
   stopCurrent();
   setSpeaking(false);
@@ -159,6 +161,11 @@ export function stopSpeaking() {
   stopCurrent();
   setSpeaking(false);
 }
+
+// 🔇 Mute dabaya → jo bol rahi hai wo turant band
+onMuteChange(() => {
+  if (isMuted()) stopSpeaking();
+});
 
 // 📖 Lambi kahani: TTS ek baar mein ~1200 akshar hi leta hai → vaakya ke hisaab se tukde, ek ke baad ek
 export async function speakLong(text: string, maxChars = 900): Promise<void> {

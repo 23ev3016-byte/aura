@@ -6,7 +6,10 @@ import AuraChat from "./components/AuraChat";
 import type { ChatResult } from "./components/AuraChat";
 import HelplineCard from "./components/HelplineCard";
 import LiveMode from "./components/LiveMode";
-import type { BriefingReq, Mode as LiveModeState } from "./components/LiveMode";
+import type { BriefingReq, Mode as LiveModeState, PowerReq } from "./components/LiveMode";
+import PowerCard, { MuteButton } from "./components/PowerCard";
+import { MoodWatcher, greetLine } from "./lib/companion";
+import { isMuted } from "./lib/mute";
 import AuraOrb from "./components/AuraOrb";
 import AuroraBg from "./components/AuroraBg";
 import HomeDashboard from "./components/HomeDashboard";
@@ -229,7 +232,9 @@ function App({ account, onLogout }: AppProps) {
     window.setTimeout(() => setGreet(null), 9000);
   }, [account]);
 
+  const watcherRef = useRef(new MoodWatcher()); // 🙂 kab khud baat shuru kare
   const handleMood = useCallback((m: Emotion) => {
+    watcherRef.current.feed(m, Date.now());
     setMood((prev) => (prev === m ? prev : m));
   }, []);
 
@@ -390,6 +395,12 @@ function App({ account, onLogout }: AppProps) {
   const runFallbackBriefing = useCallback(
     async (b: BriefingReq) => {
       if (b.kind === "wake") return;
+      if (b.kind === "mood") {
+        const line = greetLine(b.mood ?? "unknown");
+        setBriefingNote(`💜 ${line} (Live is down right now. Talk to me with 🎤 in the Talk tab chat.)`);
+        await speak(line);
+        return;
+      }
       setBriefingNote("🛟 Live is down. Reading your briefing anyway…");
       try {
         const r = await apiFetch(`${API}/api/daily/${b.kind}/fallback`, {
@@ -418,6 +429,47 @@ function App({ account, onLogout }: AppProps) {
   const [ttsSpeaking, setTtsSpeaking] = useState(false);
   useEffect(() => onTtsSpeaking(setTtsSpeaking), []);
   const musicDuck: DuckState = duck !== "off" ? duck : ttsSpeaking ? "speaking" : "off";
+
+  // ⏻ Ek button = Aura on. Phir chehra dekh ke khud baat shuru; baad mein mood badle toh dobara (5 min ka gap)
+  const [power, setPower] = useState<PowerReq | null>(null);
+  const [armed, setArmed] = useState(false);
+  const [liveStatus, setLiveStatus] = useState("");
+  const [caption, setCaption] = useState("");
+  const handleReady = useCallback(() => {
+    watcherRef.current.start(Date.now());
+    setArmed(true);
+  }, []);
+  const handleMode = useCallback((m: LiveModeState) => {
+    setLiveMode(m);
+    if (m === "off") setArmed(false);
+    else if (m === "awake") setArmed(true); // briefing / ✌️ se jaagi → tab bhi on hi hai
+  }, []);
+  const talking = liveMode === "awake" || liveMode === "waking";
+  const blocked = ttsSpeaking || homeOpen || partyOpen || tourOpen || helpline || !!playingNote || !!pendingNote;
+  useEffect(() => {
+    if (!armed) return;
+    let checking = false;
+    let stopped = false;
+    const t = window.setInterval(async () => {
+      const w = watcherRef.current;
+      if (talking) return w.touch(Date.now());
+      if (blocked || checking || isMuted() || document.hidden) return;
+      const g = w.next(Date.now());
+      if (!g) return;
+      if (!g.first) {
+        // 🔕 Do-not-disturb mein khud se na bole
+        checking = true;
+        const quiet = await apiFetch(`${API}/api/daily/status`).then((r) => r.json()).then((s) => !!s.quiet).catch(() => true);
+        checking = false;
+        if (quiet || stopped) return;
+      }
+      setBriefing({ id: Date.now(), kind: "mood", mood: g.mood, first: g.first });
+    }, 500);
+    return () => {
+      stopped = true;
+      window.clearInterval(t);
+    };
+  }, [armed, talking, blocked]);
 
   // Live mode: off / idle / user / speaking → gaane ka volume
   const handleLiveState = useCallback((s: LiveState) => {
@@ -555,6 +607,7 @@ function App({ account, onLogout }: AppProps) {
 
       {/* 🏠 Home: subah/raat card + camera mood (camera hamesha chalta rahe, isliye hidden) */}
       <section className="aura-pane" hidden={tab !== "home"}>
+        <PowerCard on={liveMode !== "off"} status={liveStatus} caption={caption} onPower={(on) => setPower({ id: Date.now(), on })} />
         <InstallCard />
         <HomeDashboard mood={mood} newNotes={newNotes} onGoto={setTab} onPlayFavourites={playFavourites} onOpenHome={openHome} onParty={() => setPartyOpen(true)} />
         <DailyCard onStart={handleBriefing} liveBusy={liveMode === "awake" || liveMode === "waking"} />
@@ -581,7 +634,11 @@ function App({ account, onLogout }: AppProps) {
             setPendingNote(n);
           }}
           briefing={briefing}
-          onModeChange={setLiveMode}
+          onModeChange={handleMode}
+          power={power}
+          onReady={handleReady}
+          onStatus={setLiveStatus}
+          onCaption={setCaption}
           onBriefingFailed={runFallbackBriefing}
           onOpenHome={openHome}
           onNews={setNewsCard}
@@ -634,6 +691,7 @@ function App({ account, onLogout }: AppProps) {
         />
       )}
       {gesturesOn && <GestureControl onAction={handleGesture} />}
+      <MuteButton show={liveMode !== "off" || ttsSpeaking} />
       <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} journey={journeyReq} onJourney={setJourneyProg} followQuery={partyQuery} />
     </main>
   );

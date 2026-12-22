@@ -3,6 +3,8 @@ import type { NewsResult } from "./NewsPanel";
 import type { JourneyPlan } from "../lib/journey";
 import { LiveClient } from "../lib/liveClient";
 import type { LiveEvent } from "../lib/liveClient";
+import type { GreetMood } from "../lib/companion";
+import { setMuted } from "../lib/mute";
 import { WakeClient } from "../lib/wakeClient";
 import HelplineCard from "./HelplineCard";
 import type { Song } from "./MusicPlayer";
@@ -14,7 +16,12 @@ export type LiveState = "off" | "idle" | "user" | "speaking";
 export type Mode = "off" | "sleeping" | "waking" | "awake";
 // 🌅/🌙 Briefing ki request (App se): id badla → Aura turant jaag ke briefing degi
 // kind "wake" = bas jagao (✌️ gesture), koi briefing nahi
-export type BriefingReq = { id: number; kind: "morning" | "night" | "wake"; lat?: number; lon?: number };
+// kind "mood" = 🙂 Aura chehra dekh ke khud baat shuru kare
+export type BriefingReq = {
+  id: number; kind: "morning" | "night" | "wake" | "mood"; lat?: number; lon?: number; mood?: GreetMood; first?: boolean;
+};
+// ⏻ Home ka on/off button (id badla → on/off karo)
+export type PowerReq = { id: number; on: boolean };
 
 const BACK_TO_NORMAL_MS = 2500; // baatcheet khatam → itne der baad volume normal
 const USER_FALLBACK_MS = 6000; // tum bole par Aura ne jawab nahi diya → itne der baad normal
@@ -33,6 +40,10 @@ type Props = {
   onNews?: (n: NewsResult) => void; // 📰 asli headlines screen par
   onJourney?: (p: JourneyPlan) => void; // 🌈 mood safar
   onOpenParty?: () => void; // 🎉
+  power?: PowerReq | null;
+  onReady?: () => void; // on hua aur mic mil gaya → ab khud baat shuru kar sakti hai
+  onStatus?: (s: string) => void;
+  onCaption?: (text: string) => void; // Aura ki aakhri baat
 };
 type Line = { from: "you" | "aura"; text: string };
 
@@ -66,7 +77,7 @@ function playDing() {
   }
 }
 
-export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews, onJourney, onOpenParty }: Props) {
+export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, onCallSuggest, onVoiceNote, briefing, onModeChange, onBriefingFailed, onOpenHome, onNews, onJourney, onOpenParty, power, onReady, onStatus, onCaption }: Props) {
   const onFailRef = useRef(onBriefingFailed);
   onFailRef.current = onBriefingFailed;
   const pendingBriefingRef = useRef<BriefingReq | null>(null); // briefing shuru hui par Live abhi juda nahi
@@ -115,6 +126,11 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   const [text, setText] = useState("");
   const [level, setLevel] = useState(0);
 
+  useEffect(() => onStatus?.(status), [status, onStatus]);
+  const last = lines[lines.length - 1];
+  const caption = last?.from === "aura" ? last.text : "";
+  useEffect(() => onCaption?.(caption), [caption, onCaption]);
+
   function setMode(m: Mode) {
     modeRef.current = m;
     setModeUI(m);
@@ -155,7 +171,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
       if (!isNew && last && last.from === from) {
         return [...prev.slice(0, -1), { from, text: last.text + chunk }];
       }
-      return [...prev, { from, text: chunk.trim() }];
+      return [...prev, { from, text: chunk.trimStart() }];
     });
   }
 
@@ -229,7 +245,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     stopWake();
     playDing();
     setStatus(
-      query ? "⏳ Preparing your briefing…"
+      query.includes("briefing=") ? "⏳ Preparing your briefing…"
         : score ? `🔔 Heard you · waking up…` : "⏳ Waking up…",
     );
     setLiveState("user"); // tum bolne wale ho → gaana dheema
@@ -287,6 +303,10 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         onPlayRef.current(e.query, e.mood, e.song, e.play_id);
         resetSleepTimer();
         break;
+      case "voice_mute":
+        setMuted(e.on); // 🔇 "Aura, chup ho jao"
+        resetSleepTimer();
+        break;
       case "music_control":
         onControlRef.current(e.action, e.level);
         resetSleepTimer();
@@ -340,8 +360,9 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   }
 
   // ---------- Main button: Aura chalu / band ----------
-  async function toggle() {
-    if (modeRef.current !== "off") {
+  async function setPower(on: boolean) {
+    if (on === (modeRef.current !== "off")) return;
+    if (!on) {
       setMode("off");
       window.clearTimeout(sleepRef.current);
       window.clearTimeout(timerRef.current);
@@ -353,11 +374,14 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
       setStatus("⚪ Aura is off");
       return;
     }
+    setMuted(false);
     setMode("sleeping");
     setStatus("⏳ Starting…");
     try {
       await startWake();
+      if (modeRef.current !== "off") onReady?.();
     } catch (err) {
+      if (modeRef.current !== "sleeping") return; // is beech band kiya ya jaag gayi
       setStatus("❌ " + (err instanceof Error ? err.message : String(err)));
       setMode("off");
     }
@@ -375,7 +399,12 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
 
   // ---------- 🌅/🌙 Briefing: jo bhi chal raha ho band karke seedha jaago ----------
   async function startBriefing(b: BriefingReq) {
-    const q = new URLSearchParams(b.kind === "wake" ? {} : { briefing: b.kind });
+    if (b.kind === "mood" && (modeRef.current !== "sleeping" || micBusyRef.current)) return; // khud se beech mein na toke
+    const q = new URLSearchParams(
+      b.kind === "wake" ? {}
+        : b.kind === "mood" ? { greet: b.mood ?? "unknown", first: b.first ? "1" : "0" }
+          : { briefing: b.kind },
+    );
     if (b.kind !== "wake" && b.lat != null && b.lon != null) {
       q.set("lat", String(b.lat));
       q.set("lon", String(b.lon));
@@ -398,6 +427,12 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [briefingId]);
 
+  const powerId = power?.id;
+  useEffect(() => {
+    if (power) setPower(power.on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [powerId]);
+
   // Page band ho toh sab saaf
   useEffect(() => {
     return () => {
@@ -417,7 +452,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     <section style={{ maxWidth: 760, margin: "12px auto 0", textAlign: "left" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
         <button
-          onClick={toggle}
+          onClick={() => setPower(mode === "off")}
           style={{ ...pill, background: mode === "off" ? "linear-gradient(90deg,var(--accent),var(--accent-2))" : "#ef4444" }}
         >
           {mode === "off" ? "🎙️ Start Aura" : "⏹ Turn off"}

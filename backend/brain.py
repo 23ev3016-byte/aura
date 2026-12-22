@@ -1,6 +1,7 @@
 """💬 Type/mic wala chat (Live ke bina): Gemini se ek JSON jawab + memory."""
 import json
 import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -14,7 +15,7 @@ from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_cont
 from daily import quiet_hours
 from db import uid
 from safety import CRISIS_REPLY, HELPLINE, looks_like_crisis
-from recall import chat_add, flush_chat, recent_sessions, search_sessions
+from recall import chat_add, chat_history, flush_chat, recent_sessions, search_sessions
 from gemini import hedged
 from voicenotes import (mark_announced, mark_played, new_notes, new_notes_note, public_note, read_aloud_text, usable_note,
                         voicenotes_context)
@@ -26,12 +27,16 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 # ⚡ 21 Dec naapa: 3.5-flash-lite ~1.5 s; flash-latest aksar busy (503) / quota khatam (429); 3.6-flash ~25 s → hata diya
 MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
 HEDGE_SEC = 2.5
+# 🛟 Gemini band ho tab: kya user gaana maang raha tha? (warna sawaal ke jawab mein gaana baj jaata tha)
+MUSIC_WORDS = re.compile(r"\b(play|song|songs|music|gaan\w*|gan[ae]|baja\w*|lofi|sangeet)\b|गान|गाने|बजा|संगीत", re.I)
 # ⚡ Chhote inputs (emoji / rang / gesture / doodle): tez model pehle
 FAST_MODELS = ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-flash-latest"]
 FAST_HEDGE_SEC = 3.0
 CALL_TIMEOUT = 20
 
 SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
+- Earlier messages of this chat come first. Use them to understand follow-ups ("isme", "that one", "aur batao"),
+  but act (play, call, open...) only on the user's CURRENT message; never repeat an earlier action.
 - Reply in the SAME language and script as the user's CURRENT message (English message → English reply;
   Hindi / Hinglish / Tamil... → the same). If unclear, use English.
 - Keep replies short (1-3 sentences), natural and spoken-style, because they will be read aloud.
@@ -168,7 +173,8 @@ def _past_context(text: str) -> str:
     return out
 
 
-def _call(model: str, user_msg: str, past: str, checkins: str, typed: bool = False) -> dict:
+def _call(model: str, user_msg: str, past: str, checkins: str, typed: bool = False,
+          history: list[tuple[str, str]] | None = None) -> dict:
     # Har message par taazi yaadein
     system = (
         SYSTEM
@@ -181,7 +187,10 @@ def _call(model: str, user_msg: str, past: str, checkins: str, typed: bool = Fal
         headers={"x-goog-api-key": GEMINI_API_KEY},
         json={
             "system_instruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": user_msg}]}],
+            # 💬 Chalti baatcheet + naya message → "isme kitna time lagega?" jaisi baat samajh aaye
+            "contents": [{"role": "user" if role == "user" else "model", "parts": [{"text": t}]}
+                         for role, t in history or [] if t.strip()]
+            + [{"role": "user", "parts": [{"text": user_msg}]}],
             "generationConfig": {
                 "responseMimeType": "application/json",
                 "responseSchema": SCHEMA,
@@ -250,6 +259,7 @@ def _remember_chat(text: str, reply: str) -> None:
 
 def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bool = False) -> dict:
     user_msg = f"User said: {text}\nCamera face mood (hint): {face_mood or 'unknown'}"
+    history = chat_history(4 if fast else 12)
     # ⚡ fast: purani baatcheet ka search (embedding call) skip, sirf haal ki 3
     past = ("\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent_sessions(3)) or "(none yet)")) if fast else _past_context(text)
     due = due_checkins()
@@ -269,7 +279,7 @@ def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bo
         checkins += "\n\n" + call_note(calls) + " Add it at the end of your reply only if it fits naturally."
     t0 = time.perf_counter()
     try:
-        out, model = hedged(lambda m: _call(m, user_msg, past, checkins, typed), FAST_MODELS if fast else MODELS,
+        out, model = hedged(lambda m: _call(m, user_msg, past, checkins, typed, history), FAST_MODELS if fast else MODELS,
                             hedge_after=FAST_HEDGE_SEC if fast else HEDGE_SEC, deadline=CALL_TIMEOUT + 5)
     except Exception as e:
         out, model = None, None
@@ -294,6 +304,11 @@ def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bo
     if looks_like_crisis(text):
         return {"reply": CRISIS_REPLY, "language": "english", "mood": "sad", "song_query": "", "play_music": False,
                 "play_favourites": False, "crisis": True, "helpline": HELPLINE, "model": "fallback"}
+    if typed and not MUSIC_WORDS.search(text):
+        reply = "I couldn't get an answer just now because the AI service is busy. Please send it again in a moment."
+        _remember_chat(text, reply)  # agla message ("aur batao") phir bhi samajh aaye
+        return {"reply": reply, "language": "english", "mood": face_mood or "neutral", "song_query": "",
+                "play_music": False, "play_favourites": False, "crisis": False, "model": "fallback"}
     return {
         "reply": "The network is a bit slow, but I'm here. Let's play a song meanwhile.",
         "language": "hinglish",

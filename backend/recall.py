@@ -279,10 +279,12 @@ def delete_session(sid: int) -> bool:
 
 # ---------- Chat box (Live ke bina) ki "baatcheet" ----------
 # Chat box har message alag bhejta hai, isliye hum khud jodte hain:
-# 10 min chup ya 12 lines → pichli baatcheet ka summary. Har user ka apna buffer (chat_buffer table).
+# 10 min chup → pichli baatcheet ka summary; lambi baatcheet (24+ lines) → sirf purana hissa, taazi 12 lines bachi rehti hain. Har user ka apna buffer (chat_buffer table).
 # Summary bane tabhi buffer khaali hota hai: Gemini fail ho toh lines bachi rehti hain, agli baar dobara try.
 CHAT_GAP_SEC = 10 * 60
-CHAT_MAX_LINES = 12
+CHAT_MAX_LINES = 24
+CHAT_KEEP_LINES = 12  # 💬 itni taazi lines chalti baatcheet ke liye (Gemini ko har message ke saath jaati hain)
+HISTORY_CHARS = 1000  # ek purani line itni hi lambi bhejo
 GIVE_UP_SEC = 2 * 86400  # 2 din tak summary na bane toh chhod do (buffer hamesha na bhare)
 _locks: dict[int, threading.Lock] = {}
 _locks_guard = threading.Lock()
@@ -294,7 +296,7 @@ def _lock(user_id: int) -> threading.Lock:
 
 
 def chat_add(user_text: str, aura_reply: str) -> int | None:
-    """Naya chat message buffer mein. Pichli baatcheet poori ho chuki ho (10 min chup / 12 lines) toh
+    """Naya chat message buffer mein. Pichli baatcheet poori ho chuki ho (10 min chup / 24 lines) toh
     uski aakhri line ki id wapas → caller usko background mein flush_chat() se summary banwaye."""
     now = time.time()
     u = uid()
@@ -302,12 +304,30 @@ def chat_add(user_text: str, aura_reply: str) -> int | None:
         last = con.execute(
             "SELECT MAX(id) AS id, MAX(at) AS at, COUNT(*) AS n FROM chat_buffer WHERE user_id=?", (u,)
         ).fetchone()
-        done_upto = last["id"] if last["n"] and (now - last["at"] > CHAT_GAP_SEC or last["n"] >= CHAT_MAX_LINES) else None
+        done_upto = None
+        if last["n"] and now - last["at"] > CHAT_GAP_SEC:
+            done_upto = last["id"]
+        elif last["n"] >= CHAT_MAX_LINES:
+            # Baat abhi chal rahi hai → sirf purana hissa summary mein, taazi lines yaad rahein
+            done_upto = con.execute(
+                "SELECT id FROM chat_buffer WHERE user_id=? ORDER BY id DESC LIMIT 1 OFFSET ?", (u, CHAT_KEEP_LINES)
+            ).fetchone()["id"]
         con.executemany(
             "INSERT INTO chat_buffer (user_id, role, text, at) VALUES (?,?,?,?)",
             [(u, "user", user_text, now), (u, "aura", aura_reply, now)],
         )
     return done_upto
+
+
+def chat_history(n: int = CHAT_KEEP_LINES) -> list[tuple[str, str]]:
+    """Abhi chal rahi baatcheet ki aakhri n lines (purana → naya). 10 min se chup → nayi baat, khaali list."""
+    with _conn() as con:
+        rows = con.execute(
+            "SELECT role, text, at FROM chat_buffer WHERE user_id=? ORDER BY id DESC LIMIT ?", (uid(), n)
+        ).fetchall()
+    if not rows or time.time() - rows[0]["at"] > CHAT_GAP_SEC:
+        return []
+    return [(r["role"], (r["text"] or "")[:HISTORY_CHARS]) for r in reversed(rows)]
 
 
 def flush_chat(user_id: int, upto_id: int | None = None) -> bool:

@@ -12,7 +12,7 @@
 ![ONNX](https://img.shields.io/badge/ONNX_Runtime-005CED?style=flat-square&logo=onnx&logoColor=white)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-0097A7?style=flat-square&logo=google&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-188_pytest_%2B_47_vitest-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-198_pytest_%2B_53_vitest-brightgreen?style=flat-square)
 
 ---
 
@@ -24,6 +24,7 @@ Music apps make you search. Aura just *notices*. Smile at the camera, say "Hey A
 ## ✨ Features
 
 **🎙️ Talk to it, like Alexa**
+- **One power button**: tap ⏻ and Aura reads your face, then starts the conversation herself. 🔇 mutes her voice at any moment (music and text continue)
 - **"Hey Aura" wake word**: custom openWakeWord model, plus a small **personal model trained on your own voice** in ~3 s (logistic regression on wake-word embeddings)
 - **Real-time voice conversation** with **Gemini Live** over WebSockets (16 kHz mic in, 24 kHz voice out, adaptive jitter buffer), any language
 - **Commands first**: "Mummy ko call karo", "play Kesariya", "read Mom's message", "open Home Mode", volume, sleep timer
@@ -89,7 +90,7 @@ Music apps make you search. Aura just *notices*. Smile at the camera, say "Hey A
 | AI services | Gemini Live, Gemini (chat, vision, TTS, embeddings), Sarvam AI TTS, Groq Whisper, faster-whisper, openWakeWord |
 | Data | SQLite (per-user facts, sessions, plays, contacts, notes) + FTS5 |
 | APIs | YouTube Data API v3, Open-Meteo, Google News RSS, Wikipedia |
-| Testing | pytest (188), vitest (47), puppeteer layout checks |
+| Testing | pytest (198), vitest (53), puppeteer layout checks |
 
 ---
 
@@ -235,6 +236,7 @@ npm test
 | 🎙️ Aura Live | Tap **Aura Live chalu karo**, then say "Hey Aura" (or tap **⚡ Abhi jagao**), and talk in any language. |
 | 🎙️ Aura Live → 🎯 | **"Hey Aura" ko apni aawaz sikhao:** record 8× "Hey Aura" and 4 normal lines; a small personal model is made on the backend (recordings are not kept). Switch it off or delete it any time. |
 | 🎙️ Aura Live → chat box | **Backup voice and text:** type, or tap 🎤 to speak. This uses Groq Whisper and Gemini chat, so it works even when Live is down. |
+| 🏠 Home → ⏻ | **Turn on Aura**, like a Bluetooth speaker: Aura looks at your face for ~2 s and starts talking by herself (no camera → she says hello after ~9 s). While she is on and asleep, she speaks up again if your mood clearly changes (at least 5 minutes after the last talk, never in do-not-disturb hours). **🔊 Mute** on every screen silences her at once; or say "chup ho jao" / "ab bolo". |
 | 🏠 Home | Mood camera, the daily plan, and the 🌅 Good morning / 🌙 Good night briefings. |
 | 🏡 Home Mode | For when you miss home. Tap the **🏡 Home Mode** tile, show the 🤙 "call me" hand sign (gestures on), air-write **ghar / home / maa**, or just tell Aura "ghar ki yaad aa rahi hai". Inside: 🎙️ a family voice note, 📖 a new story read aloud, 💪 one hausla line, 🌍 something new from "on this day" on Wikipedia (with the source link), 📞 one-tap call home, 🎵 songs. |
 | 🎨 Play → 🎧 Gaana suno | Let a song play near the phone and tap **🎧 Gaana suno**: after 10 s Aura shows its vibe and starts a song with the same vibe. Nothing is recorded or sent. |
@@ -255,8 +257,8 @@ If a message sounds like a crisis (self-harm, danger), Aura does not play music.
 
 - [ ] Backend starts with `uvicorn main:app`, and `/api/health` returns `ok`.
 - [ ] Set `WAKE_MODEL` to a missing file. The backend still starts, and Live shows "Wake word model nahi mila · ⚡ Abhi jagao dabao".
-- [ ] Talk tab → chat box: type "kuch sad gaane bajao". Aura replies out loud and a song plays.
-- [ ] Talk tab → chat box: tap 🎤, speak, tap ⏹. The words are transcribed and answered.
+- [ ] Talk tab → chat box: type "kuch sad gaane bajao". Aura replies in text (aloud only with 🔊 Voice on) and a song plays.
+- [ ] Talk tab → chat box: tap 🎤, speak, tap ⏹. The words are transcribed and the answer is spoken aloud.
 - [ ] A crisis message in the chat box shows the helpline card on every tab, and no song plays.
 - [ ] Turn the internet off, then send a chat. The app shows an error message instead of crashing.
 - [ ] `npm run build` passes.
@@ -339,6 +341,16 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] 7 din / 14 din / 30 din change the range; 🔢 Table shows the same numbers as rows.
 - [ ] New user with no plays or chats: a short "Abhi koi data nahi" note, no empty chart.
 - [ ] Phone (390 px): nothing sticks out sideways (`npm run ui:check`).
+
+## Manual test checklist (power button, mute, chat memory)
+
+- [ ] Home → ⏻: allow mic and camera; within ~5 s Aura starts talking on her own, and her words show under the button.
+- [ ] Tap 🔊 Mute while she is speaking: silent at once, a playing song continues, text still appears. Tap again: her voice is back.
+- [ ] Say "Aura, chup ho jao": the button turns red (🔇 Muted). "Ab bolo" turns her voice back on.
+- [ ] Camera off or blocked → ⏻: she still says hello after ~9 s.
+- [ ] Tap ⏻ again: Aura is off and does not speak by herself.
+- [ ] Chat box: "Paneer recipe batao", then "isme kitna time lagega?" → she answers about the paneer.
+- [ ] Chat box 🎤: the answer is spoken; a typed message gets text only.
 
 ## Manual test checklist (news)
 
