@@ -7,6 +7,7 @@ import android.app.PictureInPictureParams;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -14,7 +15,9 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Rational;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -41,6 +44,8 @@ public class MainActivity extends Activity {
     private PermissionRequest media;
     private ValueCallback<Uri[]> files;
     private Uri dial;
+    private View big;
+    private WebChromeClient.CustomViewCallback bigDone;
     private String shared;
     private boolean waitingForAccess, loaded, playing, stopped;
 
@@ -271,7 +276,8 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
+        if (big != null) leaveFullscreen();
+        else if (web.canGoBack()) web.goBack();
         else moveTaskToBack(true); // gaana chalta rahe
     }
 
@@ -336,7 +342,48 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void leaveFullscreen() {
+        if (big == null) return;
+        ((ViewGroup) getWindow().getDecorView()).removeView(big);
+        big = null;
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        bars(true);
+        bigDone.onCustomViewHidden();
+    }
+
+    private void bars(boolean show) {
+        if (android.os.Build.VERSION.SDK_INT < 30) {
+            getWindow().getDecorView().setSystemUiVisibility(show ? 0 : View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            return;
+        }
+        WindowInsetsController c = getWindow().getInsetsController();
+        if (c == null) return;
+        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        if (show) c.show(WindowInsets.Type.systemBars());
+        else c.hide(WindowInsets.Type.systemBars());
+    }
+
     private class Chrome extends WebChromeClient {
+        /** 📺 Video poori screen, phone aada. Back dabao → wapas. */
+        @Override
+        public void onShowCustomView(View v, CustomViewCallback done) {
+            if (big != null) {
+                done.onCustomViewHidden();
+                return;
+            }
+            big = v;
+            bigDone = done;
+            v.setBackgroundColor(android.graphics.Color.BLACK);
+            ((ViewGroup) getWindow().getDecorView()).addView(v, new ViewGroup.LayoutParams(-1, -1));
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            bars(false);
+        }
+
+        @Override
+        public void onHideCustomView() {
+            leaveFullscreen();
+        }
+
         @Override
         public void onPermissionRequest(PermissionRequest r) {
             runOnUiThread(() -> {

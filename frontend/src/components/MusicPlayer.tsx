@@ -4,6 +4,7 @@ import type { Emotion } from "../lib/emotionModel";
 import { djLine, speak, upNext } from "../lib/djVoice";
 import Icon from "./Icon";
 import { onApp, tellApp } from "../lib/android";
+import { setMusicOn } from "../lib/nowPlaying";
 import { clock } from "../lib/queue";
 import { confetti } from "../lib/confetti";
 import { API, apiFetch, errorText } from "../lib/api";
@@ -464,7 +465,8 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
   const likeAt = (e: React.MouseEvent) => doLike({ x: e.clientX, y: e.clientY });
 
   // 📺 Android app: gaana chal raha ho aur Home dabao → chhoti tairti video (picture-in-picture)
-  useEffect(() => tellApp(playing ? "playing" : "paused"), [playing]);
+  useEffect(() => { setMusicOn(playing); tellApp(playing ? "playing" : "paused"); return () => setMusicOn(false); }, [playing]);
+  const goFullscreen = () => { videoRef.current?.requestFullscreen?.().catch(() => setToast("Full screen isn't available here")); };
   useEffect(() => onApp((e) => {
     if (e.type === "pip") document.body.classList.toggle("pip", e.value);
     if (e.type === "pipclosed") playerRef.current?.pauseVideo?.();
@@ -605,7 +607,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
           <div className="np-head"><div><div className="np-title">{song.title}</div><div className="np-sub">{song.channel}</div></div>{likeBtn}</div>
           {bar}
           <div className="pl-ctrl np-ctrl">{skip("prev")}{playBtn(true)}{skip("next")}</div>
-          <div className="np-tools">{tools}{vol}</div>
+          <div className="np-tools">{tools}{document.fullscreenEnabled && <button className="pl-btn" onClick={goFullscreen} aria-label="Full screen video" title="Full screen video"><Icon name="expand" size={20} /></button>}{vol}</div>
           {notes}
         </div>
       )}

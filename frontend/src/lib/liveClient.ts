@@ -1,3 +1,4 @@
+import { closeMic, openMic } from "./mic";
 import { WS_API, withToken } from "./api";
 import { isMuted, onMuteChange } from "./mute";
 
@@ -44,6 +45,7 @@ export class LiveClient {
   private lead = 0.15; // sec ka buffer jab bolna shuru ho (net dheema ho toh khud badhta hai)
   private sources: AudioBufferSourceNode[] = [];
   private speaking = false;
+  private stopped = false;
   private offMute: () => void;
 
   constructor(onEvent: (e: LiveEvent) => void) {
@@ -60,9 +62,8 @@ export class LiveClient {
     this.micCtx = new AudioContext({ sampleRate: 16000 });
     await this.micCtx.audioWorklet.addModule("/pcm-recorder-worklet.js");
 
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+    this.stream = await openMic();
+    if (this.stopped) return this.stop();
     const src = this.micCtx.createMediaStreamSource(this.stream);
     this.node = new AudioWorkletNode(this.micCtx, "pcm-recorder");
     src.connect(this.node);
@@ -141,10 +142,12 @@ export class LiveClient {
   }
 
   stop() {
+    this.stopped = true;
     this.offMute();
     this.stopPlayback();
     this.node?.disconnect();
-    this.stream?.getTracks().forEach((t) => t.stop());
+    if (this.stream) closeMic();
+    this.stream = null;
     this.micCtx?.close().catch(() => {});
     this.playCtx?.close().catch(() => {});
     this.ws?.close();

@@ -1,3 +1,4 @@
+import { closeMic, openMic } from "./mic";
 import { WS_API, withToken } from "./api";
 
 type WakeMsg =
@@ -36,9 +37,7 @@ export class WakeClient {
   async start() {
     this.ctx = new AudioContext({ sampleRate: 16000 });
     await this.ctx.audioWorklet.addModule("/pcm-recorder-worklet.js");
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+    this.stream = await openMic();
     if (this.stopped) {
       this.stop();
       return;
@@ -68,7 +67,8 @@ export class WakeClient {
   stop() {
     this.stopped = true;
     this.node?.disconnect();
-    this.stream?.getTracks().forEach((t) => t.stop());
+    if (this.stream) closeMic();
+    this.stream = null;
     this.ctx?.close().catch(() => {});
     this.ws?.close();
     this.ws = null;

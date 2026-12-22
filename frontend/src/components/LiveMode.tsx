@@ -7,6 +7,7 @@ import type { LiveEvent } from "../lib/liveClient";
 import type { ScreenReq } from "../lib/pages";
 import type { GreetMood } from "../lib/companion";
 import { setMuted } from "../lib/mute";
+import { isMusicOn } from "../lib/nowPlaying";
 import { WakeClient } from "../lib/wakeClient";
 import HelplineCard from "./HelplineCard";
 import type { Song } from "./MusicPlayer";
@@ -28,6 +29,8 @@ export type PowerReq = { id: number; on: boolean };
 const BACK_TO_NORMAL_MS = 2500; // baatcheet khatam → itne der baad volume normal
 const USER_FALLBACK_MS = 6000; // tum bole par Aura ne jawab nahi diya → itne der baad normal
 const KEEP = 4; // screen par itni hi baatein, baaki "Earlier messages" mein
+const MUSIC_SLEEP_MS = 5000; // gaana baj raha ho: Aura ki baat ke itni der baad so jaaye, taaki gaana poori aawaz par aaye
+const MUSIC_MAX_MS = 12000; // mic gaane ke bol ko "tum bole" samajhta hai → Aura ki aakhri baat se itni hi der tak ruko
 const AUTO_SLEEP_MS = 15000; // itni der koi na bole → Aura so jaaye
 
 type Props = {
@@ -128,6 +131,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   const timerRef = useRef<number | undefined>(undefined); // volume normal timer
   const sleepRef = useRef<number | undefined>(undefined); // auto-sleep timer
   const wakeNameRef = useRef("wake word");
+  const auraAtRef = useRef(0); // Aura ne aakhri baar kab kuch kiya
   const micBusyRef = useRef(false); // 🎯 wake training chal rahi → "Hey Aura" sunke jaagna nahi
 
   const [mode, setModeUI] = useState<Mode>("off");
@@ -167,13 +171,16 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   }
 
   // 💤 Koi activity hui → sone ka timer phir se shuru
-  function resetSleepTimer() {
+  function resetSleepTimer(byUser = false) {
     window.clearTimeout(sleepRef.current);
     if (modeRef.current !== "awake") return;
+    if (!byUser) auraAtRef.current = Date.now();
+    const wait = isMusicOn() ? Math.max(0, Math.min(MUSIC_SLEEP_MS, auraAtRef.current + MUSIC_MAX_MS - Date.now())) : AUTO_SLEEP_MS;
     sleepRef.current = window.setTimeout(() => {
       if (stateRef.current === "speaking") resetSleepTimer(); // Aura bol rahi hai → ruko
+      else if (!isMusicOn() && wait < AUTO_SLEEP_MS) resetSleepTimer(true); // gaana is beech ruk gaya → aaram se suno
       else goToSleep();
-    }, AUTO_SLEEP_MS);
+    }, wait);
   }
 
   // Text tukdon mein aata hai → ek hi bubble mein jodo
@@ -291,7 +298,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         append("you", e.text);
         if (stateRef.current !== "speaking") setLiveState("user");
         scheduleIdle(USER_FALLBACK_MS);
-        resetSleepTimer();
+        resetSleepTimer(true);
         break;
       case "aura_text":
         append("aura", e.text);
