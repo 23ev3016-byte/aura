@@ -37,7 +37,7 @@ GREET_MOODS = {
     "happy": "They look cheerful: share the joy and ask what's making the day good.",
     "surprise": "They look surprised: ask playfully what happened.",
     "neutral": "They look calm: a friendly hello and one easy, open question about their day.",
-    "sad": "They may be a bit low: be soft and caring, let them know you're here, ask gently how they are.",
+    "sad": "They may be low: sad, worried or upset, you can't tell which. Be soft and caring, let them know you're here, and ask gently what's going on.",
     "fear": "They may be worried: be calm and reassuring, ask gently what's on their mind.",
     "angry": "They may be upset: stay calm, take their side, ask gently if something happened.",
     "disgust": "They may be put off by something: ask lightly how things are going.",

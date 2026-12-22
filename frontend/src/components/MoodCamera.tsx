@@ -5,17 +5,13 @@ import { connectCamera } from "../lib/camera";
 import type { Emotion, EmotionScores } from "../lib/emotionModel";
 import { describeAll, loadPeople, match } from "../lib/faceId";
 import type { Match } from "../lib/faceId";
+import { GROUPS, GROUP_EMOTION, REST_MODEL, RestRecorder, forgetRest, loadRest, readGroups, saveRest, topGroup } from "../lib/moodGroup";
+import type { GroupScores, MoodGroup } from "../lib/moodGroup";
 
-const EMOJI: Record<Emotion, string> = {
-  neutral: "😐", happy: "😀", surprise: "😮", sad: "😢",
-  angry: "😠", disgust: "🤢", fear: "😨", contempt: "😒",
-};
-
-const topEmotion = (s: EmotionScores) =>
-  EMOTIONS.reduce((a, b) => (s[a] > s[b] ? a : b));
+const LABEL: Record<MoodGroup, string> = { bright: "😊 Bright", calm: "😌 Calm", low: "😔 Low" };
 
 type Props = {
-  onMood?: (mood: Emotion, scores: EmotionScores) => void;
+  onMood?: (mood: Emotion) => void; // 3 mood: happy / neutral / sad
   accountId?: number; // 🙂 chehra pehchaan (is device par jode gaye chehre)
   onPerson?: (m: Match | null) => void;
 };
@@ -32,13 +28,43 @@ function savedOn() {
 
 export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const accountRef = useRef(accountId);
+  useEffect(() => {
+    accountRef.current = accountId;
+  }, [accountId]);
   const onMoodRef = useRef(onMood);
   onMoodRef.current = onMood;
 
   const [on, setOn] = useState(savedOn);
   const [status, setStatus] = useState("⏳ Loading…");
-  const [scores, setScores] = useState<EmotionScores | null>(null);
+  const [scores, setScores] = useState<GroupScores | null>(null);
+  // 🎯 Mera normal chehra: rest = is device par yaad 3 numbers; calP = 0..1 (null = abhi record nahi ho raha)
+  const [rest, setRest] = useState(() => loadRest(accountId));
+  const restRef = useRef(rest);
+  const recRef = useRef<RestRecorder | null>(null);
+  const [calP, setCalP] = useState<number | null>(null);
+  const [calMsg, setCalMsg] = useState("");
+  useEffect(() => {
+    const reload = () => {
+      restRef.current = loadRest(accountId);
+      setRest(restRef.current);
+    };
+    reload();
+    window.addEventListener("aura-rest", reload);
+    return () => window.removeEventListener("aura-rest", reload);
+  }, [accountId]);
+
+  function startCalibration() {
+    recRef.current = new RestRecorder();
+    setCalMsg("");
+    setCalP(0);
+  }
+  function cancelCalibration() {
+    recRef.current = null;
+    setCalP(null);
+  }
   const [person, setPerson] = useState<Match | null>(null);
+  const personRef = useRef<Match | null>(null);
   const onPersonRef = useRef(onPerson);
   useEffect(() => {
     onPersonRef.current = onPerson;
@@ -64,6 +90,7 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
         const m = faces[0] ? match(faces[0].descriptor, people) : null;
         if ((m?.name ?? null) !== last) {
           last = m?.name ?? null;
+          personRef.current = m;
           setPerson(m);
           onPersonRef.current?.(m);
         }
@@ -83,6 +110,7 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
     const next = !on;
     setOn(next);
     if (!next) setScores(null);
+    cancelCalibration();
     setStatus(next ? "⏳ Loading…" : "");
     try {
       localStorage.setItem("aura_mood_cam", next ? "on" : "off");
@@ -151,13 +179,37 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
         const raw = await predictEmotion(video, {
           x: bb.originX, y: bb.originY, width: bb.width, height: bb.height,
         });
+        if (cancelled) return;
+        // 🎯 Calibration: 10 sec normal chehra (do log dikhein toh ruko)
+        const rec = recRef.current;
+        if (rec) {
+          if (res.detections.length > 1) {
+            setStatus("👥 Just you in the frame, please");
+            return;
+          }
+          const p = rec.add(raw, performance.now());
+          setCalP(p);
+          if (p >= 1) {
+            recRef.current = null;
+            setCalP(null);
+            const r = rec.result();
+            if (r) {
+              saveRest(accountRef.current, r);
+              setCalMsg("✅ Got it. I'll read changes from your normal face.");
+            } else setCalMsg("🙂 You were smiling! Relax your face and try again.");
+          }
+          return;
+        }
         // Smoothing: mood baar-baar na jhatke (70% purana + 30% naya)
         const prev = smooth;
         smooth = prev
           ? (Object.fromEntries(EMOTIONS.map((e) => [e, 0.7 * prev[e] + 0.3 * raw[e]])) as EmotionScores)
           : raw;
-        setScores(smooth);
-        onMoodRef.current?.(topEmotion(smooth), smooth);
+        // Pehchana hua koi aur (mera chehra nahi) ho toh mera normal chehra uspar mat lagao
+        const mine = activeModel() === REST_MODEL && (personRef.current?.me ?? true);
+        const g = readGroups(smooth, mine ? restRef.current : null);
+        setScores(g);
+        onMoodRef.current?.(GROUP_EMOTION[topGroup(g)]);
       } finally {
         busy = false;
       }
@@ -172,7 +224,7 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
     };
   }, [on]);
 
-  const top = scores ? topEmotion(scores) : null;
+  const top = scores ? topGroup(scores) : null;
 
   if (!on) {
     return (
@@ -193,22 +245,35 @@ export default function MoodCamera({ onMood, accountId = 0, onPerson }: Props) {
       />
       <div style={{ minWidth: 240, textAlign: "left" }}>
         {person && <p className="faceid-badge">👋 {person.name}</p>}
-        {top && <h2 style={{ fontSize: 40, margin: "0 0 12px" }}>{EMOJI[top]} {top}</h2>}
+        {top && <h2 style={{ fontSize: 40, margin: "0 0 12px" }}>{LABEL[top]}</h2>}
         {status && <p>{status}</p>}
         <button className="chip" onClick={toggle} style={{ padding: "6px 12px", cursor: "pointer", marginBottom: 8 }}>
           📷 Turn off
         </button>
         {scores && activeModel() && <p style={{ fontSize: 12, margin: "0 0 6px", color: "var(--text-dim)" }}>🧠 {activeModel()}</p>}
         {scores &&
-          [...EMOTIONS].sort((a, b) => scores[b] - scores[a]).slice(0, 3).map((e) => (
+          GROUPS.map((e) => (
             <div key={e} style={{ display: "flex", alignItems: "center", gap: 8, margin: "4px 0" }}>
-              <span style={{ width: 100 }}>{EMOJI[e]} {e}</span>
+              <span style={{ width: 100 }}>{LABEL[e]}</span>
               <div style={{ flex: 1, height: 8, background: "var(--chip)", borderRadius: 4 }}>
                 <div style={{ width: `${scores[e] * 100}%`, height: "100%", background: "var(--accent)", borderRadius: 4 }} />
               </div>
               <span style={{ width: 40, textAlign: "right" }}>{Math.round(scores[e] * 100)}%</span>
             </div>
           ))}
+        {calP !== null ? (
+          <div className="rest-face">
+            <p>🎯 Relax your face and look at the camera… {Math.round(calP * 100)}%</p>
+            <progress value={calP} max={1} aria-label="Learning your normal face" />
+            <button className="chip" onClick={cancelCalibration}>Cancel</button>
+          </div>
+        ) : scores && activeModel() === REST_MODEL && (
+          <div className="rest-face">
+            <p>{calMsg || (rest ? "🎯 Tuned to your normal face" : "🎯 Reading you wrong? Show me your normal face for 10 seconds. No photo is saved.")}</p>
+            <button className="chip" onClick={startCalibration}>{rest ? "Redo" : "Set my normal face"}</button>
+            {rest && <button className="chip" onClick={() => { forgetRest(accountId); setCalMsg(""); }}>Remove</button>}
+          </div>
+        )}
       </div>
     </div>
   );

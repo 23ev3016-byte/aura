@@ -3,6 +3,7 @@ import { API, apiFetch, setToken } from "../lib/api";
 import MoodHistory from "./MoodHistory";
 import FaceIdCard from "./FaceIdCard";
 import { forgetAll as forgetFaces } from "../lib/faceId";
+import { forgetRest } from "../lib/moodGroup";
 
 type Fact = {
   id: number;
@@ -197,6 +198,7 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
       return;
     }
     forgetFaces(accountId); // 🙂 is device ke chehre bhi
+    forgetRest(accountId); // 🎯 normal chehra bhi
     setNotice("🧹 All forgotten. Fresh start!");
     await load();
   }
@@ -212,6 +214,7 @@ export default function MemoryPage({ accountId = 0, myName = "" }: { accountId?:
       return;
     }
     forgetFaces(accountId); // 🙂 is device ke chehre bhi
+    forgetRest(accountId); // 🎯 normal chehra bhi
     setToken(null);
     window.location.reload();
   }

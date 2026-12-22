@@ -12,7 +12,7 @@
 ![ONNX](https://img.shields.io/badge/ONNX_Runtime-005CED?style=flat-square&logo=onnx&logoColor=white)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-0097A7?style=flat-square&logo=google&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-198_pytest_%2B_53_vitest-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-198_pytest_%2B_59_vitest-brightgreen?style=flat-square)
 
 ---
 
@@ -90,7 +90,7 @@ Music apps make you search. Aura just *notices*. Smile at the camera, say "Hey A
 | AI services | Gemini Live, Gemini (chat, vision, TTS, embeddings), Sarvam AI TTS, Groq Whisper, faster-whisper, openWakeWord |
 | Data | SQLite (per-user facts, sessions, plays, contacts, notes) + FTS5 |
 | APIs | YouTube Data API v3, Open-Meteo, Google News RSS, Wikipedia |
-| Testing | pytest (198), vitest (53), puppeteer layout checks |
+| Testing | pytest (198), vitest (59), puppeteer layout checks |
 
 ---
 
@@ -183,6 +183,10 @@ Put `SARVAM_API_KEY` (free signup credits at https://dashboard.sarvam.ai → API
 ## Face emotion model
 
 Aura reads the mood from the camera in the browser (the video never leaves the device). Since Step 8 it uses its own model, trained in [training/face_emotion/](training/face_emotion/README.md): 82.4% on the FER+ test set (the old model got 80.1%), and much better at sad, angry and fear. If the new model cannot load, the old FER+ model takes over by itself. The mood card shows which model is running (🧠).
+
+The mood camera shows three moods: **😊 Bright, 😌 Calm, 😔 Low** (85.5% right on the test photos; calm 91%, bright 88%, low 76%). "Low" can be sad, worried or upset; Aura asks instead of guessing.
+
+**🎯 Set my normal face** (Home → Mood camera): some people look sad or stern even when they are fine. Relax your face for 10 seconds and Aura reads *changes* from it. This is not training: three numbers are stored on that device only, no photo. Redo or remove it any time. How the numbers were chosen: `training/face_emotion/evaluate_moods.py`.
 
 ## Music mood model
 
@@ -351,6 +355,13 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] Tap ⏻ again: Aura is off and does not speak by herself.
 - [ ] Chat box: "Paneer recipe batao", then "isme kitna time lagega?" → she answers about the paneer.
 - [ ] Chat box 🎤: the answer is spoken; a typed message gets text only.
+
+## Manual test checklist (3 moods, normal face)
+
+- [ ] Home → Mood camera: bars show Bright / Calm / Low; smile → Bright.
+- [ ] 🎯 Set my normal face: relax for 10 s → "Got it"; your relaxed face now reads Calm, and a clear sad or happy face still changes it.
+- [ ] Smile during the 10 s → it asks you to relax and try again. Look away → the percentage waits. A second person in view → it waits.
+- [ ] Remove, or Memories → Forget everything, clears it.
 
 ## Manual test checklist (news)
 

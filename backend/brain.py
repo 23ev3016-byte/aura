@@ -258,7 +258,9 @@ def _remember_chat(text: str, reply: str) -> None:
 
 
 def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bool = False) -> dict:
-    user_msg = f"User said: {text}\nCamera face mood (hint): {face_mood or 'unknown'}"
+    # Camera sirf 3 mood batata hai (happy / neutral / sad); "sad" = kuch bhaari, kaunsa yeh baat se pata chalega
+    hint = "low (could be sad, worried or upset; you can't tell which)" if face_mood == "sad" else face_mood or "unknown"
+    user_msg = f"User said: {text}\nCamera face mood (hint): {hint}"
     history = chat_history(4 if fast else 12)
     # ⚡ fast: purani baatcheet ka search (embedding call) skip, sirf haal ki 3
     past = ("\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent_sessions(3)) or "(none yet)")) if fast else _past_context(text)

@@ -19,7 +19,7 @@ YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY")
 MOOD_QUERIES = {
     "happy": "happy bollywood songs",
     "neutral": "lofi hindi chill songs",
-    "sad": "sad hindi songs",
+    "sad": "soothing comforting hindi songs",  # low = udaas / pareshan / gussa: teeno par chale. Sad gaane maango toh milenge
     "surprise": "party bollywood dance songs",
     "angry": "calm relaxing hindi songs",
     "fear": "soothing peaceful music",
