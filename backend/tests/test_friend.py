@@ -1,6 +1,7 @@
 """🤝 Dost wala swabhaav, 📩 messages, 🔎 web search, 🎙️ Live wali aawaz. Network nahi."""
 import asyncio
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -117,6 +118,7 @@ def test_draft_opens_whatsapp_but_never_sends(monkeypatch):
 
 def test_groq_backup_brain_fills_missing_fields(monkeypatch):
     class R:
+        status_code = 200
         def raise_for_status(self): ...
         def json(self): return {"choices": [{"message": {"content": '{"reply": "Hi", "junk": 1, "mood": null}'}}]}
     monkeypatch.setattr(brain.httpx, "post", lambda *a, **k: R())
@@ -153,3 +155,26 @@ def test_fake_ip_header_cannot_dodge_the_login_lock(host, want):
     from starlette.requests import Request
     r = Request({"type": "http", "headers": [(b"host", host.encode()), (b"cf-connecting-ip", b"9.9.9.9")], "client": ("1.2.3.4", 1)})
     assert users._client_ip(r) == want
+
+
+def test_groq_400_is_tried_again_without_strict_json(monkeypatch):
+    sent = []
+
+    def post(url, **k):
+        sent.append("response_format" in k["json"])
+        body = {"error": {"code": "json_validate_failed"}} if sent[-1] else {
+            "choices": [{"message": {"content": 'Here:\n```json\n{"reply": "Arre!", "mood": "sad"}\n```'}}]}
+        return httpx.Response(400 if sent[-1] else 200, json=body, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(brain.httpx, "post", post)
+    out = brain._call_groq("m", "s", "hi", None)
+    assert sent == [True, False] and out["reply"] == "Arre!" and out["play_music"] is False
+
+
+def test_login_token_never_in_the_log():
+    import logging
+
+    r = logging.LogRecord("uvicorn.error", 20, "", 0, '%s - "WebSocket %s" [accepted]', ("1.2.3.4", "/ws/live?first=0&token=1.99.abc-_X"), None)
+    for f in logging.getLogger("uvicorn.error").filters:
+        f.filter(r)
+    assert "abc" not in r.getMessage() and "token=***" in r.getMessage()

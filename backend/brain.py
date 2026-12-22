@@ -45,6 +45,7 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - Earlier messages of this chat come first. Use them to understand follow-ups ("isme", "that one", "aur batao"),
   but act (play, call, open...) only on the user's CURRENT message; never repeat an earlier action.
 - Reply in the SAME language and script as the user's CURRENT message (English message → English reply;
+  if they show you someone's message, the language of THAT message counts;
   Hindi / Hinglish / Tamil... → the same). If unclear, use English.
 - Keep replies short (1-3 sentences), natural and spoken-style, because they will be read aloud.
   (Exception: a story you tell yourself.)
@@ -201,19 +202,24 @@ def _past_context(text: str) -> str:
 
 def _call_groq(model: str, system: str, user_msg: str, history: list[tuple[str, str]] | None) -> dict:
     fields = ", ".join(f"{k} ({v['type'].lower()}{': one of ' + '/'.join(v['enum']) if v.get('enum') else ''})" for k, v in SCHEMA["properties"].items())
-    r = httpx.post(
-        "https://api.groq.com/openai/v1/chat/completions", timeout=CALL_TIMEOUT,
-        headers={"Authorization": f"Bearer {os.getenv('GROQ_API_KEY', '')}"},
-        json={
+    ask = {
             "model": model, "temperature": 0.7, "reasoning_effort": "low", "max_completion_tokens": 1500,
-            "response_format": {"type": "json_object"},
             "messages": [{"role": "system", "content": f"{system}\n\nAnswer with ONE JSON object. Fields: {fields}. Leave out fields you don't need. "
                                                        "remember = list of {category, fact, date}. draft = {to, text}."},
                          *({"role": "user" if role == "user" else "assistant", "content": t} for role, t in (history or [])[-6:] if t.strip()),
                          {"role": "user", "content": user_msg}],
-        })
+    }
+    # Groq kabhi-kabhi model ka JSON khud thukra deta hai (400 json_validate_failed) → ek baar bina sakhti ke, JSON khud nikaalo
+    for strict in (True, False):
+        r = httpx.post("https://api.groq.com/openai/v1/chat/completions", timeout=CALL_TIMEOUT,
+                       headers={"Authorization": f"Bearer {os.getenv('GROQ_API_KEY', '')}"},
+                       json={**ask, "response_format": {"type": "json_object"}} if strict else ask)
+        if r.status_code != 400:
+            break
+        print(f"[brain] groq 400: {r.text[:120]}")
     r.raise_for_status()
-    out = json.loads(r.json()["choices"][0]["message"]["content"])
+    text = r.json()["choices"][0]["message"]["content"]
+    out = json.loads(text[text.find("{"):text.rfind("}") + 1])
     if not isinstance(out.get("reply"), str):
         raise ValueError("no reply")
     blank = {"language": "", "mood": "neutral", "song_query": "", "play_music": False, "music_permission": "none",

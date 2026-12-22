@@ -115,7 +115,7 @@ export default function MessagesPage({ onAsk }: { onAsk: (text: string) => void 
     <div className="page">
       <form className="msg-form" onSubmit={(e) => { e.preventDefault(); if (text.trim()) ask(); }}>
         <h2>Ask Aura about a message</h2>
-        <p className="dim">Copy it from WhatsApp and paste it here. On Android with Aura installed, you can also use Share and pick Aura.</p>
+        <p className="dim">In WhatsApp, hold the message, tap the copy icon, then paste it here.</p>
         <input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="Who sent it?" maxLength={60} aria-label="Who sent it" />
         <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste the message" rows={3} maxLength={1500} aria-label="Message" />
         <button className="pill on" disabled={!text.trim()}>What does Aura think?</button>

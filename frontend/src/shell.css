@@ -116,6 +116,11 @@
 .power-btn { width: 60px; height: 60px; display: grid; place-items: center; border: 0; background: var(--text); color: var(--bg); }
 .app .mute-fab { display: inline-flex; align-items: center; gap: 8px; bottom: calc(var(--nav-h) + var(--pl-h) + 44px + env(safe-area-inset-bottom)); font-size: 13px; border: 0; background: var(--text); color: var(--bg); }
 .app .mute-fab.muted { background: #dc2626; color: #fff; }
+/* Aura tab (phone): chat box ke button na dhake → upar kone mein gol */
+@media (max-width: 899px) {
+  .app .mute-fab.small { top: calc(12px + env(safe-area-inset-top)); bottom: auto; right: 8px; width: 44px; padding: 0; justify-content: center; }
+  .app .mute-fab.small span { display: none; }
+}
 
 /* ---------- 🧭 Nav ---------- */
 .nav { position: fixed; z-index: 61; left: 0; right: 0; bottom: 0; background: var(--bg-2); padding-bottom: env(safe-area-inset-bottom); }
@@ -213,7 +218,7 @@
   .pl-mid .pl-btn[aria-label="Previous"] { display: grid; }
   .pl-tools { display: flex; align-items: center; justify-content: flex-end; }
   .pl > .pl-notes { position: absolute; right: 20px; bottom: 100%; padding: 8px 12px; margin-bottom: 8px; background: var(--surface-2); border-radius: 8px; }
-  .app .mute-fab { bottom: calc(var(--pl-h) + 60px); right: 24px; }
+  .app .mute-fab { bottom: calc(var(--pl-h) + 60px); }
 }
 @media (prefers-reduced-motion: reduce) { .row.ghost, .spin { animation-duration: 3s; } }
 

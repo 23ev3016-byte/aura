@@ -1,5 +1,7 @@
 import asyncio
+import logging
 import os
+import re
 import sys
 import time
 from contextlib import asynccontextmanager
@@ -9,6 +11,19 @@ from pathlib import Path
 for _s in (sys.stdout, sys.stderr):
     if hasattr(_s, "reconfigure"):
         _s.reconfigure(encoding="utf-8", errors="replace")
+
+
+class _HideToken(logging.Filter):
+    """🔒 WebSocket ka login token URL mein hota hai: log mein kabhi na likhe."""
+
+    def filter(self, r: logging.LogRecord) -> bool:
+        if isinstance(r.args, tuple):
+            r.args = tuple(re.sub(r"token=[^&\s\"]+", "token=***", a) if isinstance(a, str) else a for a in r.args)
+        return True
+
+
+for _n in ("uvicorn.access", "uvicorn.error"):
+    logging.getLogger(_n).addFilter(_HideToken())
 
 import httpx
 from dotenv import load_dotenv

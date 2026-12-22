@@ -725,7 +725,7 @@ function App({ account, onLogout }: AppProps) {
         />
       )}
       {gesturesOn && <GestureControl onAction={handleGesture} />}
-      <MuteButton show={on || ttsSpeaking} />
+      <MuteButton show={on || ttsSpeaking} small={tab === "live"} />
       <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} journey={journeyReq} onJourney={setJourneyProg} followQuery={partyQuery} onSong={setPlayingId} onLiked={onLiked} />
     </main>
   );
