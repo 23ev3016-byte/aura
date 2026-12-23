@@ -178,6 +178,15 @@ powershell -ExecutionPolicy Bypass -File stop-live.ps1      # stops both
 powershell -ExecutionPolicy Bypass -File restart-backend.ps1 # backend only (after code / .env / build:live changes); the link stays the same
 ```
 
+**Start by itself (needs ngrok logged in):**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File autostart.ps1          # Aura starts at every Windows login, and right now
+powershell -ExecutionPolicy Bypass -File autostart.ps1 -Remove  # turn it off
+```
+
+A Windows task runs `aura-watchdog.ps1`, which starts the backend and ngrok again if either one stops. `stop-live.ps1` stops it until the next login. It serves the last frontend build. Log: `backend/data/live/watchdog.log`. A sleeping or switched-off laptop still means the link is offline.
+
 - The link (`https://<random>.trycloudflare.com`) is copied to the clipboard and saved in `backend/data/live/url.txt`. Logs are in the same folder.
 - Open it on the phone, type the access code once. The login lasts 30 days on that device. Five wrong codes lock that IP for 15 minutes.
 - The backend serves the built frontend itself (`npm run build:live`), so there is one address and no CORS setup.
