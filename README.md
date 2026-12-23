@@ -12,7 +12,7 @@
 ![ONNX](https://img.shields.io/badge/ONNX_Runtime-005CED?style=flat-square&logo=onnx&logoColor=white)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-0097A7?style=flat-square&logo=google&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-251_pytest_%2B_73_vitest-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-251_pytest_%2B_76_vitest-brightgreen?style=flat-square)
 
 ---
 
@@ -98,7 +98,7 @@ Music apps make you search. Aura just *notices*. Say "Hey Aura, I'm tired", or d
 | AI services | Gemini Live, Gemini (chat, vision, TTS, embeddings), Sarvam AI TTS, Groq Whisper, faster-whisper, openWakeWord |
 | Data | SQLite (per-user facts, sessions, plays, contacts, notes) + FTS5 |
 | APIs | YouTube Data API v3, Open-Meteo, Google News RSS, Wikipedia |
-| Testing | pytest (228), vitest (68), puppeteer layout checks |
+| Testing | pytest (251), vitest (76), puppeteer layout checks |
 
 ---
 
