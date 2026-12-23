@@ -1,3 +1,5 @@
+import { tellApp } from "./android";
+
 // 🔗 Backend ka address — sirf yahin. Phone / deploy ke liye frontend/.env.local mein VITE_API_URL badlo.
 // Khaali ("") = jis address se page khula wahi (live build: backend hi frontend deta hai).
 export const API = (import.meta.env.VITE_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
@@ -19,7 +21,10 @@ export function getToken(): string | null {
 export function setToken(token: string | null) {
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+    else {
+      localStorage.removeItem(TOKEN_KEY);
+      tellApp("signout"); // app ke background "Hey Aura" se bhi login hatao
+    }
   } catch {
     /* private mode: is tab tak hi login rahega */
   }

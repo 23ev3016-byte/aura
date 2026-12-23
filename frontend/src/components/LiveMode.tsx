@@ -9,6 +9,7 @@ import type { GreetMood } from "../lib/companion";
 import { setMuted } from "../lib/mute";
 import { isMusicOn } from "../lib/nowPlaying";
 import { WakeClient } from "../lib/wakeClient";
+import { onApp, tellApp } from "../lib/android";
 import HelplineCard from "./HelplineCard";
 import type { Song } from "./MusicPlayer";
 import type { Contact } from "./HomePanel";
@@ -167,6 +168,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     modeRef.current = m;
     setModeUI(m);
     onModeRef.current?.(m);
+    tellApp(m === "off" ? "live_off" : m === "sleeping" ? "live_on" : "live_talk");
   }
 
   // Volume state badlo (same state dobara nahi bhejna)
@@ -211,7 +213,9 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   }
 
   // ---------- 😴 Sona: wake word sunna ----------
+  const hiddenRef = useRef(false); // 🌙 app peeche hai: phone ki WakeService sun rahi
   async function startWake() {
+    if (hiddenRef.current) return;
     const w = new WakeClient(
       (score) => {
         if (modeRef.current === "sleeping" && !micBusyRef.current) wakeUp(score);
@@ -243,6 +247,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
       micBusyRef.current = !!(e as CustomEvent<boolean>).detail;
     };
     const reload = () => {
+      tellApp("wake_reload");
       if (modeRef.current !== "sleeping") return;
       stopWake();
       startWake().catch((err) => setStatus("❌ " + (err instanceof Error ? err.message : String(err))));
@@ -488,6 +493,25 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     if (briefing) startBriefing(briefing);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [briefingId]);
+
+  // 🌙 Android app: peeche gayi → mic chhodo (WakeService sunegi); notification dabayi → wahi kaam yahan
+  const fromAppRef = useRef<(e: Parameters<Parameters<typeof onApp>[0]>[0]) => void>(() => {});
+  useEffect(() => {
+    fromAppRef.current = (e) => {
+      if (e.type === "live") handle(e.value);
+      else if (e.type === "wake" && !micBusyRef.current && (modeRef.current === "off" || modeRef.current === "sleeping")) {
+        setMuted(false);
+        setMode("sleeping");
+        wakeUp(1);
+      } else if (e.type === "background") {
+        hiddenRef.current = e.value;
+        if (modeRef.current !== "sleeping") return;
+        stopWake();
+        if (!e.value) startWake().catch((err) => setStatus("❌ " + (err instanceof Error ? err.message : String(err))));
+      }
+    };
+  });
+  useEffect(() => onApp((e) => fromAppRef.current(e)), []);
 
   const powerId = power?.id;
   useEffect(() => {

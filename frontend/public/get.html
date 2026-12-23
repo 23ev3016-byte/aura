@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Get Aura on your phone</title>
+<style>
+body{margin:0;background:#0b0710;color:#f6f1fb;font:16px/1.6 "Plus Jakarta Sans",system-ui,sans-serif}
+main{max-width:560px;margin:0 auto;padding:36px 20px 64px}
+img{width:72px;height:72px}h1{font-size:30px;line-height:1.2;margin:14px 0 6px}h2{font-size:19px;margin:34px 0 6px}
+p,li{color:#d3c9de}b{color:#f6f1fb}a{color:#ff7aa8}ol{padding-left:22px}li{margin:6px 0}
+.go{display:block;text-align:center;background:#ff4d8d;color:#1a0610;font-weight:800;text-decoration:none;border-radius:999px;padding:14px 20px;margin:18px 0 8px}
+.go.quiet{background:#241a30;color:#f6f1fb}
+[hidden]{display:none}
+</style>
+</head>
+<body><main>
+<img src="/favicon.svg" alt="" />
+<h1>Get Aura on your phone</h1>
+<p>A friend who talks, listens and plays the right song.</p>
+
+<section id="android">
+<h2>Android</h2>
+<a class="go" href="/aura-lite.apk" download>Download the Android app</a>
+<ol>
+<li>Open the downloaded file. Chrome may warn you that it is not from the Play Store. That is true.</li>
+<li>If your phone asks, allow Chrome to install apps this one time.</li>
+<li>Open Aura, type your name and start talking.</li>
+<li>To talk with the phone locked: open <b>More</b>, then turn on <b>Listen for "Hey Aura"</b>.</li>
+</ol>
+<p>Install it only if you know the person who sent you this link. If your phone blocks it, leave its protection on and use Aura in the browser instead:</p>
+<ol>
+<li>Open Aura in Chrome.</li>
+<li>Tap the three dots, then <b>Add to Home screen</b>.</li>
+</ol>
+<p>This app does not read WhatsApp messages. You can paste one to ask Aura about it.</p>
+</section>
+
+<section id="iphone">
+<h2>iPhone</h2>
+<ol>
+<li>Open Aura in <b>Safari</b>.</li>
+<li>Tap Share, then <b>Add to Home Screen</b>.</li>
+</ol>
+<p>On iPhone, "Hey Aura" works only while Aura is open.</p>
+</section>
+
+<a class="go quiet" href="/">Open Aura in the browser</a>
+<p>Aura is an early test version for people over 18. Read the <a href="/privacy.html">Privacy Policy</a> and <a href="/terms.html">Terms</a>.</p>
+</main>
+<script>
+var u = navigator.userAgent;
+if (/Android/.test(u)) document.getElementById("iphone").hidden = true;
+if (/iPhone|iPad/.test(u)) document.getElementById("android").hidden = true;
+</script>
+</body>
+</html>

@@ -387,7 +387,15 @@ def spoken(text: str) -> str:
     return re.sub(r"<[^<>]{1,30}>|\{[^{}]{1,30}\}", "", text)
 
 
-def make_config(model: str) -> types.LiveConnectConfig:
+SCREEN_OFF = (  # 🌙 app band / phone lock: sirf aawaz
+    "\n\nTHE APP IS CLOSED RIGHT NOW (the user is talking to you with the phone locked or in another app). They only hear you. "
+    "You can answer, remember, read messages, news and reminders aloud, and place calls as usual. Songs, voice notes, message drafts "
+    "and screens can NOT start by themselves: still use the tool, then say in a few words that it is ready in the notification, tap it. "
+    "Never say that a song is playing. Keep replies short."
+)
+
+
+def make_config(model: str, closed: bool = False) -> types.LiveConnectConfig:
     # Har baar Aura jaagti hai → taazi yaadein prompt mein
     recent = recent_sessions(3)
     due = due_checkins()
@@ -406,6 +414,7 @@ def make_config(model: str) -> types.LiveConnectConfig:
         + ("\n\n" + call_note(calls) if calls else "")
         + ("\n\n" + new_notes_note(fresh) if fresh else "")
         + "\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent) or "(none yet)")
+        + (SCREEN_OFF if closed else "")
     )
     return types.LiveConnectConfig(
         response_modalities=["AUDIO"],
@@ -729,7 +738,7 @@ async def _live(ws: WebSocket, heard: dict, briefing: tuple | None = None,
     for model in order:
         started = False
         try:
-            async with client.aio.live.connect(model=model, config=make_config(model)) as session:
+            async with client.aio.live.connect(model=model, config=make_config(model, ws.query_params.get("bg") == "1")) as session:
                 started = True
                 _failed_at.pop(model, None)
                 await ws.send_json({"type": "ready", "model": model})

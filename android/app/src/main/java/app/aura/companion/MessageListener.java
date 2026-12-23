@@ -55,6 +55,11 @@ public class MessageListener extends NotificationListenerService {
                 c.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
                 int code = c.getResponseCode();
                 Log.i("Aura", "message sent: " + code); // message ka text log mein kabhi nahi
+                if (code == 200) {
+                    byte[] b = new byte[200];
+                    int n = c.getInputStream().read(b);
+                    if (n > 0 && new String(b, 0, n, StandardCharsets.UTF_8).contains("\"ok\":true")) WakeService.announce(); // naya hai, dohraya nahi
+                }
                 if (code == 401 && key.equals(prefs(this).getString("key", ""))) prefs(this).edit().remove("key").apply(); // Aura mein disconnect kiya
                 if (code < 500) return;
             } catch (Exception e) {

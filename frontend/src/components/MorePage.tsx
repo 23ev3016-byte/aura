@@ -3,7 +3,8 @@ import Icon from "./Icon";
 import type { IconName } from "./Icon";
 import type { Page } from "../lib/pages";
 import type { Account } from "./AuthGate";
-import { API, apiFetch } from "../lib/api";
+import { API, apiFetch, getToken } from "../lib/api";
+import { canWakeAlways, inAndroidApp, isAndroid, isLite, onApp, tellApp } from "../lib/android";
 import { playStream } from "../lib/streamVoice";
 import { setTalk, useTalk } from "../lib/talk";
 
@@ -47,6 +48,7 @@ export default function MorePage({ newNotes, camOn, themes, theme, onTheme, onGo
           ))}
         </div>
       </section>
+      {canWakeAlways && <AlwaysListening />}
       <VoicePicker />
       <WhenSheTalks />
       {account && (
@@ -56,8 +58,39 @@ export default function MorePage({ newNotes, camOn, themes, theme, onTheme, onGo
           <Recovery />
         </section>
       )}
+      {!inAndroidApp && <p className="dim"><a href="/get.html">{isAndroid ? "Get the Android app" : "Put Aura on your phone"}</a></p>}
       <p className="dim"><a href="/terms.html" target="_blank" rel="noreferrer">Terms</a> · <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy Policy</a></p>
     </div>
+  );
+}
+
+// 🌙 App band / phone lock ho tab bhi "Hey Aura"
+function AlwaysListening() {
+  const [on, setOn] = useState(false);
+  const [read, setRead] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    const off = onApp((e) => {
+      if (e.type === "wakeState") setOn(e.value);
+      if (e.type === "readAloud") setRead(e.value);
+      if (e.type === "error") setErr(e.value);
+    });
+    tellApp("sync", getToken() ?? "");
+    return off;
+  }, []);
+  return (
+    <section className="shelf">
+      <div className="shelf-head"><h2>When the app is closed</h2></div>
+      <div className="pills">
+        <button className={`pill ${on ? "on" : ""}`} aria-pressed={on} onClick={() => { setErr(""); tellApp(on ? "wake_off" : "wake_on"); }}>Listen for "Hey Aura": {on ? "on" : "off"}</button>
+        {on && !isLite && <button className={`pill ${read ? "on" : ""}`} aria-pressed={read} onClick={() => tellApp(read ? "read_off" : "read_on")}>Tell me new messages: {read ? "on" : "off"}</button>}
+      </div>
+      {err && <p className="pl-err" role="alert">{err}</p>}
+      <p className="dim">{on
+        ? "Works with the phone locked. Songs and screens wait in a notification: tap it to open them. After the phone restarts, open Aura once."
+        : "Aura can answer when the app is closed or the phone is locked. The microphone stays on and uses some extra battery. Until you say \"Hey Aura\", nothing leaves this phone."}</p>
+      {on && <p className="dim">If she stops hearing you, open phone Settings, Apps, Aura. Set Battery to No restrictions, and turn on Autostart if your phone has it.</p>}
+    </section>
   );
 }
 

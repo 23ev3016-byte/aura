@@ -55,7 +55,8 @@ import type { LiveState } from "./components/LiveMode";
 import type { Emotion } from "./lib/emotionModel";
 import { onTtsSpeaking, speak } from "./lib/djVoice";
 import type { Quick } from "./components/FunPanel";
-import { API, apiFetch } from "./lib/api";
+import { API, apiFetch, getToken } from "./lib/api";
+import { tellApp } from "./lib/android";
 import { startShake } from "./lib/shake";
 import type { Account } from "./components/AuthGate";
 
@@ -119,6 +120,7 @@ function App({ account, onLogout }: AppProps) {
       /* save na ho toh bhi chalega */
     }
   }, [theme]);
+  useEffect(() => tellApp("sync", getToken() ?? ""), []); // 🌙 app band ho tab bhi "Hey Aura" isi account se bole
   const [callCard, setCallCard] = useState<Contact | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null); // ✍️ WhatsApp message taiyaar
   const [ask, setAsk] = useState<AskReq | null>(null); // 📩 Messages page → chat

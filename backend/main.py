@@ -256,7 +256,7 @@ app.include_router(privacy_router)  # 🔒 apna data download / sab bhool jao  #
 
 # 🌐 Ek hi address: frontend ka build (frontend/dist) bhi yahi backend de — tunnel/deploy ke liye.
 # Pehle `npm run build:live` (frontend mein). dist na ho toh kuch nahi badalta (dev mein Vite chalta hai).
-FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+FRONTEND_DIST = Path(os.getenv("FRONTEND_DIST") or Path(__file__).resolve().parent.parent / "frontend" / "dist")
 if FRONTEND_DIST.is_dir() and os.getenv("SERVE_FRONTEND", "1") != "0":
     from fastapi.staticfiles import StaticFiles
 

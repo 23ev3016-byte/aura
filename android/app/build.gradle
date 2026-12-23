@@ -11,10 +11,17 @@ android {
         applicationId "app.aura.companion"
         minSdk 26
         targetSdk 36
-        versionCode 4
-        versionName "1.3"
+        versionCode 5
+        versionName "1.4"
         buildConfigField "String", "AURA_URL", "\"${project.property('auraUrl')}\""
     }
+    // full = WhatsApp message bhi (USB se install) · lite = link se install (notification permission nahi)
+    flavorDimensions = ["access"]
+    productFlavors {
+        full { dimension "access"; buildConfigField "boolean", "LITE", "false" }
+        lite { dimension "access"; buildConfigField "boolean", "LITE", "true" }
+    }
+    packaging { jniLibs { useLegacyPackaging true } } // chhoti download
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     signingConfigs {
@@ -27,5 +34,16 @@ android {
             }
         }
     }
-    buildTypes { release { signingConfig signingConfigs.release; minifyEnabled false } }
+    buildTypes {
+        release { signingConfig signingConfigs.release; minifyEnabled false; ndk { abiFilters "arm64-v8a", "armeabi-v7a" } }
+        debug { applicationIdSuffix ".test"; ndk { abiFilters "x86_64" } }
+    }
+    testOptions { unitTests.returnDefaultValues = true }
+}
+
+dependencies {
+    implementation "com.microsoft.onnxruntime:onnxruntime-android:1.32.0"
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
+    testImplementation "com.microsoft.onnxruntime:onnxruntime:1.17.3" // sirf laptop test: naya version Android Studio ki Java mein crash hota hai
+    testImplementation "junit:junit:4.13.2"
 }

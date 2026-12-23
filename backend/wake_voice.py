@@ -14,6 +14,7 @@ model naye data par dobara train karna (Colab, GPU) behtar rahega — ye wahan t
 
 🔒 Privacy: recordings sirf training ke dauraan memory mein; disk par sirf chhota model (numbers) + ginti.
 """
+import base64
 import io
 import pickle
 import time
@@ -215,6 +216,22 @@ async def api_train(positives: list[UploadFile] = File(...), negatives: list[Upl
     print(f"[wake] 🎯 user {u}: personal model {len(pos)}+/{len(neg)}- in {time.perf_counter() - t0:.1f}s, "
           f"pakde {pos_pass}/{len(pos)} (base {base_pass}), galat {neg_false}/{len(neg)}")
     return {"voice": status(), "base_scores": [round(s, 3) for s in base_max]}
+
+
+def weights(user_id: int) -> tuple[np.ndarray, float] | None:
+    """🌙 Phone ke andar wale "Hey Aura" ke liye: poora personal model = 1536 number + 1 (scaler bhi inhi mein mila diya)."""
+    clf = load_personal(user_id)
+    if clf is None:
+        return None
+    scale, lr = clf[-2], clf[-1]
+    w = lr.coef_[0] / scale.scale_
+    return w.astype("<f4"), float(lr.intercept_[0] - (w * scale.mean_).sum())
+
+
+@router.get("/api/wake/voice/weights")
+def api_weights():
+    got = weights(uid())
+    return {"w": base64.b64encode(got[0].tobytes()).decode(), "b": got[1]} if got else {"w": None}
 
 
 class Switch(BaseModel):

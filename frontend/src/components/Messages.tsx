@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { API, apiFetch, errorText } from "../lib/api";
-import { inAndroidApp, isAndroid, onApp, tellApp } from "../lib/android";
+import { inAndroidApp as inApp, isAndroid, isLite, onApp, tellApp } from "../lib/android";
+
+const inAndroidApp = inApp && !isLite; // Lite app notification nahi padhti
 import { takeShared, waLink } from "../lib/whatsapp";
 import type { Draft } from "../lib/whatsapp";
 import Icon from "./Icon";
@@ -128,9 +130,8 @@ export default function MessagesPage({ onAsk }: { onAsk: (text: string) => void 
           <p className="dim">Aura tells you when someone writes, and what she makes of it. Single chats only, no groups.</p>
         ) : (
           <>
-            <p className="dim">This needs the Aura app for Android. iPhones don't let apps read messages, so use paste there.</p>
-            {isAndroid && <div className="pills"><a className="pill on" href="/aura.apk" download>Get the Android app</a></div>}
-            <p className="dim">It is not on the Play Store yet, so your phone will ask before installing it.</p>
+            <p className="dim">This needs the full Aura app for Android, installed by cable for now: phones block this permission in apps downloaded from a link. iPhones don't let apps read messages, so use paste there.</p>
+            {isAndroid && !inApp && <div className="pills"><a className="pill on" href="/get.html">Get the Android app without WhatsApp</a></div>}
           </>
         )}
         {key ? (

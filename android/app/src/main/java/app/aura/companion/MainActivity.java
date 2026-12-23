@@ -39,7 +39,8 @@ import java.util.Map;
  */
 public class MainActivity extends Activity {
     private static final Uri HOME = Uri.parse(BuildConfig.AURA_URL);
-    private static final int ASK_MEDIA = 1, ASK_CALL = 2, PICK_FILE = 3;
+    private static final int ASK_MEDIA = 1, ASK_CALL = 2, PICK_FILE = 3, ASK_WAKE = 4;
+    private static java.lang.ref.WeakReference<MainActivity> now = new java.lang.ref.WeakReference<>(null);
     private WebView web;
     private PermissionRequest media;
     private ValueCallback<Uri[]> files;
@@ -47,11 +48,13 @@ public class MainActivity extends Activity {
     private View big;
     private WebChromeClient.CustomViewCallback bigDone;
     private String shared;
-    private boolean waitingForAccess, loaded, playing, stopped;
+    private String event; // notification se laaya kaam, page taiyaar hote hi
+    private boolean pageReady, waitingForAccess, loaded, playing, stopped;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        now = new java.lang.ref.WeakReference<>(this);
         web = new WebView(this);
         web.setBackgroundColor(getColor(R.color.bg));
         web.setOnApplyWindowInsetsListener((v, in) -> { // status bar / keyboard ke neeche na chhupe
@@ -70,7 +73,7 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false); // Aura khud bol sake
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        s.setUserAgentString(s.getUserAgentString() + " AuraAndroid/" + BuildConfig.VERSION_NAME);
+        s.setUserAgentString(s.getUserAgentString() + " AuraAndroid/" + BuildConfig.VERSION_NAME + (BuildConfig.LITE ? " AuraLite" : ""));
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         web.setWebViewClient(new Client());
         web.setWebChromeClient(new Chrome());
@@ -103,6 +106,49 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** WakeService se page tak (app khuli na ho toh kuch nahi). */
+    static void send(String type, Object value) {
+        MainActivity a = now.get();
+        if (a != null) a.runOnUiThread(() -> { if (a.loaded) a.tell(type, value); });
+    }
+
+    // ---------- 🌙 "Hey Aura" app band ho tab bhi ----------
+
+    private void askWake() {
+        new AlertDialog.Builder(this)
+                .setTitle("Listen for \"Hey Aura\" all the time?")
+                .setMessage("The microphone stays on even when Aura is closed or the phone is locked, and Android shows its green dot. "
+                        + "Until you say \"Hey Aura\", the sound is checked only on this phone and thrown away. After that, your talk goes to "
+                        + "Aura's server and Google Gemini, like a normal chat.\n\nIt uses some extra battery. Turn it off any time from the notification.")
+                .setPositiveButton("Turn on", (d, w) -> {
+                    List<String> need = new ArrayList<>();
+                    need.add(Manifest.permission.RECORD_AUDIO);
+                    if (android.os.Build.VERSION.SDK_INT >= 33) need.add(Manifest.permission.POST_NOTIFICATIONS);
+                    need.removeIf(p -> checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED);
+                    if (need.isEmpty()) wakeOn();
+                    else requestPermissions(need.toArray(new String[0]), ASK_WAKE);
+                })
+                .setNegativeButton("Not now", (d, w) -> tell("wakeState", false))
+                .setOnCancelListener(d -> tell("wakeState", false)).show();
+    }
+
+    private void wakeOn() {
+        boolean ok = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        WakeService.prefs(this).edit().putBoolean("wake", ok).apply();
+        if (ok) WakeService.start(this);
+        else tell("error", "The microphone is blocked. Allow it for Aura in phone settings.");
+        tell("wakeState", ok);
+    }
+
+    private void tellEvent() {
+        if (event == null || !pageReady) return;
+        try {
+            tell("live", new JSONObject(event));
+        } catch (org.json.JSONException ignored) {
+        }
+        event = null;
+    }
+
     private void tellStatus() {
         tell("messages", !MessageListener.prefs(this).getString("key", "").isEmpty() && listening());
     }
@@ -124,6 +170,39 @@ public class MainActivity extends Activity {
             case "paused":
                 playing = "playing".equals(u.getHost());
                 if (android.os.Build.VERSION.SDK_INT >= 31) setPictureInPictureParams(pip().setAutoEnterEnabled(playing).build());
+                break;
+            case "sync": // app khuli: login chaabi (WakeService ke liye) aur haal
+                String t = u.getQueryParameter("token");
+                WakeService.prefs(this).edit().putString("token", t == null ? "" : t).apply();
+                pageReady = true;
+                tell("wakeState", WakeService.enabled(this));
+                tell("readAloud", WakeService.prefs(this).getBoolean("readAloud", false));
+                tellEvent();
+                break;
+            case "wake_on":
+                askWake();
+                break;
+            case "wake_off":
+                WakeService.off(this);
+                break;
+            case "read_on":
+            case "read_off":
+                boolean read = "read_on".equals(u.getHost());
+                WakeService.prefs(this).edit().putBoolean("readAloud", read).apply();
+                tell("readAloud", read);
+                break;
+            case "live_on": // page khud sun raha
+            case "live_talk": // page par baat chal rahi (app peeche jaaye tab bhi poori ho)
+            case "live_off":
+                WakeService.webOn = !"live_off".equals(u.getHost());
+                WakeService.webTalk = "live_talk".equals(u.getHost());
+                break;
+            case "wake_reload":
+                WakeService.reload = true;
+                break;
+            case "signout": // log out → is phone par kuch na bache
+                WakeService.off(this);
+                WakeService.prefs(this).edit().remove("token").remove("key").remove("readAloud").remove("event").apply();
                 break;
             case "ready": // page khula: haal batao, aur share kiya hua text do
                 tellStatus();
@@ -167,6 +246,8 @@ public class MainActivity extends Activity {
     protected void onStop() {
         super.onStop();
         stopped = true;
+        WakeService.appFront = false;
+        if (WakeService.me != null) tell("background", true); // page apna mic chhode, ab WakeService sunega
         if (isInPictureInPictureMode()) tell("pipclosed", true); // screen lock
     }
 
@@ -174,6 +255,9 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         stopped = false;
+        WakeService.appFront = true;
+        WakeService.start(this);
+        tell("background", false);
     }
 
     private void explainAccess() {
@@ -204,6 +288,11 @@ public class MainActivity extends Activity {
     }
 
     private void takeShared(Intent i) {
+        if (i != null && i.getBooleanExtra("event", false)) { // kaam prefs se lo, intent se nahi: doosri app nakli kaam na bhej sake
+            event = WakeService.prefs(this).getString("event", null);
+            WakeService.prefs(this).edit().remove("event").apply();
+            i.removeExtra("event");
+        }
         if (i != null && Intent.ACTION_SEND.equals(i.getAction())) {
             String t = i.getStringExtra(Intent.EXTRA_TEXT);
             shared = t == null ? null : t.substring(0, Math.min(1500, t.length()));
@@ -214,6 +303,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         takeShared(i);
+        tellEvent();
         if (loaded) showShared();
     }
 
@@ -243,6 +333,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] results) {
         if (code == ASK_CALL) call();
+        if (code == ASK_WAKE) wakeOn();
         if (code == ASK_MEDIA && media != null) {
             grantMedia(media);
             media = null;
@@ -289,6 +380,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        WakeService.webOn = WakeService.webTalk = WakeService.appFront = false;
         web.destroy();
         super.onDestroy();
     }
@@ -296,7 +388,8 @@ public class MainActivity extends Activity {
     private class Client extends WebViewClient {
         @Override
         public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
-            loaded = false;
+            loaded = pageReady = false;
+            WakeService.webOn = WakeService.webTalk = false;
         }
 
         @Override

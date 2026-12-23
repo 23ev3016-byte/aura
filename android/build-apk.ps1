@@ -10,5 +10,6 @@ $gradle = Get-ChildItem "$env:USERPROFILE\.gradle\wrapper\dists\gradle-9*" -Recu
 if (-not $gradle) { throw "Gradle 9 nahi mila. Android Studio mein android\ folder ek baar kholo." }
 & $gradle.FullName -p $PSScriptRoot assembleRelease --console=plain -q
 if ($LASTEXITCODE -ne 0) { throw "APK nahi bani" }
-Copy-Item "$PSScriptRoot\app\build\outputs\apk\release\app-release.apk" "$PSScriptRoot\..\frontend\public\aura.apk" -Force
-Write-Host "✅ frontend\public\aura.apk taiyaar. Ab start-live.ps1 chalao."
+Copy-Item "$PSScriptRoot\app\build\outputs\apk\full\release\app-full-release.apk" "$PSScriptRoot\..\frontend\public\aura.apk" -Force
+Copy-Item "$PSScriptRoot\app\build\outputs\apk\lite\release\app-lite-release.apk" "$PSScriptRoot\..\frontend\public\aura-lite.apk" -Force
+Write-Host "✅ aura.apk (WhatsApp ke saath, USB) aur aura-lite.apk (link se) taiyaar. Ab start-live.ps1 chalao."
