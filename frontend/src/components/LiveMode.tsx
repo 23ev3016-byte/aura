@@ -9,7 +9,7 @@ import type { GreetMood } from "../lib/companion";
 import { setMuted } from "../lib/mute";
 import { isMusicOn } from "../lib/nowPlaying";
 import { WakeClient } from "../lib/wakeClient";
-import { onApp, tellApp } from "../lib/android";
+import { onApp, tellApp, tellMode } from "../lib/android";
 import HelplineCard from "./HelplineCard";
 import type { Song } from "./MusicPlayer";
 import type { Contact } from "./HomePanel";
@@ -168,7 +168,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     modeRef.current = m;
     setModeUI(m);
     onModeRef.current?.(m);
-    tellApp(m === "off" ? "live_off" : m === "sleeping" ? "live_on" : "live_talk");
+    tellMode(m === "off" ? "live_off" : m === "sleeping" ? "live_on" : "live_talk");
   }
 
   // Volume state badlo (same state dobara nahi bhejna)

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { API, apiFetch, withToken } from "../lib/api";
+import { holdMic } from "../lib/android";
 import VoiceConsent from "./VoiceConsent";
 import type { ConsentPerson } from "./VoiceConsent";
 
@@ -92,6 +93,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
       recRef.current?.stop();
       return;
     }
+    const release = await holdMic();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const rec = new MediaRecorder(stream);
@@ -99,6 +101,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
       rec.ondataavailable = (ev) => chunksRef.current.push(ev.data);
       rec.onstop = () => {
         stream.getTracks().forEach((t) => t.stop());
+        release();
         setFile(new Blob(chunksRef.current, { type: "audio/webm" }));
         setFileName("recording.webm");
         setRecording(false);
@@ -107,6 +110,7 @@ export default function VoiceNotes({ people }: { people: string[] }) {
       rec.start();
       setRecording(true);
     } catch (e) {
+      release();
       setMsg("❌ No mic: " + (e instanceof Error ? e.message : String(e)));
     }
   }

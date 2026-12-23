@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import type { Song } from "./MusicPlayer";
 import { API, apiFetch, errorText } from "../lib/api";
+import { holdMic } from "../lib/android";
 import { closeMic, openMic } from "../lib/mic";
 import { quietMusic } from "../lib/talk";
 import { encodeWav, peak, recordPcm } from "../lib/wavRecorder";
@@ -36,7 +37,9 @@ export default function SingSheet({ onClose, onPlay, onSearch }: Props) {
     const t0 = Date.now();
     const timer = window.setInterval(() => setSec(Math.min(MAX_SEC, Math.floor((Date.now() - t0) / 1000))), 250);
     (async () => {
+      const release = await holdMic();
       try {
+        if (off) return;
         const mic = await openMic();
         held = true;
         if (off) return;
@@ -61,6 +64,7 @@ export default function SingSheet({ onClose, onPlay, onSearch }: Props) {
       } finally {
         window.clearInterval(timer);
         if (held) closeMic();
+        release();
         if (!off) {
           micFree();
           setState("done");

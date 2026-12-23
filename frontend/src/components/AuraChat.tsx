@@ -9,6 +9,7 @@ import type { AppAction, ScreenReq } from "../lib/pages";
 import type { Draft } from "../lib/whatsapp";
 import type { JourneyPlan } from "../lib/journey";
 import { API, apiFetch, errorText } from "../lib/api";
+import { holdMic } from "../lib/android";
 
 
 export type ChatResult = {
@@ -107,6 +108,7 @@ export default function AuraChat({ ask, faceMood, onResult }: Props) {
       recRef.current?.stop();
       return;
     }
+    const release = await holdMic();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const rec = new MediaRecorder(stream);
@@ -116,6 +118,7 @@ export default function AuraChat({ ask, faceMood, onResult }: Props) {
       };
       rec.onstop = async () => {
         stream.getTracks().forEach((tr) => tr.stop());
+        release();
         setRecording(false);
         const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
         const form = new FormData();
@@ -136,6 +139,7 @@ export default function AuraChat({ ask, faceMood, onResult }: Props) {
       rec.start();
       setRecording(true);
     } catch {
+      release();
       addMsg({ from: "aura", text: "❌ Mic permission denied" });
     }
   }

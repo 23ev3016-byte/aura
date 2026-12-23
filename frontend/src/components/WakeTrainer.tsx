@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { API, apiFetch } from "../lib/api";
+import { holdMic } from "../lib/android";
+import { closeMic, openMic } from "../lib/mic";
 import { recordWav } from "../lib/wavRecorder";
 
 // 🎯 "Hey Aura" ko apni aawaz / lehja sikhao: 8 baar "Hey Aura" + 4 normal baatein → laptop par chhota personal model
@@ -65,10 +67,14 @@ export default function WakeTrainer() {
     setRecording(true);
     setMsg(null);
     busyMic(true);
+    const release = await holdMic();
+    let held = false;
     try {
-      const { wav, peak } = await recordWav(kind === "pos" ? POS_SEC : NEG_SEC, setLevel);
+      const mic = await openMic();
+      held = true;
+      const { wav, peak } = await recordWav(kind === "pos" ? POS_SEC : NEG_SEC, setLevel, mic);
       if (peak < 0.02) {
-        setMsg("🔇 Didn't hear anything. Speak closer to the mic and retry.");
+        setMsg("🔇 Too quiet, so this one isn't counted. Come closer to the mic and try again.");
         return;
       }
       if (kind === "pos") {
@@ -84,6 +90,8 @@ export default function WakeTrainer() {
       const m = e instanceof Error ? e.message : String(e);
       setMsg(/denied|NotAllowed|permission/i.test(m) ? "🚫 Mic permission denied" : "❌ " + m);
     } finally {
+      if (held) closeMic();
+      release();
       setRecording(false);
       setLevel(0);
       busyMic(false);
@@ -163,7 +171,7 @@ export default function WakeTrainer() {
           {step === "pos" && (
             <div>
               <p style={{ margin: "4px 0" }}>
-                <b>{pos.length + 1}/{POS_COUNT}:</b> tap and say <b>"Hey Aura"</b>
+                <b>{pos.length} of {POS_COUNT} saved.</b> Tap Record, then say <b>"Hey Aura"</b> once
                 {pos.length >= 3 && <span style={{ opacity: 0.7 }}> (vary it: soft, fast, far)</span>}
               </p>
               <button disabled={recording} onClick={() => record("pos")} style={{ ...btn, background: recording ? "#ef4444" : "var(--accent)", color: "#111" }}>
@@ -175,7 +183,7 @@ export default function WakeTrainer() {
           {step === "neg" && (
             <div>
               <p style={{ margin: "4px 0" }}>
-                <b>{neg.length + 1}/{NEG_LINES.length}:</b> read this line (5 s): <br />
+                <b>{neg.length} of {NEG_LINES.length} lines saved.</b> Tap Record and read this (5 s): <br />
                 <i>"{NEG_LINES[neg.length]}"</i>
               </p>
               <button disabled={recording} onClick={() => record("neg")} style={{ ...btn, background: recording ? "#ef4444" : "var(--accent)", color: "#111" }}>

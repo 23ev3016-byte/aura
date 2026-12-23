@@ -1,3 +1,5 @@
+import { holdMic } from "./android";
+
 // 🎙️ Mic → 16 kHz mono 16-bit WAV (wake word training ke liye; backend yahi format maangta hai)
 
 export function encodeWav(pcm: Int16Array, rate = 16000): Blob {
@@ -29,14 +31,15 @@ export function peak(pcm: Int16Array): number {
 }
 
 /** `seconds` tak record → WAV. onLevel se live aawaz ka meter. */
-export async function recordWav(seconds: number, onLevel?: (l: number) => void): Promise<{ wav: Blob; peak: number }> {
-  const pcm = await recordPcm(seconds, onLevel);
+export async function recordWav(seconds: number, onLevel?: (l: number) => void, stream?: MediaStream): Promise<{ wav: Blob; peak: number }> {
+  const pcm = await recordPcm(seconds, onLevel, false, { stream });
   return { wav: encodeWav(pcm), peak: peak(pcm) };
 }
 
 /** `seconds` tak 16 kHz mono PCM. music=true → echo/noise filter band (ye filter gaane ko bigaad dete hain). */
 export async function recordPcm(seconds: number, onLevel?: (l: number) => void, music = false,
   opt: { stream?: MediaStream; stop?: AbortSignal } = {}): Promise<Int16Array> { // stream = saanjha mic (hum band nahi karte), stop = pehle rok do
+  const release = await holdMic();
   const ctx = new AudioContext({ sampleRate: 16000 });
   let stream: MediaStream | null = null;
   try {
@@ -73,5 +76,6 @@ export async function recordPcm(seconds: number, onLevel?: (l: number) => void, 
   } finally {
     if (!opt.stream) stream?.getTracks().forEach((t) => t.stop());
     ctx.close().catch(() => {});
+    release();
   }
 }

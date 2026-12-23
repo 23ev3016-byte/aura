@@ -25,6 +25,40 @@ export function tellApp(cmd: Cmd, value?: string) {
   if (queue.length === 1) flush();
 }
 
+// 🎤 Phone ki "Hey Aura" service mic pakde ho toh page ko sirf chuppi milti hai (Xiaomi par dekha: recording "mute").
+// Isliye page record kare tab tak service se mic chhudwao, phir pehle wali haalat wapas.
+const SETTLE_MS = 400; // service ko mic chhodne ka waqt
+const BACK_MS = 1500; // ek ke baad ek recording mein mic baar baar na badle
+let pageState: "live_on" | "live_talk" | "live_off" = "live_off";
+let holds = 0;
+let back: ReturnType<typeof setTimeout> | undefined;
+
+export function tellMode(m: typeof pageState) {
+  pageState = m;
+  if (!holds && !back) tellApp(m);
+}
+
+/** Record karne se pehle. Jo milega use record ke baad bulao. */
+export async function holdMic(): Promise<() => void> {
+  if (!inAndroidApp) return () => {};
+  const held = holds > 0 || back !== undefined;
+  clearTimeout(back);
+  back = undefined;
+  holds++;
+  if (!held) tellApp("live_talk");
+  await new Promise((r) => setTimeout(r, held ? 0 : SETTLE_MS));
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    if (--holds) return;
+    back = setTimeout(() => {
+      back = undefined;
+      tellApp(pageState);
+    }, BACK_MS);
+  };
+}
+
 export function onApp(cb: (e: AppEvent) => void): () => void {
   const h = (e: Event) => cb((e as CustomEvent<AppEvent>).detail);
   window.addEventListener("aura-android", h);
