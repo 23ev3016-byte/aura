@@ -15,3 +15,12 @@ for _k in ("ACCESS_CODE", "PUBLIC_SIGNUP", "SIGNUP_PER_IP", "MAX_USERS", "SARVAM
     os.environ[_k] = ""
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+# ⚠️ Files bhi alag: pehle ek test ne asli data/wake/u1.pkl (owner ki sikhayi "Hey Aura" aawaz) mita di thi
+import voicenotes  # noqa: E402
+import wake_voice  # noqa: E402
+
+wake_voice.WAKE_DIR = _tmp / "wake"
+voicenotes.VOICE_DIR = _tmp / "voice"
+for _d in (wake_voice.WAKE_DIR, voicenotes.VOICE_DIR):
+    _d.mkdir()
