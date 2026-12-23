@@ -202,7 +202,7 @@ public class MainActivity extends Activity {
                 break;
             case "signout": // log out → is phone par kuch na bache
                 WakeService.off(this);
-                WakeService.prefs(this).edit().remove("token").remove("key").remove("readAloud").remove("event").apply();
+                WakeService.prefs(this).edit().remove("token").remove("key").remove("readAloud").remove("event").remove("voice").apply();
                 break;
             case "ready": // page khula: haal batao, aur share kiya hua text do
                 tellStatus();

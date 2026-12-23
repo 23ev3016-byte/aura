@@ -201,7 +201,12 @@ public class WakeService extends Service {
             while (!quit) {
                 if (reload) {
                     reload = false;
-                    ear.personal(null, 0);
+                    voiceDue = true;
+                    if (voiceNext != Long.MAX_VALUE) voiceNext = 0;
+                }
+                if (voiceDue && System.currentTimeMillis() >= voiceNext) fetchPersonal();
+                if (voiceNew) {
+                    voiceNew = false;
                     loadPersonal(ear);
                 }
                 LiveCall c = call;
@@ -268,18 +273,50 @@ public class WakeService extends Service {
         }
     }
 
-    /** 🎯 User ne website par apni aawaz sikhayi ho → wahi parchi yahan bhi. */
+    // 🎯 User ki apni aawaz ka model (sirf number). Phone par bhi rakha hai: laptop / internet band ho tab bhi pehchaan chale.
+    private volatile boolean voiceDue = true, voiceNew;
+    private volatile long voiceNext;
+    private int voiceFails;
+
+    /** Phone par rakha model lagao (na ho toh sirf aam model). */
     private void loadPersonal(WakeDetector ear) {
+        ear.personal(null, 0);
+        String saved = prefs(this).getString("voice", "");
+        if (saved.isEmpty()) return;
         try {
-            JSONObject j = new JSONObject(get("/api/wake/voice/weights"));
-            if (j.isNull("w")) return;
+            JSONObject j = new JSONObject(saved);
             ByteBuffer b = ByteBuffer.wrap(Base64.decode(j.getString("w"), Base64.DEFAULT)).order(ByteOrder.LITTLE_ENDIAN);
             float[] w = new float[b.remaining() / 4];
             b.asFloatBuffer().get(w);
             ear.personal(w, (float) j.getDouble("b"));
-        } catch (Exception e) {
+            Log.i("Aura", "personal voice on");
+        } catch (org.json.JSONException | IllegalArgumentException e) {
             Log.w("Aura", "personal: " + e.getClass().getSimpleName());
+            prefs(this).edit().remove("voice").apply();
         }
+    }
+
+    /** Server se naya model, alag thread par (sunna na ruke). Na mile toh baad mein phir: 30 sec, 1 min, 2 min ... 15 min. */
+    private void fetchPersonal() {
+        voiceDue = false;
+        voiceNext = Long.MAX_VALUE; // ek waqt par ek hi
+        new Thread(() -> {
+            try {
+                String token = prefs(this).getString("token", "");
+                String got = get("/api/wake/voice/weights");
+                String fresh = new JSONObject(got).isNull("w") ? "" : got; // mitaya / off kiya → phone se bhi hatao
+                if (token.equals(prefs(this).getString("token", "")) && !fresh.equals(prefs(this).getString("voice", ""))) { // beech mein log out toh nahi hua
+                    prefs(this).edit().putString("voice", fresh).apply();
+                    voiceNew = true;
+                }
+                voiceFails = 0;
+                voiceNext = 0;
+            } catch (Exception e) {
+                Log.w("Aura", "personal: " + e.getClass().getSimpleName());
+                voiceDue = true;
+                voiceNext = System.currentTimeMillis() + Math.min(900_000L, 30_000L << Math.min(voiceFails++, 5));
+            }
+        }, "aura-voice").start();
     }
 
     private String get(String path) throws java.io.IOException {
