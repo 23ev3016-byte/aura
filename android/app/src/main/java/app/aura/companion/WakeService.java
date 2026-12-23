@@ -195,6 +195,9 @@ public class WakeService extends Service {
         try (WakeDetector ear = new WakeDetector(asset("mel.onnx"), asset("embed.onnx"), asset("hey_aura.onnx"))) {
             loadPersonal(ear);
             SoundGate gate = new SoundGate();
+            double level = 0;
+            float base = 0, own = 0;
+            long loggedAt = 0;
             while (!quit) {
                 if (reload) {
                     reload = false;
@@ -239,8 +242,18 @@ public class WakeService extends Service {
                     }
                     continue;
                 }
+                if (System.currentTimeMillis() - loggedAt > 3000) { // sirf number, aawaz nahi
+                    Log.i("Aura", String.format(java.util.Locale.ROOT, "wake level %.0f score %.2f own %.2f", level, base, own));
+                    loggedAt = System.currentTimeMillis();
+                    level = 0;
+                    base = own = 0;
+                }
+                level = Math.max(level, SoundGate.level(pcm));
                 for (short[] part : gate.pass(pcm)) {
-                    if (!ear.heard(part)) continue;
+                    boolean yes = ear.heard(part);
+                    base = Math.max(base, ear.base);
+                    own = Math.max(own, ear.own);
+                    if (!yes) continue;
                     ear.reset();
                     onWake();
                     break;

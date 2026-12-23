@@ -28,6 +28,7 @@ final class WakeDetector implements AutoCloseable {
     private float[] weights; // 🎯 user ki apni aawaz (backend/wake_voice.py)
     private float bias;
     private int run;
+    float base, own; // aakhri score (jaanch ke liye)
 
     WakeDetector(byte[] melModel, byte[] embedModel, byte[] wakeModel) throws OrtException {
         OrtSession.SessionOptions o = new OrtSession.SessionOptions();
@@ -88,11 +89,13 @@ final class WakeDetector implements AutoCloseable {
 
     /** true = "Hey Aura" suna. */
     boolean heard(short[] pcm) throws OrtException {
-        float base = score(pcm);
+        base = score(pcm);
+        own = 0;
         if (weights != null) {
             double z = bias;
             for (int i = 0; i < feats.length; i++) z += weights[i] * feats[i];
-            run = 1 / (1 + Math.exp(-z)) >= PERSONAL ? run + 1 : 0;
+            own = (float) (1 / (1 + Math.exp(-z)));
+            run = own >= PERSONAL ? run + 1 : 0;
         }
         return base >= THRESHOLD || run >= 2;
     }
