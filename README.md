@@ -12,7 +12,7 @@
 ![ONNX](https://img.shields.io/badge/ONNX_Runtime-005CED?style=flat-square&logo=onnx&logoColor=white)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-0097A7?style=flat-square&logo=google&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-251_pytest_%2B_76_vitest-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-253_pytest_%2B_76_vitest-brightgreen?style=flat-square)
 
 ---
 
@@ -98,7 +98,7 @@ Music apps make you search. Aura just *notices*. Say "Hey Aura, I'm tired", or d
 | AI services | Gemini Live, Gemini (chat, vision, TTS, embeddings), Sarvam AI TTS, Groq Whisper, faster-whisper, openWakeWord |
 | Data | SQLite (per-user facts, sessions, plays, contacts, notes) + FTS5 |
 | APIs | YouTube Data API v3, Open-Meteo, Google News RSS, Wikipedia |
-| Testing | pytest (251), vitest (76), puppeteer layout checks |
+| Testing | pytest (253), vitest (76), puppeteer layout checks |
 
 ---
 
@@ -129,7 +129,7 @@ aura/
 - [x] Own music-mood model, mood journey, party mode, mood graph
 - [x] Mobile-friendly PWA, multi-user, public signup with limits
 - [ ] Test on many real phones and real people
-- [ ] Permanent public hosting (today: laptop + Cloudflare tunnel)
+- [x] Permanent public hosting (AWS server in Mumbai)
 - [ ] Streaming chat replies
 
 ## 👨‍💻 Author
@@ -164,7 +164,18 @@ Open http://localhost:5173 and allow the camera and microphone.
 
 To point the frontend at another backend address, copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_API_URL`. Also add the frontend's address to `ALLOWED_ORIGINS` in `backend/.env`.
 
-## Go live (phone + laptop, one HTTPS link)
+## Go live on a cloud server
+
+Aura runs on a small Ubuntu 24.04 server (AWS `t4g.small`, 2 GB RAM): systemd keeps the backend running, and Caddy gets the HTTPS certificate.
+
+1. Open ports 80 and 443 to everyone, and 22 (SSH) only to your own IP. Point a domain at the server.
+2. On the server: `sudo bash setup-server.sh aura.example.com` (from `deploy/`).
+3. Copy `backend/.env` to `/opt/aura/backend/.env` over SSH (owner `aura`, mode 600). Copy openWakeWord's `embedding_model.onnx`, `melspectrogram.onnx` and `silero_vad.onnx` into its `resources/models` folder in the venv: the package does not include them.
+4. From the laptop, now and after every change: `git push`, then `powershell -ExecutionPolicy Bypass -File deploy\push.ps1`.
+
+Logs: `sudo journalctl -u aura -f`. The daily database backup is on the same server, so also keep a copy somewhere else.
+
+## Go live from a laptop (phone + laptop, one HTTPS link)
 
 Aura can be opened from any phone or laptop through a free Cloudflare quick tunnel. The app and all data stay on your laptop; the tunnel only carries the traffic, over HTTPS (needed for the mic and camera on phones).
 
