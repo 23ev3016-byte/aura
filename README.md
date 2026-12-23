@@ -12,7 +12,7 @@
 ![ONNX](https://img.shields.io/badge/ONNX_Runtime-005CED?style=flat-square&logo=onnx&logoColor=white)
 ![MediaPipe](https://img.shields.io/badge/MediaPipe-0097A7?style=flat-square&logo=google&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-5A0FC8?style=flat-square&logo=pwa&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-228_pytest_%2B_68_vitest-brightgreen?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-251_pytest_%2B_73_vitest-brightgreen?style=flat-square)
 
 ---
 
@@ -186,13 +186,16 @@ powershell -ExecutionPolicy Bypass -File restart-backend.ps1 # backend only (aft
 - The backend serves the built frontend itself (`npm run build:live`), so there is one address and no CORS setup.
 - Honest limits: the link works only while the laptop is on and awake, and it changes every time the script starts. A fixed address needs a Cloudflare account (named tunnel) or a cloud host.
 
-## Android app (WhatsApp messages, one-tap calls)
+## Android app ("Hey Aura" when closed, WhatsApp messages, one-tap calls)
 
 `android/` is a small native app: Aura's web page plus what a web page can't do. It hears WhatsApp notifications (single chats only, after you allow it), places calls, and receives Share.
 
-- Build: `powershell -ExecutionPolicy Bypass -File android\build-apk.ps1` (needs Android Studio). It puts `aura.apk` on your link: `<your link>/aura.apk`.
+- Build: `powershell -ExecutionPolicy Bypass -File android\build-apk.ps1` (needs Android Studio). It makes two versions with the same key: **full** (`/aura.apk`) reads WhatsApp notifications, **lite** (`/aura-lite.apk`) does not. Share `<your link>/get.html`: it has the lite download and iPhone steps.
 - Install: in India, Play Protect blocks this APK from a browser (it reads notifications). Use USB instead: turn on USB debugging, then `adb install -r frontend/public/aura.apk`. Elsewhere, open the link on the phone, allow the install, open Aura, then More → Messages → **Connect WhatsApp**. If the switch is greyed out: Settings → Apps → Aura → ⋮ → **Allow restricted settings**.
 - The address is `auraUrl` in `android/gradle.properties`. Raise `versionCode` in `android/app/build.gradle` for every new version.
+- **"Hey Aura" with the app closed or the phone locked:** More → **Listen for "Hey Aura"** (off by default). The wake word runs on the phone (openWakeWord models with ONNX Runtime, `WakeDetector.java`), so no sound leaves it until the name is heard. Then `LiveCall.java` talks to `/ws/live?bg=1`. Songs, drafts and screens wait in a notification, because Android does not let a closed app open them. After a phone restart Android needs one tap to turn the microphone back on. Anyone near the phone can wake her, even when it is locked.
+- **Tell me new messages** (same place, full version): she reads new WhatsApp messages aloud with the app closed. Not at night, not when the phone is silent or in Do Not Disturb, at most once a minute.
+- Detector test against the Python scores: `WAKE_WAVS=<folder with wavs and expect.txt> gradle testFullDebugUnitTest`.
 - **Back up `android/keystore/`** (never in git). Without that key, phones refuse the update.
 - Manual test: a WhatsApp message shows a banner within a minute; an OTP message does not; Disconnect stops it.
 
@@ -381,6 +384,16 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] "Puneet ko likh do ki..." → a card; Open in WhatsApp opens the chat with the text, and nothing is sent until you press send.
 - [ ] Ask about a specific incident: a real answer with source names.
 - [ ] 🎤 question in chat: the reply is in the same voice as Aura Live.
+
+## Manual test checklist (Hey Aura when the app is closed)
+
+- [ ] More → Listen for "Hey Aura" → Turn on. A quiet notification stays on top.
+- [ ] Lock the phone, say "Hey Aura", wait for the beep, ask something: she answers.
+- [ ] "Kesariya bajao" with the phone locked → a notification; tap it and the song plays in Aura.
+- [ ] "Mummy ko call karo" → the call starts after a few seconds. **Stop** in the notification cancels it.
+- [ ] Swipe Aura away from recent apps: "Hey Aura" still works. (Xiaomi: Battery → No restrictions, Autostart on.)
+- [ ] Turn off in the notification: the green microphone dot goes away.
+- [ ] Leave it on for a day and note the battery use and how often she wakes by mistake.
 
 ## Manual test checklist (sing to find, taste, quiet Aura)
 - [ ] Home → 🎤 next to search → sing a line of a song you know → right song plays in a few seconds.

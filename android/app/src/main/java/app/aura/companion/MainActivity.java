@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
                 .setTitle("Listen for \"Hey Aura\" all the time?")
                 .setMessage("The microphone stays on even when Aura is closed or the phone is locked, and Android shows its green dot. "
                         + "Until you say \"Hey Aura\", the sound is checked only on this phone and thrown away. After that, your talk goes to "
-                        + "Aura's server and Google Gemini, like a normal chat.\n\nIt uses some extra battery. Turn it off any time from the notification.")
+                        + "Aura's server and Google Gemini, like a normal chat.\n\nAnyone near the phone can wake her, even when it is locked. It uses some extra battery. Turn it off any time from the notification.")
                 .setPositiveButton("Turn on", (d, w) -> {
                     List<String> need = new ArrayList<>();
                     need.add(Manifest.permission.RECORD_AUDIO);

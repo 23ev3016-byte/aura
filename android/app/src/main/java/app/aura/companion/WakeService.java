@@ -42,7 +42,7 @@ import java.nio.ByteOrder;
  * Gaana, screen jaisi cheezein bina app ke nahi chalti → notification, dabao toh app wahi kaam kare.
  */
 public class WakeService extends Service {
-    private static final int ID = 1, ASK = 2;
+    private static final int ID = 1, ASK = 2, REMIND = 4;
     private static final String LISTEN = "listening", EVENTS = "events";
     static volatile WakeService me;
     static volatile boolean appFront, webOn, webTalk, reload; // app saamne · page sun raha · page par baat chal rahi · nayi aawaz sikhayi
@@ -122,6 +122,7 @@ public class WakeService extends Service {
         }
         if (me == null) {
             me = this;
+            getSystemService(NotificationManager.class).cancel(REMIND);
             lock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aura:wake");
             lock.acquire();
             new Thread(this::listen, "aura-wake").start();
@@ -143,7 +144,7 @@ public class WakeService extends Service {
     /** Phone restart ke baad: Android mic khud shuru nahi karne deta, isliye ek tap maango. */
     static void wakeMeUp(Context c) {
         channels(c);
-        c.getSystemService(NotificationManager.class).notify(ASK, card(c, "Tap so I can hear \"Hey Aura\" again", "Android needs one tap to turn the microphone back on.", openApp(c, null)).build());
+        c.getSystemService(NotificationManager.class).notify(REMIND, card(c, "Tap so I can hear \"Hey Aura\" again", "Android needs one tap to turn the microphone back on.", openApp(c, null)).build());
     }
 
     // ---------- 🎤 Sunna ----------
@@ -207,6 +208,7 @@ public class WakeService extends Service {
                         && mode != AudioManager.MODE_IN_COMMUNICATION;
                 if (c != null && phoneCall) {
                     c.end();
+                    contact = null;
                     call = null;
                     continue;
                 }
@@ -308,21 +310,22 @@ public class WakeService extends Service {
     }
 
     private void talk(String query) {
+        contact = null;
         call = new LiveCall(this, BuildConfig.AURA_URL, query, prefs(this).getString("token", ""), this::onEvent);
         show("Listening to you", true);
     }
 
     private boolean tick(LiveCall c, short[] pcm) {
         JSONObject who = contact;
-        if (who != null && !c.speaking() && System.currentTimeMillis() - contactAt > 3500) { // beech mein "Stop" daba sakte ho
-            contact = null;
-            c.end();
-            call = null;
+        boolean now = who != null && !c.speaking() && System.currentTimeMillis() - contactAt > 3500; // beech mein "Stop" daba sakte ho
+        if (!now && c.mic(pcm)) return true;
+        c.end();
+        call = null;
+        who = contact; // "Stop" dabaya toh khaali; agli baatcheet tak kabhi nahi bachta
+        contact = null;
+        if (who != null) {
             dial(who);
-        } else if (c.mic(pcm)) {
-            return true;
         } else {
-            call = null;
             if (!c.connected()) {
                 beep(ToneGenerator.TONE_PROP_NACK);
                 show("Couldn't reach Aura. Check the internet", false);
@@ -334,6 +337,7 @@ public class WakeService extends Service {
     }
 
     private void onEvent(JSONObject e) {
+        if (BuildConfig.DEBUG) Log.d("Aura", "event " + e.optString("type"));
         switch (e.optString("type")) {
             case "call_suggest":
                 contact = e.optJSONObject("contact");
@@ -372,6 +376,7 @@ public class WakeService extends Service {
     }
 
     private void dial(JSONObject who) {
+        Log.i("Aura", "placing a call"); // naam / number log mein nahi
         Uri tel = Uri.fromParts("tel", who.optString("phone"), null);
         if (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
             try {

@@ -88,7 +88,7 @@ function AlwaysListening() {
       {err && <p className="pl-err" role="alert">{err}</p>}
       <p className="dim">{on
         ? "Works with the phone locked. Songs and screens wait in a notification: tap it to open them. After the phone restarts, open Aura once."
-        : "Aura can answer when the app is closed or the phone is locked. The microphone stays on and uses some extra battery. Until you say \"Hey Aura\", nothing leaves this phone."}</p>
+        : "Aura can answer when the app is closed or the phone is locked. The microphone stays on and uses some extra battery. Until you say \"Hey Aura\", nothing leaves this phone. Anyone near it can wake her, even when it is locked."}</p>
       {on && <p className="dim">If she stops hearing you, open phone Settings, Apps, Aura. Set Battery to No restrictions, and turn on Autostart if your phone has it.</p>}
     </section>
   );

@@ -134,10 +134,10 @@ final class LiveCall extends WebSocketListener {
     public void onMessage(WebSocket w, String s) {
         try {
             JSONObject e = new JSONObject(s);
+            lastAt = System.currentTimeMillis();
             switch (e.optString("type")) {
                 case "ready":
                     ready = true;
-                    lastAt = System.currentTimeMillis();
                     break;
                 case "interrupted":
                     play.clear();
@@ -148,11 +148,6 @@ final class LiveCall extends WebSocketListener {
                 case "voice_mute":
                     muted = e.optBoolean("on");
                     if (muted) play.clear();
-                    break;
-                case "user_text":
-                case "aura_text":
-                case "turn_complete":
-                    lastAt = System.currentTimeMillis();
                     break;
             }
             events.onEvent(e);
