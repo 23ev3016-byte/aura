@@ -115,8 +115,7 @@ aura/
 │   ├── face_emotion/   # own face-emotion model (prepare / train / export / evaluate)
 │   └── music_mood/     # own music-mood model on DEAM
 ├── colab/              # IndicF5 voice-clip notebook (consent only)
-├── start-live.ps1      # one HTTPS link from the laptop (Cloudflare tunnel)
-└── CLAUDE.md           # full brief + honest status of every feature
+└── start-live.ps1      # one HTTPS link from the laptop (Cloudflare tunnel)
 ```
 
 ---
@@ -139,8 +138,6 @@ aura/
 ---
 
 # 🔧 Developer guide
-
-The full brief, rules and current feature status are in [CLAUDE.md](CLAUDE.md).
 
 ## Run it locally
 
