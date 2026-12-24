@@ -1,4 +1,5 @@
 """🎵 YouTube se gaane dhoondhna aur chunna (main.py aur live.py dono yahi use karte hain)."""
+import asyncio
 import html
 import json
 import quota
@@ -169,6 +170,45 @@ async def _ask_youtube(query: str, kind: str, spec: dict) -> list[dict]:
         })
 
     return result
+
+
+INFO_MAX = 20 * 60  # isse lamba = jukebox, gaana nahi
+
+
+def _embed_card(vid: str, title: str, channel: str, secs: int | None) -> dict:
+    return {"videoId": vid, "title": title, "channel": channel, "duration": secs, "kind": "song",
+            "thumbnail": f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg"}
+
+
+async def songs_info(ids: list[str]) -> list[dict]:
+    """▶ YouTube ke chune agle gaanon ke naam, usi order mein. 50 gaane = 1 unit (search = 100).
+    Quota khatam → pehle 5 ke naam oEmbed se (bina key, bina quota)."""
+    ids = [i for i in dict.fromkeys(ids) if re.fullmatch(r"[\w-]{11}", i)][:50]
+    if not ids:
+        return []
+    async with httpx.AsyncClient(timeout=8) as client:
+        try:
+            r = await client.get("https://www.googleapis.com/youtube/v3/videos",
+                                 params={"part": "snippet,contentDetails,status", "id": ",".join(ids), "key": YOUTUBE_API_KEY or ""})
+            found = {x["id"]: x for x in r.json().get("items", [])} if r.status_code == 200 else None
+        except (httpx.HTTPError, ValueError):
+            found = None
+        if found is not None:
+            out = []
+            for i in ids:
+                x = found.get(i)
+                secs = iso_to_seconds(x["contentDetails"].get("duration", "")) if x else 0
+                if x and x["status"].get("embeddable") and 0 < secs <= INFO_MAX:
+                    out.append(_embed_card(i, x["snippet"]["title"], x["snippet"]["channelTitle"], secs))
+            return out
+
+        async def name(i: str) -> dict | None:
+            try:
+                r = await client.get("https://www.youtube.com/oembed", params={"url": f"https://www.youtube.com/watch?v={i}", "format": "json"})
+                return _embed_card(i, r.json()["title"], r.json()["author_name"], None) if r.status_code == 200 else None
+            except (httpx.HTTPError, ValueError, KeyError):
+                return None
+        return [s for s in await asyncio.gather(*(name(i) for i in ids[:5])) if s]
 
 
 def _fresh_first(songs: list[dict]) -> dict | None:

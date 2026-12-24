@@ -123,7 +123,7 @@ export default function SearchPage({ req, onSearch, playingId, onPlay, onSing, a
           <div className="shelf-head">
             <h2>{mix ? mix.name : `Results for "${req.q}"`}</h2>
             {!!res?.songs.length && !loading && (
-              <PlayButtons songs={res.songs} from={req.mix ? req.q : undefined} onPlay={onPlay} />
+              <PlayButtons songs={res.songs} from={req.mix ? req.q : ""} onPlay={onPlay} />
             )}
           </div>
           {loading ? (

@@ -246,9 +246,9 @@ function App({ account, onLogout }: AppProps) {
   const openArtist = useCallback((name: string) => { setBrowse((b) => ({ ...b, artist: name })); setTab("artist"); }, [setTab]);
   const [libView, setLibView] = useState<LibraryView>("liked");
   const playPicked = useCallback<PlayFn>((song, list, from) => {
-    // List khatam → usi vibe ke (mix) ya isi jaise gaane
+    // from diya = playlist → uske gaane line mein. Nahi diya = ek gaana chuna → agla YouTube chune (MusicPlayer)
     const next = from ?? `songs like ${coreTitle(song.title)}`;
-    setRequest({ id: Date.now(), query: next, reply: "", mood: "neutral", silent: true, song, queue: restAfter(list, song), log: true });
+    setRequest({ id: Date.now(), query: next, reply: "", mood: "neutral", silent: true, song, queue: from === undefined ? [] : restAfter(list, song), log: true });
   }, []);
 
   // Har minute (page saamne ho) dekho: koi naya (bina suna) voice note?

@@ -50,6 +50,7 @@ Music apps make you search. Aura just *notices*. Say "Hey Aura, I'm tired", or d
 
 **🎵 It plays the right music**
 - **Search any song or artist** and play it, with a queue, previous / next, seek bar, favourites and recently played
+- **YouTube picks the next song**: after the song (or playlist) you chose, YouTube's own Mix continues, without using search quota. Mood journey, party mode and a changed camera mood still pick by mood
 - **Asks before playing**: mentioning a mood never starts a song; she offers, and plays only after you ask or say yes
 - Mood-matched YouTube songs (2–8 min, no repeats, 6 h cache to save quota)
 - **Mood journey**: songs move the mood step by step (e.g. Feel it → Calm → Hope → Smile → Joy)

@@ -53,7 +53,7 @@ import journey
 from journey import router as journey_router
 import news
 from news import router as news_router
-from music import MusicError, pick_media, pick_song, search_songs, then_play
+from music import MusicError, pick_media, pick_song, search_songs, songs_info, then_play
 import quota
 from privacy import router as privacy_router
 from safety import CRISIS_REPLY, HELPLINE, looks_like_crisis
@@ -126,6 +126,12 @@ async def songs(mood: str = "neutral", q: str | None = None):
         raise HTTPException(e.status, e.message)
     # fit = user ki pasand se kitna mel (player zyada fit wala zyada chunta hai)
     return {"mood": mood.lower(), "cached": cached, "songs": [{**s, "fit": w} for s, w in zip(result, taste.weights(result))]}
+
+
+@app.get("/api/songs/info")
+async def songs_named(ids: str):
+    """▶ YouTube ne agla kya chuna (player se ids) → naam, singer, lambai."""
+    return {"songs": await songs_info(ids[:700].split(","))}
 
 
 @app.get("/api/search")

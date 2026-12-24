@@ -7,6 +7,7 @@ import { onApp, tellApp } from "../lib/android";
 import { setMusicOn } from "../lib/nowPlaying";
 import { setTalk, talks, useTalk } from "../lib/talk";
 import { clock, pickByFit } from "../lib/queue";
+import { youtubeNext } from "../lib/youtubeNext";
 import { isLiked as inLikes, setLike, useIsLiked } from "../lib/likes";
 import { confetti } from "../lib/confetti";
 import { API, apiFetch, errorText } from "../lib/api";
@@ -111,6 +112,11 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
 
   const [song, setSong] = useState<Song | null>(null);
   const queueRef = useRef<Song[]>([]); // 🎶 aage ke gaane
+  const mixRef = useRef<Song[]>([]); // ▶ YouTube ne aage kya chuna
+  const mixMoodRef = useRef<Emotion | null>(null); // kis mood mein yeh silsila shuru hua
+  const partyRef = useRef(followQuery);
+  partyRef.current = followQuery;
+  const failsRef = useRef(0); // lagataar kitne gaane YouTube ne yahan nahi chalaye
   const historyRef = useRef<Song[]>([]); // ⏮ peeche ke gaane
   const songRef = useRef<Song | null>(null);
   const runRef = useRef(0); // jaldi-jaldi do gaane dabaye → sirf aakhri baje
@@ -224,6 +230,25 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
     }
   }
 
+  /** ▶ mixRef mein YouTube ke agle gaane hain? Safar, party aur mood badalne par nahi: wahan gaana mood se chunta hai. */
+  async function fillMix(run: number, q: string | null, mood: Emotion | null): Promise<boolean> {
+    const last = songRef.current;
+    const p = playerRef.current;
+    if (!last || !p?.cuePlaylist || kindRef.current !== "song" || journeyRef.current || partyRef.current) return false;
+    if (!q && mood && mood !== mixMoodRef.current) {
+      mixRef.current = [];
+      return false;
+    }
+    const still = () => run === runRef.current;
+    mixRef.current = mixRef.current.filter((s) => !playedRef.current.has(s.videoId));
+    if (!mixRef.current.length) {
+      const more = await youtubeNext(p, last, playedRef.current, still).catch(() => []);
+      if (!still()) return false;
+      mixRef.current = more;
+    }
+    return mixRef.current.length > 0;
+  }
+
   async function playNext(say?: string, silent = false, given?: { song: Song; playId?: number; log?: boolean }) {
     const run = ++runRef.current;
     holdRef.current = false;
@@ -264,7 +289,13 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
         // 🎙️ Live: backend ne gaana chun ke database mein likh bhi diya hai
         next = given.song;
         playId = given.playId ?? (given.log ? await logPlay(next, knownMood, null, "picked") : null);
+      } else if (await fillMix(run, q, knownMood)) {
+        // ▶ Line khatam → agla gaana YouTube ka chuna hua
+        next = mixRef.current.shift()!;
+        playId = await logPlay(next, knownMood, null, "autoplay");
       } else {
+        if (run !== runRef.current) return;
+        mixMoodRef.current = knownMood;
         // 1) Backend se gaane: query ho toh usse, warna mood se
         let data: { songs: (Song & { fit?: number })[] } = { songs: [] };
         if (!q && !knownMood) {
@@ -320,7 +351,14 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
           playerVars: { autoplay: holdRef.current ? 0 : 1, playsinline: 1 },
           events: {
             onReady: () => applyVolume(),
+            onError: () => {
+              // Yeh video yahan nahi chalti (hataya gaya / is desh mein band) → atke nahi, agla
+              if (kindRef.current !== "song" || ++failsRef.current > 4) return setError("YouTube can't play this one here.");
+              setToast("YouTube can't play this one here. Trying the next song.");
+              playNext(undefined, true);
+            },
             onStateChange: (e: { data: number }) => {
+              if (e.data === YT.PlayerState.PLAYING) failsRef.current = 0;
               setPlaying(e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.BUFFERING);
               if (e.data === YT.PlayerState.ENDED) {
                 finishCurrent(true); // poora suna ✅
@@ -363,6 +401,8 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
     }
     queryRef.current = request.query || null;
     queueRef.current = request.queue ? [...request.queue] : [];
+    mixRef.current = [];
+    mixMoodRef.current = moodRef.current;
     setChatMode(!!request.query);
     playNext(request.reply, request.silent, request.song ? { song: request.song, playId: request.playId, log: request.log } : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
