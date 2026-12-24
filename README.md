@@ -36,11 +36,15 @@ Music apps make you search. Aura just *notices*. Say "Hey Aura, I'm tired", or d
 - **Keeps your stories**: tell her about people in your life; she remembers and connects the dots later, always as a hunch with a reason, never as a fact
 - **WhatsApp messages** (your choice): the Aura app for Android hears new ones, on any phone you can paste one. She tells you who wrote, what she thinks, and drafts a reply that *you* send. OTPs are never saved; everything is deleted after 7 days
 - **Web search** for a specific incident, prices, scores or recommendations, with sources (Groq gpt-oss + browser search)
+- **Knows when to be quiet**: Do Not Disturb (30 min to "until I turn it off", by button, voice or notification) releases the microphone, and on a silent or vibrating phone "Hey Aura" only leaves a notification
+- **Reminders**: "remind me to call Mom at 8", every day too; the Android app rings them with the app closed
+- **Your language, your voice**: 15 language choices (Telugu, Malayalam, Tamil, Kannada, Bangla...) for talk, stories, songs and the mic, 30 voices, and a separate story voice
 - **One voice everywhere**: Gemini Live also reads chat replies, DJ lines and briefings, starting in ~1.2 s
 
 **😊 It reads your mood, with my own models**
 - **Own face-emotion model**: ResNet-18 trained on FER2013 + FER+ labels, int8 ONNX (11 MB, ~38 ms/face) in the browser. Test set: **82.4%** accuracy (pretrained FER+: 80.1%), sad recall 47% → **65%**
 - **Own music-mood model**: small CNN on log-mel spectrograms, trained on DEAM (Creative Commons songs). It *listens to a song playing nearby* for 10 s and plays music with the same vibe (**71.6%** on held-out songs vs 36% baseline). Log-mel is re-implemented in TypeScript and matches Python to 7 decimals
+- **Learns your expressions** (optional): show your normal, happy, sad, angry, tired and surprised face once; small changes are then read against your own face, on the device
 - **Knows you by face**: on-device face recognition (128-number embeddings, nothing leaves the phone), family faces only with recorded consent
 - **Hand gestures, air-writing, shake-to-skip, emoji, mood ring, doodle, camera OCR** (Gemini Vision)
 
@@ -50,6 +54,7 @@ Music apps make you search. Aura just *notices*. Say "Hey Aura, I'm tired", or d
 - Mood-matched YouTube songs (2–8 min, no repeats, 6 h cache to save quota)
 - **Mood journey**: songs move the mood step by step (e.g. Feel it → Calm → Hope → Smile → Joy)
 - **Party mode**: reads up to 8 faces + a dance meter from the camera, and the next song follows the room's vibe
+- **Liked songs, artists and mood pages**: a playlist of your liked songs, artists you pick or that earn points as you listen, 12 moods with 4 playlists each, and recommendations that say why
 - **Mood history graph**: day-by-day happy / calm / low (SVG, colour-blind checked, table view)
 - **AI DJ** announces each song
 
@@ -411,6 +416,17 @@ Every tab should show ✅ (nothing sticks out to the side). Then by hand:
 - [ ] Swipe Aura away from recent apps: "Hey Aura" still works. (Xiaomi: Battery → No restrictions, Autostart on.)
 - [ ] Turn off in the notification: the green microphone dot goes away.
 - [ ] Leave it on for a day and note the battery use and how often she wakes by mistake.
+
+## Manual test checklist (quiet Aura, reminders, languages, playlists, my expressions)
+
+- [ ] Home → Do not disturb → 1 hour, close the app, say "Hey Aura": nothing happens and the green microphone dot is off. Turn it off: she hears you again.
+- [ ] Put the phone on vibrate, say "Hey Aura": no sound, only a "Did you call me?" notification.
+- [ ] "Remind me to drink water in 2 minutes", close the app: the notification comes on time. Restart the phone before a reminder: it still comes.
+- [ ] More → Language → Telugu or Malayalam: Aura answers in it, and 🎤 writes your words in the right script.
+- [ ] More → voices: listen to a few, pick one for Aura and one for stories, then Home Mode → A story.
+- [ ] Heart a few songs → Library → Liked songs → play all. Pick an artist → Home shows songs by them under "Recommended for you".
+- [ ] Search → a mood → a playlist → play → next.
+- [ ] More → Mood camera → teach your expressions, then make a small smile, a small frown, a tired face.
 
 ## Manual test checklist (sing to find, taste, quiet Aura)
 - [ ] Home → 🎤 next to search → sing a line of a song you know → right song plays in a few seconds.
