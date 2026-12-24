@@ -5,6 +5,7 @@ import journey
 import messages
 import news
 import quota
+import reminders
 import websearch
 import copy
 import json
@@ -22,7 +23,7 @@ from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_cont
                     find_contact, find_facts, forget_fact, log_play, mark_checked_in, mark_contacted, mark_reminded,
                     memory_context, now_text, person_notes, public_contact, song_history)
 from daily import apply_marks, briefing_note, quiet_hours
-from clock import get_settings
+from clock import dnd_until, get_settings
 from db import uid
 from friend import FRIEND, MESSAGE_RULE
 from music import MusicError, pick_media, pick_song
@@ -122,6 +123,9 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app. You
   a story, a hausla line, something new to learn, one-tap call home). If they say they miss home / feel
   lonely / ask for Home Mode ("ghar ki yaad aa rahi hai", "home mode kholo"), offer it, and if they say yes
   (or asked directly) call open_home_mode. Say one warm line; the screen opens on their device.
+- Reminders: "kal 8 baje dawai yaad dilana", "remind me in 10 minutes": call set_reminder and confirm the exact time it
+  returns in a few words. No time given → ask when. To list them read REMINDERS below; to cancel call cancel_reminder.
+  An event they only mention (an exam on Monday) is remember, not a reminder; you may offer a reminder.
 - Screens: if the user wants to see or open something in the app ("library kholo", "Arijit ke gaane dikhao",
   "open memories"), call open_screen and say one short line. For news use get_news instead.
 - Past conversations: you see short summaries of the last few below. If the user refers to something older
@@ -318,7 +322,7 @@ TOOLS = [
             description="Press a button in the app for the user. " + consent.ACTIONS_HELP,
             parameters=types.Schema(type="OBJECT", properties={
                 "action": types.Schema(type="STRING", enum=consent.ACTIONS),
-                "value": types.Schema(type="STRING", description="Only for theme and voice"),
+                "value": types.Schema(type="STRING", description="Only for theme, voice and dnd_on (minutes)"),
             }, required=["action"]),
         ),
         types.FunctionDeclaration(
@@ -333,6 +337,21 @@ TOOLS = [
         _fn("about_person", "Recall everything you know about one person in the user's life.", name="Name or relation"),
         _fn("draft_message", "Open WhatsApp with a ready message for the user to send.",
             to="Name or relation", text="The full message in the user's own voice"),
+        types.FunctionDeclaration(
+            name="set_reminder",
+            description="Set a reminder. At that time the user's phone / app reminds them, even if the app is closed (Android).",
+            parameters=types.Schema(type="OBJECT", properties={
+                "text": types.Schema(type="STRING", description="What to remind, short, in the user's language, e.g. 'Dawai leni hai'"),
+                "when": types.Schema(type="STRING", description="User's local time as YYYY-MM-DD HH:MM (24 hour)"),
+                "in_minutes": types.Schema(type="INTEGER", description="Use this instead of when for 'in 10 minutes'"),
+                "repeat": types.Schema(type="STRING", enum=list(reminders.REPEATS)),
+            }, required=["text"]),
+        ),
+        types.FunctionDeclaration(
+            name="cancel_reminder",
+            description="Cancel a reminder by its #id from REMINDERS.",
+            parameters=types.Schema(type="OBJECT", properties={"id": types.Schema(type="INTEGER")}, required=["id"]),
+        ),
         types.FunctionDeclaration(
             name="log_contact",
             description="Record that the user just talked to someone (resets their call reminder).",
@@ -413,6 +432,7 @@ def make_config(model: str, closed: bool = False) -> types.LiveConnectConfig:
         + ("\n\n" + checkin_note(due) if due else "")
         + ("\n\n" + call_note(calls) if calls else "")
         + ("\n\n" + new_notes_note(fresh) if fresh else "")
+        + "\n\n" + reminders.context()
         + "\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent) or "(none yet)")
         + (SCREEN_OFF if closed else "")
     )
@@ -626,6 +646,8 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                             if act:
                                 await ws.send_json({"type": "app_action", **act})
                                 result = {"done": act["action"]}
+                                if act["action"] == "dnd_on":
+                                    result["note"] = "Say one very short line, then you go silent and stop listening."
                                 if act["action"] == "sing_to_search":
                                     result["note"] = "A recorder opens and you go quiet. Say only: 'Gaao, sun rahi hoon' in their language."
                             else:
@@ -660,6 +682,14 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                                 result = {"ready": True, "note": "A card with the text is on their screen. Say it's ready: tap Open in WhatsApp, then send. It is NOT sent yet."}
                             else:
                                 result = {"error": "Ask what the message should say."}
+                        elif fc.name == "set_reminder":
+                            result = reminders.add_spoken(args.get("text", ""), args.get("when"), args.get("repeat"), args.get("in_minutes"))
+                            if result.get("ok"):
+                                await ws.send_json({"type": "reminders", "text": f"{result['text']}, {result['when']}"})
+                        elif fc.name == "cancel_reminder":
+                            ok = reminders.delete(int(args.get("id", 0)))
+                            result = {"cancelled": True} if ok else {"error": "No reminder with that id."}
+                            await ws.send_json({"type": "reminders"})
                         elif fc.name == "log_contact":
                             c = find_contact(args.get("name", ""))
                             result = {"ok": bool(c and mark_contacted(c["id"]))}
@@ -700,6 +730,11 @@ _bg_tasks: set = set()  # background summary tasks (garbage collect na ho jaayei
 @router.websocket("/ws/live")
 async def live(ws: WebSocket):
     await ws.accept()
+    if ws.query_params.get("bg") == "1" and dnd_until():
+        # 🔕 DND doosre device se lagaya: phone ab chup rahe (app apna time yahin se seekhti hai)
+        await ws.send_json({"type": "app_action", "action": "dnd_on", "until": dnd_until()})
+        await ws.close()
+        return
     if not quota.take("live"):
         await ws.send_json({"type": "error", "message": quota.message("live") + " You can still type in the chat box below."})
         await ws.close()

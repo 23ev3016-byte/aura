@@ -27,6 +27,7 @@ EXPORT = {
     "daily_runs": "day, kind, at",
     "voice_consent": "person, given_by, method, note, given_at, enabled, revoked_at",
     "user_settings": "*",
+    "reminders": "text, at, repeat, created_at",
     "messages": "app, sender, text, at",
     "wake_voice": "trained_at, positives, negatives, pos_pass, base_pass, neg_false, enabled",
 }
@@ -49,7 +50,7 @@ def forget_all() -> dict:
         ids = [r[0] for r in con.execute("SELECT id FROM sessions WHERE user_id=?", (u,))]
         if ids:
             con.executemany("DELETE FROM sessions_fts WHERE rowid=?", [(i,) for i in ids])
-        for table in ("facts", "sessions", "chat_buffer", "plays", "daily_recs", "messages"):
+        for table in ("facts", "sessions", "chat_buffer", "plays", "daily_recs", "messages", "reminders"):
             counts[table] = con.execute(f"DELETE FROM {table} WHERE user_id=?", (u,)).rowcount
     print(f"[privacy] 🧹 user #{u} ne sab bhula diya: {counts}")
     return counts

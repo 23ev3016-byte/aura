@@ -40,7 +40,7 @@ const phone = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, h
 const laptop = { width: 1366, height: 900 };
 let bad = 0;
 
-for (const tab of ["home", "search", "live", "library", "more", "news", "log", "messages", "yaadein", "journey", "fun", "camera"]) {
+for (const tab of ["home", "search", "live", "library", "more", "news", "log", "messages", "yaadein", "journey", "fun", "camera", "reminders"]) {
   await page.setViewport(phone);
   await page.goto(`${URL}/#${tab}`, { waitUntil: "networkidle2" });
   await new Promise((r) => setTimeout(r, 2000));

@@ -57,6 +57,7 @@ from privacy import router as privacy_router
 from safety import CRISIS_REPLY, HELPLINE, looks_like_crisis
 from recall import delete_session, flush_idle_chats, list_sessions
 from stt import transcribe_bytes
+import reminders
 from voicenotes import router as voice_router
 from wake import router as wake_router
 from wake_voice import router as wake_voice_router
@@ -200,7 +201,7 @@ async def chat(body: ChatIn):
     if body.no_music:
         print(f"[chat] ⚡🧠 {t_brain:.1f}s ({out.get('model')}) · gaana pehle hi baj raha")
         return out
-    if out.get("call") or out.get("voice_note") or out.get("open_home") or out.get("screen") or out.get("draft") or out.get("web") or out.get("action") or not (out.get("play_music") or out.get("play_favourites")):
+    if out.get("call") or out.get("voice_note") or out.get("open_home") or out.get("screen") or out.get("draft") or out.get("web") or out.get("action") or out.get("reminders_changed") or not (out.get("play_music") or out.get("play_favourites")):
         return out  # sirf baatcheet / call card → gaana mat badlo
     # Gaana backend chunta hai (Live jaisa) → tumhari baat ke saath database mein save
     t1 = time.perf_counter()
@@ -250,6 +251,7 @@ app.include_router(fun_router)  # 🎨 doodle / photo / air-writing + imported p
 app.include_router(messages_router)  # 📩 WhatsApp ke message (user ki marzi se)
 app.include_router(tts_router)
 app.include_router(taste.router)  # 🎧 pasand + aaj ke chune gaane
+app.include_router(reminders.router)  # ⏰
 app.include_router(sing.router)  # 🎤 ga ke dhoondo
 app.include_router(users_router)  # 👤 login (Google) / local mode
 app.include_router(privacy_router)  # 🔒 apna data download / sab bhool jao  # 🔊 Aura ki aawaz (Gemini TTS)

@@ -11,8 +11,8 @@ android {
         applicationId "app.aura.companion"
         minSdk 26
         targetSdk 36
-        versionCode 8
-        versionName "1.4.3"
+        versionCode 9
+        versionName "1.5.0"
         buildConfigField "String", "AURA_URL", "\"${project.property('auraUrl')}\""
     }
     // full = WhatsApp message bhi (USB se install) · lite = link se install (notification permission nahi)

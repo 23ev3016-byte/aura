@@ -14,6 +14,7 @@ from memory import (CATEGORIES, MAX_IN_PROMPT, add_fact, call_note, find_facts, 
                     now_text, public_contact)
 import consent
 import quota
+import reminders
 import websearch
 from friend import FRIEND
 from messages import context_for
@@ -72,7 +73,7 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
   """+ consent.SCREENS_HELP +""". Put search words in screen_query. Otherwise leave both empty.
 - for_me: true when they want music but named nothing ("kuch bhi bajao", "gaana laga do", "meri pasand ka"): play_music =
   true and the app picks something new from their own taste.
-- app_action: press a button in the app: """+ consent.ACTIONS_HELP +""". Put the value for theme / voice in app_value.
+- app_action: press a button in the app: """+ consent.ACTIONS_HELP +""". Put the value for theme / voice / dnd_on in app_value.
   Otherwise leave both empty. If they ask which song / singer they hear most, answer from the listening counts below.
 - on_this_day: true when they want something that happened on this date in history, or "kuch naya batao". The app puts the
   real fact into your reply, so write only one short intro.
@@ -109,6 +110,10 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
 - draft {to, text}: when the user wants to message someone ("Puneet ko likh do ki...", "text Maa that..."), put the person in to and
   the full message in text, in the user's own voice. The app opens WhatsApp with it; the USER presses send, so
   never say it was sent. Saying it is ready without filling draft is a lie. open_screen stays empty. Otherwise leave draft out.
+- reminder {text, when, in_minutes, repeat}: when the user asks to be reminded ("kal 8 baje dawai yaad dilana", "10 minute baad
+  bolna"). text = what, short, in their language. when = their local time as YYYY-MM-DD HH:MM, or in_minutes for "in 10
+  minutes". repeat = none, daily, weekdays or weekly. The app adds the exact time to your reply. No time given → ask when and
+  leave reminder out. An event they only mention is remember, not a reminder. cancel_reminder: the #id of a reminder to cancel, else 0.
 - open_home_mode: true if the user asks for Home Mode, or says they miss home / feel lonely and agrees to
   open it. Home Mode is a calm screen with family voice notes, a story, a hausla line, something new to
   learn and one-tap call home. Otherwise false.
@@ -186,6 +191,10 @@ SCHEMA = {
         "news_topic": {"type": "STRING"},
         "web_query": {"type": "STRING"},
         "draft": {"type": "OBJECT", "properties": {"to": {"type": "STRING"}, "text": {"type": "STRING"}}, "required": ["to", "text"]},
+        "reminder": {"type": "OBJECT", "properties": {
+            "text": {"type": "STRING"}, "when": {"type": "STRING"}, "in_minutes": {"type": "INTEGER"},
+            "repeat": {"type": "STRING", "enum": list(reminders.REPEATS)}}, "required": ["text"]},
+        "cancel_reminder": {"type": "INTEGER"},
         "open_party": {"type": "BOOLEAN"},
         "journey_goal": {"type": "STRING"},
         "journey_start": {"type": "STRING"},
@@ -215,7 +224,7 @@ def _call_groq(model: str, system: str, user_msg: str, history: list[tuple[str, 
     ask = {
             "model": model, "temperature": 0.7, "reasoning_effort": "low", "max_completion_tokens": 1500,
             "messages": [{"role": "system", "content": f"{system}\n\nAnswer with ONE JSON object. Fields: {fields}. Leave out fields you don't need. "
-                                                       "remember = list of {category, fact, date}. draft = {to, text}."},
+                                                       "remember = list of {category, fact, date}. draft = {to, text}. reminder = {text, when, in_minutes, repeat}."},
                          *({"role": "user" if role == "user" else "assistant", "content": t} for role, t in (history or [])[-6:] if t.strip()),
                          {"role": "user", "content": user_msg}],
     }
@@ -244,7 +253,7 @@ def _call(model: str, user_msg: str, past: str, checkins: str, typed: bool = Fal
         SYSTEM
         + (TYPED_MODE if typed else "")
         + f"\nNOW: {now_text()} (use this to turn 'kal', 'parso' etc. into real dates)"
-        + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context() + past + checkins
+        + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context() + "\n\n" + reminders.context() + past + checkins
     )
     if model.startswith("groq:"):
         return _call_groq(model[5:], system, user_msg, history)
@@ -364,6 +373,24 @@ def _apply_draft(out: dict) -> None:
     out["play_music"] = out["play_favourites"] = False
 
 
+def _apply_reminder(out: dict) -> None:
+    d = out.pop("reminder", None)
+    rid = int(out.pop("cancel_reminder", 0) or 0)
+    if out.get("crisis"):
+        return
+    if rid and reminders.delete(rid):
+        out["reminders_changed"] = True
+    if not isinstance(d, dict) or not str(d.get("text") or "").strip():
+        return
+    out["play_music"] = out["play_favourites"] = False
+    r = reminders.add_spoken(d["text"], d.get("when"), d.get("repeat"), d.get("in_minutes"))
+    if r.get("ok"):
+        out["reminders_changed"] = True
+        out["reply"] = f"{out.get('reply', '').strip()}\n⏰ {r['text']}: {r['when']}".strip()
+    else:
+        out["reply"] = "When should I remind you?" if "No clear time" in r["error"] else r["error"]
+
+
 def _apply_web(out: dict, typed: bool) -> None:
     q = (out.pop("web_query", None) or "").strip()
     if not q or out.get("crisis"):
@@ -441,6 +468,7 @@ def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bo
         _apply_screen(out)
         _apply_action(out)
         _apply_draft(out)
+        _apply_reminder(out)
         _apply_web(out, typed)
         _remember_chat(text, out.get("reply", ""))
         if out.get("crisis"):

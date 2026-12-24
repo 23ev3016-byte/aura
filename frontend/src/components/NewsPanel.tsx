@@ -104,7 +104,7 @@ export default function NewsPanel({ gentle = false }: { gentle?: boolean }) {
     quietMusic();
     setSpeaking(true);
     try {
-      await speak(spokenNews(data));
+      await speak(spokenNews(data), true);
     } finally {
       setSpeaking(false);
     }

@@ -112,6 +112,16 @@ public class MainActivity extends Activity {
         if (a != null) a.runOnUiThread(() -> { if (a.loaded) a.tell(type, value); });
     }
 
+    /** ⏰ Reminder laga hai par notification band: ek baar poochho. */
+    static void askNotify() {
+        MainActivity a = now.get();
+        if (a == null || android.os.Build.VERSION.SDK_INT < 33) return;
+        a.runOnUiThread(() -> {
+            if (!a.stopped && a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                a.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 5);
+        });
+    }
+
     // ---------- 🌙 "Hey Aura" app band ho tab bhi ----------
 
     private void askWake() {
@@ -177,7 +187,28 @@ public class MainActivity extends Activity {
                 pageReady = true;
                 tell("wakeState", WakeService.enabled(this));
                 tell("readAloud", WakeService.prefs(this).getBoolean("readAloud", false));
+                tell("followSilent", Quiet.followsPhone(this));
+                tell("phoneSilent", Quiet.phoneSilent(this));
+                if (WakeService.prefs(this).getBoolean("dndUnsent", false)) { // net nahi tha tab badla: page server ko batayega
+                    WakeService.prefs(this).edit().putBoolean("dndUnsent", false).apply();
+                    tell("dnd", Quiet.until(this));
+                }
                 tellEvent();
+                break;
+            case "dnd":
+                try {
+                    Quiet.set(this, Long.parseLong(String.valueOf(u.getQueryParameter("until"))));
+                } catch (NumberFormatException ignored) {
+                }
+                break;
+            case "silent_on":
+            case "silent_off":
+                WakeService.prefs(this).edit().putBoolean("followSilent", "silent_on".equals(u.getHost())).apply();
+                tell("followSilent", Quiet.followsPhone(this));
+                tell("phoneSilent", Quiet.phoneSilent(this));
+                break;
+            case "reminders":
+                ReminderReceiver.sync(this);
                 break;
             case "wake_on":
                 askWake();
@@ -202,7 +233,9 @@ public class MainActivity extends Activity {
                 break;
             case "signout": // log out → is phone par kuch na bache
                 WakeService.off(this);
-                WakeService.prefs(this).edit().remove("token").remove("key").remove("readAloud").remove("event").remove("voice").apply();
+                ReminderReceiver.cancelAll(this);
+                Quiet.set(this, 0);
+                WakeService.prefs(this).edit().remove("dndUnsent").remove("token").remove("key").remove("readAloud").remove("event").remove("voice").apply();
                 break;
             case "ready": // page khula: haal batao, aur share kiya hua text do
                 tellStatus();
@@ -258,6 +291,7 @@ public class MainActivity extends Activity {
         WakeService.appFront = true;
         WakeService.start(this);
         tell("background", false);
+        if (pageReady) tell("phoneSilent", Quiet.phoneSilent(this));
     }
 
     private void explainAccess() {

@@ -31,6 +31,7 @@ export type ChatResult = {
   screen?: ScreenReq; // 🗣️ "library kholo"
   draft?: Draft; // ✍️ WhatsApp ka message, user bhejega
   sources?: string[]; // 🔎 internet search kahan se
+  reminders_changed?: boolean; // ⏰
   open_party?: boolean; // 🎉 Party mode kholo
 };
 

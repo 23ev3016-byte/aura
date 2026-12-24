@@ -31,8 +31,6 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
@@ -43,7 +41,7 @@ import java.nio.ByteOrder;
  */
 public class WakeService extends Service {
     private static final int ID = 1, ASK = 2, REMIND = 4;
-    private static final String LISTEN = "listening", EVENTS = "events";
+    static final String LISTEN = "listening", EVENTS = "events";
     static volatile WakeService me;
     static volatile boolean appFront, webOn, webTalk, reload; // app saamne · page sun raha · page par baat chal rahi · nayi aawaz sikhayi
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -105,6 +103,7 @@ public class WakeService extends Service {
             off(this);
             return START_NOT_STICKY;
         }
+        if (act.equals("dnd") || act.equals("dnd_end")) userDnd(act.equals("dnd") ? System.currentTimeMillis() + 3600_000L : 0);
         if (act.equals("hush")) {
             contact = null;
             LiveCall c = call;
@@ -112,8 +111,8 @@ public class WakeService extends Service {
             if (me != null) return START_STICKY;
         }
         try {
-            if (Build.VERSION.SDK_INT >= 30) startForeground(ID, status("Say \"Hey Aura\"", false), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-            else startForeground(ID, status("Say \"Hey Aura\"", false));
+            if (Build.VERSION.SDK_INT >= 30) startForeground(ID, status(null, false), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+            else startForeground(ID, status(null, false));
         } catch (RuntimeException e) { // system ne khud dobara chalaya, par background se mic allowed nahi
             Log.w("Aura", "wake foreground: " + e.getClass().getSimpleName());
             wakeMeUp(this);
@@ -145,6 +144,56 @@ public class WakeService extends Service {
     static void wakeMeUp(Context c) {
         channels(c);
         c.getSystemService(NotificationManager.class).notify(REMIND, card(c, "Tap so I can hear \"Hey Aura\" again", "Android needs one tap to turn the microphone back on.", openApp(c, null)).build());
+    }
+
+    // ---------- 🔕 Chup ----------
+
+    /** Notification se dabaya: turant yahan, phir page aur server ko batao. */
+    private void userDnd(long until) {
+        Quiet.set(this, until);
+        MainActivity.send("dnd", until);
+        pushDnd(this);
+    }
+
+    /** Server tak na pahunche toh "dndUnsent" rahega, app khulte hi page bhej dega. */
+    static void pushDnd(Context c) {
+        prefs(c).edit().putBoolean("dndUnsent", true).apply();
+        new Thread(() -> {
+            try {
+                Net.call(c, "PUT", "/api/dnd", "{\"minutes\":" + Quiet.minutes(Quiet.until(c), System.currentTimeMillis()) + "}");
+                prefs(c).edit().putBoolean("dndUnsent", false).apply();
+            } catch (Exception e) {
+                Log.w("Aura", "dnd: " + e.getClass().getSimpleName());
+            }
+        }, "aura-dnd").start();
+    }
+
+    private void askDnd() {
+        if (prefs(this).getBoolean("dndUnsent", false)) {
+            pushDnd(this);
+            return;
+        }
+        long before = Quiet.until(this);
+        new Thread(() -> {
+            try {
+                long until = new JSONObject(get("/api/daily/status")).getLong("dnd_until") * 1000;
+                if (before == Quiet.until(this) && Math.abs(until - before) > 90_000) Quiet.set(this, until);
+            } catch (Exception e) {
+                Log.w("Aura", "dnd check: " + e.getClass().getSimpleName());
+            }
+        }, "aura-dnd-check").start();
+    }
+
+    /** DND badla: chalti baat rok do, notification sahi karo. */
+    static void refresh() {
+        WakeService w = me;
+        if (w == null) return;
+        if (Quiet.dnd(w)) {
+            w.contact = null;
+            LiveCall c = w.call;
+            if (c != null) c.end();
+        }
+        w.show(null, false);
     }
 
     // ---------- 🎤 Sunna ----------
@@ -197,7 +246,8 @@ public class WakeService extends Service {
             SoundGate gate = new SoundGate();
             double level = 0;
             float base = 0, own = 0;
-            long loggedAt = 0;
+            long loggedAt = 0, remindersAt = System.currentTimeMillis(), dndAskedAt = remindersAt;
+            boolean wasDnd = Quiet.dnd(this);
             while (!quit) {
                 if (reload) {
                     reload = false;
@@ -209,10 +259,21 @@ public class WakeService extends Service {
                     voiceNew = false;
                     loadPersonal(ear);
                 }
+                if (System.currentTimeMillis() - remindersAt > 3600_000L) { // laptop par lagaye reminder bhi phone tak aayein
+                    remindersAt = System.currentTimeMillis();
+                    ReminderReceiver.sync(this);
+                }
+                boolean dnd = Quiet.dnd(this);
+                if (wasDnd && !dnd) show(null, false); // waqt poora
+                if (dnd && System.currentTimeMillis() - dndAskedAt > 300_000L) { // laptop par band kiya ho toh phone bhi jaage
+                    dndAskedAt = System.currentTimeMillis();
+                    askDnd();
+                }
+                wasDnd = dnd;
                 LiveCall c = call;
                 int mode = am.getMode();
                 boolean phoneCall = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE;
-                boolean want = c != null || !webTalk && !(webOn && appFront) && System.currentTimeMillis() > holdUntil && !phoneCall
+                boolean want = c != null || !dnd && !webTalk && !(webOn && appFront) && System.currentTimeMillis() > holdUntil && !phoneCall
                         && mode != AudioManager.MODE_IN_COMMUNICATION;
                 if (c != null && phoneCall) {
                     c.end();
@@ -320,21 +381,7 @@ public class WakeService extends Service {
     }
 
     private String get(String path) throws java.io.IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(BuildConfig.AURA_URL + path).openConnection();
-        try {
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(8000);
-            c.setRequestProperty("User-Agent", "AuraAndroid/" + BuildConfig.VERSION_NAME);
-            String token = prefs(this).getString("token", "");
-            if (!token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token);
-            try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-                byte[] b = new byte[8192];
-                for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
-                return out.toString("UTF-8");
-            }
-        } finally {
-            c.disconnect();
-        }
+        return Net.call(this, "GET", path, null);
     }
 
     // ---------- 🎙️ Baat ----------
@@ -353,6 +400,11 @@ public class WakeService extends Service {
         if (appFront) { // app khuli hai → wahi jaage, uske paas orb aur player hai
             holdUntil = System.currentTimeMillis() + 5000;
             MainActivity.send("wake", true);
+            return;
+        }
+        if (Quiet.phoneSilent(this)) { // 📵 class / meeting: na beep, na aawaz, na server tak kuch
+            Log.i("Aura", "phone silent: only a notification");
+            notifyUser(card(this, "Did you call me?", "Your phone is on silent, so I stayed quiet. Tap to talk.", openApp(this, null)));
             return;
         }
         beep(ToneGenerator.TONE_PROP_BEEP2);
@@ -382,7 +434,7 @@ public class WakeService extends Service {
                 return false;
             }
         }
-        show("Say \"Hey Aura\"", false);
+        show(null, false);
         return false;
     }
 
@@ -397,12 +449,19 @@ public class WakeService extends Service {
                 helpline();
                 break;
             case "app_action":
-                if ("turn_off".equals(e.optString("action"))) main.postDelayed(() -> off(this), 2500);
+                if ("dnd_on".equals(e.optString("action"))) {
+                    long until = e.optLong("until") * 1000;
+                    LiveCall c = call;
+                    main.postDelayed(() -> Quiet.set(this, until), c != null && c.connected() ? 3500 : 0); // pehle uski chhoti line
+                } else if ("turn_off".equals(e.optString("action"))) main.postDelayed(() -> off(this), 2500);
                 else later(e, "Tap to finish this in Aura");
                 break;
             case "play_song":
                 JSONObject s = e.optJSONObject("song");
                 later(e, "Tap to play " + (s == null ? "it" : s.optString("title")));
+                break;
+            case "reminders":
+                ReminderReceiver.sync(this);
                 break;
             case "music_control":
                 MainActivity.send("live", e);
@@ -461,7 +520,7 @@ public class WakeService extends Service {
     }
 
     private void announceNow() {
-        if (!prefs(this).getBoolean("readAloud", false) || appFront || webTalk || call != null || System.currentTimeMillis() - announcedAt < 60000) return;
+        if (!prefs(this).getBoolean("readAloud", false) || Quiet.dnd(this) || appFront || webTalk || call != null || System.currentTimeMillis() - announcedAt < 60000) return;
         if (getSystemService(AudioManager.class).getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return; // phone silent
         if (getSystemService(NotificationManager.class).getCurrentInterruptionFilter() > NotificationManager.INTERRUPTION_FILTER_ALL) return; // DND
         try {
@@ -502,10 +561,16 @@ public class WakeService extends Service {
         return PendingIntent.getService(this, action.hashCode(), new Intent(this, WakeService.class).setAction(action), PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /** text null = aam haal */
     private Notification status(String text, boolean talking) {
+        long dnd = talking ? 0 : Quiet.until(this);
+        if (dnd > 0) text = "Do not disturb " + Quiet.text(dnd);
+        else if (text == null) text = "Say \"Hey Aura\"";
         Notification.Builder n = new Notification.Builder(this, LISTEN).setSmallIcon(R.drawable.ic_wave).setContentTitle(text)
-                .setContentText(talking ? "Talking with Aura" : "Listening happens on this phone only").setOngoing(true).setContentIntent(openApp(this, null));
+                .setContentText(talking ? "Talking with Aura" : dnd > 0 ? "Aura is silent and not listening" : "Listening happens on this phone only").setOngoing(true).setContentIntent(openApp(this, null));
         if (talking) n.addAction(new Notification.Action.Builder(null, "Stop", self("hush")).build());
+        else if (dnd > 0) n.addAction(new Notification.Action.Builder(null, "End now", self("dnd_end")).build());
+        else n.addAction(new Notification.Action.Builder(null, "Quiet for 1 hour", self("dnd")).build());
         n.addAction(new Notification.Action.Builder(null, "Turn off", self("off")).build());
         if (Build.VERSION.SDK_INT >= 31) n.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         return n.build();

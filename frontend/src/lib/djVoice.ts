@@ -1,7 +1,7 @@
 import type { Emotion } from "./emotionModel";
 import { API, apiFetch } from "./api";
 import { playStream } from "./streamVoice";
-import { isMuted, onMuteChange } from "./mute";
+import { isMuted, mutedByUser, onMuteChange } from "./mute";
 
 // Har mood ke liye DJ ki lines (English)
 const LINES: Record<Emotion, string[]> = {
@@ -119,8 +119,9 @@ function browserSpeak(text: string): Promise<void> {
   });
 }
 
-export async function speak(text: string): Promise<void> {
-  if (isMuted()) return; // 🔇 text screen par hai, aawaz nahi
+// asked = user ne khud "Listen" dabaya: DND mein bhi suno (earphone), sirf mute rokta hai
+export async function speak(text: string, asked = false): Promise<void> {
+  if (asked ? mutedByUser() : isMuted()) return; // 🔇 text screen par hai, aawaz nahi
   const my = ++seq;
   stopCurrent();
   setSpeaking(false);
@@ -181,7 +182,7 @@ onMuteChange(() => {
 });
 
 // 📖 Lambi kahani: TTS ek baar mein ~1200 akshar hi leta hai → vaakya ke hisaab se tukde, ek ke baad ek
-export async function speakLong(text: string, maxChars = 900): Promise<void> {
+export async function speakLong(text: string, asked = false, maxChars = 900): Promise<void> {
   const parts = text.match(/[^.!?।\n]+[.!?।]*\s*/g) ?? [text];
   const chunks: string[] = [];
   let cur = "";
@@ -195,7 +196,7 @@ export async function speakLong(text: string, maxChars = 900): Promise<void> {
   if (cur.trim()) chunks.push(cur.trim());
   for (const c of chunks) {
     const before = seq;
-    await speak(c);
+    await speak(c, asked);
     if (seq !== before + 1) return; // beech mein Roko / naya speak() → ruk jao
   }
 }

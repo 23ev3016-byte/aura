@@ -8,6 +8,7 @@ import android.content.Intent;
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
+        ReminderReceiver.schedule(c);
         if (WakeService.enabled(c)) WakeService.wakeMeUp(c);
     }
 }

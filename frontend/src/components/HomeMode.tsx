@@ -80,11 +80,11 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
     }
   }
 
-  async function readAloud(text: string, long = false) {
+  async function readAloud(text: string, long = false, asked = false) {
     quietMusic();
     setSpeaking(true);
     try {
-      await (long ? speakLong(text) : speak(text));
+      await (long ? speakLong(text, asked) : speak(text, asked));
     } finally {
       setSpeaking(false);
     }
@@ -187,7 +187,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
             {err && <p>{err}</p>}
             {(speaking || (!busy && toRead)) && (
               <div className="home-actions home-listen">
-                <button className="chip" onClick={() => { if (speaking) return stop(); setMuted(false); readAloud(toRead, open !== "quote"); }}>
+                <button className="chip" onClick={() => { if (speaking) return stop(); setMuted(false); readAloud(toRead, open !== "quote", true); }}>
                   <Icon name={speaking ? "close" : "volume"} size={18} /> {speaking ? "Stop" : "Listen"}
                 </button>
               </div>

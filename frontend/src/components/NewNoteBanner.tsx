@@ -45,7 +45,7 @@ export default function NewNoteBanner({ refresh, onPlay }: { refresh: unknown; o
     setNote(null);
     await done();
     quietMusic();
-    speak(text);
+    speak(text, true);
   };
 
   return (

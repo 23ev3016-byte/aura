@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 import Icon from "./Icon";
-import { isMuted, onMuteChange, setMuted } from "../lib/mute";
+import { mutedByUser, onMuteChange, setMuted } from "../lib/mute";
 
-const useMuted = () => useSyncExternalStore(onMuteChange, isMuted);
+const useMuted = () => useSyncExternalStore(onMuteChange, mutedByUser);
 
 type Props = {
   on: boolean;

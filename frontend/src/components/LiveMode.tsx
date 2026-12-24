@@ -7,6 +7,8 @@ import type { LiveEvent } from "../lib/liveClient";
 import type { AppAction, ScreenReq } from "../lib/pages";
 import type { GreetMood } from "../lib/companion";
 import { setMuted } from "../lib/mute";
+import { isDnd, setDnd } from "../lib/dnd";
+import { remindersChanged } from "../lib/reminders";
 import { isMusicOn } from "../lib/nowPlaying";
 import { WakeClient } from "../lib/wakeClient";
 import { onApp, tellApp, tellMode } from "../lib/android";
@@ -25,7 +27,8 @@ export type BriefingReq = {
   id: number; kind: "morning" | "night" | "wake" | "mood"; lat?: number; lon?: number; mood?: GreetMood | "message"; first?: boolean;
 };
 // ⏻ Home ka on/off button (id badla → on/off karo)
-export type PowerReq = { id: number; on: boolean };
+// quiet = DND khatam hua: sunna shuru karo, par khud se baat mat chhedo
+export type PowerReq = { id: number; on: boolean; quiet?: boolean };
 
 const BACK_TO_NORMAL_MS = 2500; // baatcheet khatam → itne der baad volume normal
 const USER_FALLBACK_MS = 6000; // tum bole par Aura ne jawab nahi diya → itne der baad normal
@@ -385,6 +388,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         resetSleepTimer();
         // 🎤 / ⏻: pehle Aura ki line, phir mic khaali karo
         if (a.action === "turn_off") afterSpeech(() => setPower(false));
+        else if (a.action === "dnd_on") afterSpeech(() => onActionRef.current?.({ ...a, until: e.until }));
         else if (a.action === "sing_to_search") afterSpeech(async () => {
           if (modeRef.current === "awake") await goToSleep();
           onActionRef.current?.(a);
@@ -392,6 +396,10 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         else onActionRef.current?.(a);
         break;
       }
+      case "reminders":
+        remindersChanged(); // ⏰
+        resetSleepTimer();
+        break;
       case "open_screen":
         onScreenRef.current?.({ screen: e.screen, query: e.query });
         resetSleepTimer();
@@ -421,8 +429,9 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   }
 
   // ---------- Main button: Aura chalu / band ----------
-  async function setPower(on: boolean) {
+  async function setPower(on: boolean, quiet = false) {
     if (on === (modeRef.current !== "off")) return;
+    if (on && isDnd()) setDnd(0); // user ne khud on kiya → DND khatam
     if (!on) {
       setMode("off");
       window.clearTimeout(sleepRef.current);
@@ -440,7 +449,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
     setStatus("⏳ Starting…");
     try {
       await startWake();
-      if (modeRef.current !== "off") onReady?.();
+      if (modeRef.current !== "off" && !quiet) onReady?.();
     } catch (err) {
       if (modeRef.current !== "sleeping") return; // is beech band kiya ya jaag gayi
       setStatus("❌ " + (err instanceof Error ? err.message : String(err)));
@@ -467,6 +476,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
       return;
     }
     if (b.kind === "mood" && ((modeRef.current !== "sleeping" && !(message && modeRef.current === "off")) || micBusyRef.current)) return; // khud se beech mein na toke
+    if (isDnd()) setDnd(0); // yahan tak sirf user ke button se aate hain
     const q = new URLSearchParams(
       b.kind === "wake" ? {}
         : b.kind === "mood" ? { greet: b.mood ?? "unknown", first: b.first ? "1" : "0" }
@@ -499,7 +509,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
   useEffect(() => {
     fromAppRef.current = (e) => {
       if (e.type === "live") handle(e.value);
-      else if (e.type === "wake" && !micBusyRef.current && (modeRef.current === "off" || modeRef.current === "sleeping")) {
+      else if (e.type === "wake" && !isDnd() && !micBusyRef.current && (modeRef.current === "off" || modeRef.current === "sleeping")) {
         setMuted(false);
         setMode("sleeping");
         wakeUp(1);
@@ -515,7 +525,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
 
   const powerId = power?.id;
   useEffect(() => {
-    if (power) setPower(power.on);
+    if (power) setPower(power.on, power.quiet);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [powerId]);
 

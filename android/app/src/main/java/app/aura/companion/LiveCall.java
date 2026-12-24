@@ -33,7 +33,7 @@ final class LiveCall extends WebSocketListener {
     private static final OkHttpClient HTTP = new OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build();
     private static final int RATE = 24000;
-    private static final long IDLE_MS = 12000, READY_MS = 20000, TAIL_MS = 350, MAX_MS = 10 * 60000;
+    private static final long IDLE_MS = 12000, READY_MS = 20000, TAIL_MS = 350, MAX_MS = 10 * 60000, UNANSWERED_MS = 40000;
     private static final byte[] SILENCE = new byte[WakeDetector.CHUNK * 2];
 
     private final Events events;
@@ -43,7 +43,7 @@ final class LiveCall extends WebSocketListener {
     private final WebSocket ws;
     private final LinkedBlockingQueue<byte[]> play = new LinkedBlockingQueue<>();
     private final long started = System.currentTimeMillis();
-    private volatile long lastAt = started, spokeAt;
+    private volatile long lastAt = started, spokeAt, readyAt;
     private volatile long written;
     private volatile boolean ready, failed, done, muted;
 
@@ -95,6 +95,8 @@ final class LiveCall extends WebSocketListener {
             return end();
         }
         if (ready && !talking && now - lastAt > IDLE_MS || now - started > MAX_MS) return end();
+        // Aas-paas ke log (class, TV) bolte rahein aur Aura ko jawab dene layak kuch na mile → band. 24 Dec: class mein 2:42 min khuli rahi thi
+        if (ready && !talking && now - Math.max(spokeAt, readyAt) > UNANSWERED_MS) return end();
         byte[] b = SILENCE;
         if (!talking && pcm != null) {
             b = new byte[pcm.length * 2];
@@ -137,6 +139,7 @@ final class LiveCall extends WebSocketListener {
             lastAt = System.currentTimeMillis();
             switch (e.optString("type")) {
                 case "ready":
+                    readyAt = System.currentTimeMillis();
                     ready = true;
                     break;
                 case "interrupted":

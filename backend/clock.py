@@ -4,6 +4,7 @@ Server kahin bhi chale (deploy par aksar UTC), "subah 7 baje" user ke shehar ke 
 Isliye har user ka time zone (browser batata hai) + subah/raat ka time + DND yahan save hota hai.
 """
 import re
+import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -17,7 +18,9 @@ DEFAULTS = {
     "quiet_from": "23:00",
     "quiet_until": "06:00",
     "voice": "Sulafat",
+    "dnd_until": 0,        # 🔕 "abhi disturb mat karo": is epoch time tak (0 = band)
 }
+DND_FOREVER = 9_999_999_999  # jab tak user khud band na kare
 # 🎙️ Gemini Live ki aawazein (23 Dec 2026 dono Live model par chala kar dekhi)
 VOICES = ("Sulafat", "Achernar", "Aoede", "Kore", "Puck")
 TIME_KEYS = ("morning_time", "night_time", "quiet_from", "quiet_until")
@@ -38,6 +41,8 @@ def init_settings() -> None:
         )
         if "voice" not in {r["name"] for r in con.execute("PRAGMA table_info(user_settings)")}:
             con.execute("ALTER TABLE user_settings ADD COLUMN voice TEXT")
+        if "dnd_until" not in {r["name"] for r in con.execute("PRAGMA table_info(user_settings)")}:
+            con.execute("ALTER TABLE user_settings ADD COLUMN dnd_until REAL")
 
 
 def valid_tz(tz: str | None) -> bool:
@@ -81,14 +86,29 @@ def save_settings(changes: dict) -> dict:
         s[k] = bool(v) if k == "auto_start" else v
     with _conn() as con:
         con.execute(
-            """INSERT INTO user_settings (user_id, tz, morning_time, night_time, auto_start, quiet_from, quiet_until, voice)
-               VALUES (?,?,?,?,?,?,?,?)
+            """INSERT INTO user_settings (user_id, tz, morning_time, night_time, auto_start, quiet_from, quiet_until, voice, dnd_until)
+               VALUES (?,?,?,?,?,?,?,?,?)
                ON CONFLICT(user_id) DO UPDATE SET tz=excluded.tz, morning_time=excluded.morning_time,
                  night_time=excluded.night_time, auto_start=excluded.auto_start,
-                 quiet_from=excluded.quiet_from, quiet_until=excluded.quiet_until, voice=excluded.voice""",
-            (uid(), s["tz"], s["morning_time"], s["night_time"], int(s["auto_start"]), s["quiet_from"], s["quiet_until"], s["voice"]),
+                 quiet_from=excluded.quiet_from, quiet_until=excluded.quiet_until, voice=excluded.voice,
+                 dnd_until=excluded.dnd_until""",
+            (uid(), s["tz"], s["morning_time"], s["night_time"], int(s["auto_start"]), s["quiet_from"], s["quiet_until"], s["voice"], s["dnd_until"]),
         )
     return s
+
+
+# ---------- 🔕 Do Not Disturb (class, meeting) ----------
+
+def set_dnd(minutes: int) -> int:
+    """0 = band · -1 = jab tak khud band na karo · warna itne minute (24 ghante tak). Lautata hai: kab tak (epoch)."""
+    until = 0 if minutes == 0 else DND_FOREVER if minutes < 0 else int(time.time() + min(minutes, 1440) * 60)
+    save_settings({"dnd_until": until})
+    return until
+
+
+def dnd_until() -> int:
+    u = int(get_settings()["dnd_until"] or 0)
+    return u if u > time.time() else 0
 
 
 # ---------- Abhi ka waqt (user ke shehar mein) ----------

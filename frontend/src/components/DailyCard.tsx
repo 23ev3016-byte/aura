@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { API, apiFetch } from "../lib/api";
+import { syncDnd, useDnd } from "../lib/dnd";
 
 type Kind = "morning" | "night";
 type Settings = {
@@ -16,6 +17,7 @@ type Status = {
   auto: Kind | null; // ⏰ abhi apne aap shuru karna hai
   quiet: boolean;
   night_theme: boolean;
+  dnd_until: number;
   settings: Settings;
 };
 type Loc = { lat: number; lon: number; at: number };
@@ -188,6 +190,7 @@ export default function DailyCard({
       if (!r.ok) return;
       const s: Status = await r.json();
       setStatus(s);
+      syncDnd(s.dnd_until ?? 0);
       if (s.auto) autoStart(s.auto);
     } catch {
       /* backend band → card nahi */
@@ -215,6 +218,7 @@ export default function DailyCard({
     await apiFetch(`${API}/api/daily/${kind}/skip`, { method: "POST" }).catch(() => {});
   }
 
+  const dnd = useDnd(); // uska apna bar upar dikhta hai
   const s = status?.suggest;
 
   return (
@@ -254,7 +258,7 @@ export default function DailyCard({
         {status && (
           <button onClick={() => setShowSettings((v) => !v)} style={small} aria-expanded={showSettings}>⚙️ Routine</button>
         )}
-        {status?.quiet && (
+        {status?.quiet && !dnd && (
           <span style={{ fontSize: 12, opacity: 0.6, alignSelf: "center" }}>
             🔕 Do-not-disturb ({status.settings.quiet_from} – {status.settings.quiet_until})
           </span>

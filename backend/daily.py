@@ -62,6 +62,10 @@ def init_daily() -> None:
 
 def quiet_hours() -> bool:
     """🔕 DND (default 11 PM – 6 AM): call / voice-note ki announcements chup (subah briefing mein bataayenge)."""
+    return bool(clock.dnd_until()) or night_hours()
+
+
+def night_hours() -> bool:
     s = clock.get_settings()
     return clock.in_window(clock.now_minutes(), clock.minutes(s["quiet_from"]), clock.minutes(s["quiet_until"]))
 
@@ -413,9 +417,10 @@ def api_status(tz: str | None = None):
         "slot": slot,
         "suggest": suggest,   # card dikhana hai?
         # ⏰ abhi apne aap shuru karna hai? (sirf user ne on kiya ho + slot ka pehla ghanta)
-        "auto": suggest if suggest and s["auto_start"] and minutes_into_slot(suggest) < AUTO_START_MIN else None,
+        "auto": suggest if suggest and s["auto_start"] and not clock.dnd_until() and minutes_into_slot(suggest) < AUTO_START_MIN else None,
         "quiet": quiet,
-        "night_theme": slot == "night" or quiet,
+        "dnd_until": clock.dnd_until(),
+        "night_theme": slot == "night" or night_hours(),
         "settings": s,
     }
 
@@ -441,6 +446,15 @@ def api_put_settings(body: SettingsIn):
         return clock.save_settings(body.model_dump())
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+class DndIn(BaseModel):
+    minutes: int  # 0 = band, -1 = jab tak khud band na karo
+
+
+@router.put("/api/dnd")
+def api_dnd(body: DndIn):
+    return {"until": clock.set_dnd(body.minutes)}
 
 
 def user_name() -> str | None:

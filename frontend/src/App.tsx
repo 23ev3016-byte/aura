@@ -12,6 +12,10 @@ import type { BriefingReq, Mode as LiveModeState, PowerReq } from "./components/
 import PowerCard, { MuteButton } from "./components/PowerCard";
 import { MoodWatcher, greetLine } from "./lib/companion";
 import { isMuted } from "./lib/mute";
+import { DndBar, DndPicker } from "./components/DndBar";
+import { applyDnd, setDnd, useDnd } from "./lib/dnd";
+import { ReminderAlert, RemindersPage } from "./components/Reminders";
+import { remindersChanged, useReminders } from "./lib/reminders";
 import AuraOrb from "./components/AuraOrb";
 import AuroraBg from "./components/AuroraBg";
 import HomeFeed from "./components/HomeFeed";
@@ -56,7 +60,7 @@ import type { Emotion } from "./lib/emotionModel";
 import { onTtsSpeaking, speak } from "./lib/djVoice";
 import type { Quick } from "./components/FunPanel";
 import { API, apiFetch, getToken } from "./lib/api";
-import { tellApp } from "./lib/android";
+import { onApp, tellApp } from "./lib/android";
 import { startShake } from "./lib/shake";
 import type { Account } from "./components/AuthGate";
 
@@ -290,6 +294,7 @@ function App({ account, onLogout }: AppProps) {
     if (r.screen) openScreen(r.screen); // 🗣️
     if (r.action) runAction(r.action); // 🎛️
     if (r.draft) setDraft(r.draft); // ✍️
+    if (r.reminders_changed) remindersChanged(); // ⏰
     if (r.news) setNewsCard(r.news); // 📰 headlines + links screen par
     if (r.journey) {
       startJourney(r.journey, r.reply, silent); // 🌈 jawab + pehla padaav player bolega
@@ -527,6 +532,22 @@ function App({ account, onLogout }: AppProps) {
     if (m === "off") setArmed(false);
     else if (m === "awake") setArmed(true); // briefing / ✌️ se jaagi → tab bhi on hi hai
   }, []);
+  // 🔕 DND laga → mic aur baat band; khatam → chupchaap wapas sunna (khud se bolna nahi)
+  const dnd = useDnd();
+  const wasOnRef = useRef(false);
+  useEffect(() => {
+    if (dnd && liveMode !== "off") {
+      wasOnRef.current = true;
+      setPower({ id: Date.now(), on: false });
+    } else if (!dnd && wasOnRef.current) {
+      wasOnRef.current = false;
+      if (liveMode === "off") setPower({ id: Date.now(), on: true, quiet: true });
+    }
+  }, [dnd, liveMode]);
+  const { list: reminders, due: dueReminders, finish: finishReminder } = useReminders();
+  // 📵 Phone silent par (Android app batati hai): khud se baat na chhede
+  const [phoneSilent, setPhoneSilent] = useState(false);
+  useEffect(() => onApp((e) => { if (e.type === "phoneSilent") setPhoneSilent(e.value); }), []);
   const talking = liveMode === "awake" || liveMode === "waking";
   const blocked = singOpen || ttsSpeaking || homeOpen || partyOpen || tourOpen || helpline || !!playingNote || !!pendingNote;
   useEffect(() => {
@@ -540,6 +561,7 @@ function App({ account, onLogout }: AppProps) {
       const g = w.next(Date.now());
       if (!g) return;
       if (!g.first) {
+        if (phoneSilent) return; // 📵
         // 🔕 Do-not-disturb mein khud se na bole
         checking = true;
         const quiet = await apiFetch(`${API}/api/daily/status`).then((r) => r.json()).then((s) => !!s.quiet).catch(() => true);
@@ -552,7 +574,7 @@ function App({ account, onLogout }: AppProps) {
       stopped = true;
       window.clearInterval(t);
     };
-  }, [armed, talking, blocked]);
+  }, [armed, talking, blocked, phoneSilent]);
 
   // 📩 Naya WhatsApp message: Aura on hai (so rahi) → khud bataye, warna sirf banner
   const [newMsgs, seenMsgs, hideMsgs] = useNewMessages(tab === "messages");
@@ -563,7 +585,7 @@ function App({ account, onLogout }: AppProps) {
   const toldRef = useRef(0);
   const lastMsg = newMsgs[0]?.id ?? 0;
   useEffect(() => {
-    if (!armed || talking || blocked || isMuted() || !lastMsg || toldRef.current >= lastMsg) return;
+    if (!armed || talking || blocked || phoneSilent || isMuted() || !lastMsg || toldRef.current >= lastMsg) return;
     let stop = false;
     apiFetch(`${API}/api/daily/status`).then((r) => r.json()).then((s) => {
       if (stop || s.quiet) return; // 🔕
@@ -571,7 +593,7 @@ function App({ account, onLogout }: AppProps) {
       tellMsgs();
     }).catch(() => {});
     return () => { stop = true; };
-  }, [armed, talking, blocked, lastMsg, tellMsgs]);
+  }, [armed, talking, blocked, phoneSilent, lastMsg, tellMsgs]);
 
   // Live mode: off / idle / user / speaking → gaane ka volume
   const handleLiveState = useCallback((s: LiveState) => {
@@ -593,13 +615,15 @@ function App({ account, onLogout }: AppProps) {
           : duck === "user" ? "listening" : "idle";
 
   useEffect(() => {
-    actionRef.current = ({ action, value }) => {
+    actionRef.current = ({ action, value, until }) => {
       const ctrl: Record<string, string> = { like_song: "like", previous_song: "previous", open_player: "open", video_on: "video_on", video_off: "video_off" };
       if (ctrl[action]) setControl({ id: Date.now(), action: ctrl[action] });
       else if (action === "sing_to_search") setSingOpen(true);
       else if (action === "dj_on" || action === "dj_off") setTalk("dj", action === "dj_on");
       else if (action === "gestures_on" || action === "gestures_off") setGesturesOn(action === "gestures_on");
       else if (action === "shake_on" || action === "shake_off") { if (shakeOn !== (action === "shake_on")) toggleShake(); }
+      else if (action === "dnd_on") applyDnd((until ?? 0) * 1000);
+      else if (action === "dnd_off") setDnd(0);
       else if (action === "theme" && THEMES.some((t) => t.id === value)) setTheme(value!);
       else if (action === "morning_briefing") handleBriefing("morning");
       else if (action === "night_briefing") handleBriefing("night");
@@ -635,6 +659,8 @@ function App({ account, onLogout }: AppProps) {
 
       {/* Har tab par dikhne wali cheezein: call card, voice note */}
       <div className={`aura-toasts ${homeOpen || partyOpen ? "on-top" : ""}`}>
+        <DndBar />
+        <ReminderAlert due={dueReminders} onDone={finishReminder} />
         {helpline && <HelplineCard onClose={() => setHelpline(false)} />}
         {briefingNote && (
           <div className="glass" style={{ maxWidth: 760, margin: "0 auto 14px", padding: 14, display: "flex", gap: 10, alignItems: "flex-start", textAlign: "left" }}>
@@ -683,7 +709,7 @@ function App({ account, onLogout }: AppProps) {
         <HomeFeed
           playingId={playingId} likes={likes} newNotes={newNotes} onPlay={playPicked} onGoto={setTab} onOpenHome={openHome} onSing={openSing}
           onMix={(m) => setRequest({ id: Date.now(), query: m.query, reply: "", mood: "neutral", silent: true })}
-          power={<PowerCard on={on} camOn={camOn} status={liveStatus} caption={caption} onPower={(v) => setPower({ id: Date.now(), on: v })} />}
+          power={<><PowerCard on={on} camOn={camOn} status={liveStatus} caption={caption} onPower={(v) => setPower({ id: Date.now(), on: v })} /><DndPicker /></>}
         />
         <DailyCard onStart={handleBriefing} liveBusy={liveMode === "awake" || liveMode === "waking"} />
         <InstallCard />
@@ -710,6 +736,7 @@ function App({ account, onLogout }: AppProps) {
             onParty={() => setPartyOpen(true)} account={account} onLogout={onLogout} />
         </section>
       )}
+      {tab === "reminders" && <section className="aura-pane"><RemindersPage list={reminders} /></section>}
       {tab === "news" && <section className="aura-pane"><NewsPanel gentle={mood === "sad"} /></section>}
       {tab === "journey" && <section className="aura-pane"><JourneyPanel mood={mood} onStart={(p) => startJourney(p)} /></section>}
 

@@ -4,7 +4,7 @@ import type { IconName } from "./Icon";
 import type { Page } from "../lib/pages";
 import type { Account } from "./AuthGate";
 import { API, apiFetch, getToken } from "../lib/api";
-import { canWakeAlways, inAndroidApp, isAndroid, isLite, onApp, tellApp } from "../lib/android";
+import { canStayQuiet, canWakeAlways, inAndroidApp, isAndroid, isLite, onApp, tellApp } from "../lib/android";
 import { playStream } from "../lib/streamVoice";
 import { setTalk, useTalk } from "../lib/talk";
 
@@ -21,6 +21,7 @@ export default function MorePage({ newNotes, camOn, themes, theme, onTheme, onGo
     { icon: "family", title: "Family", sub: newNotes ? `${newNotes} new voice notes` : "Contacts, calls, voice notes", go: () => onGoto("log") },
     { icon: "message", title: "Messages", sub: "WhatsApp messages, and what Aura thinks", go: () => onGoto("messages") },
     { icon: "home", title: "Home Mode", sub: "Say \"I miss home\"", go: onOpenHome },
+    { icon: "clock", title: "Reminders", sub: "Say \"remind me at 8\"", go: () => onGoto("reminders") },
     { icon: "journey", title: "Mood journey", sub: "Move your mood step by step", go: () => onGoto("journey") },
     { icon: "party", title: "Party mode", sub: "Songs for the whole room. Can use the camera", go: onParty },
     { icon: "games", title: "Play with Aura", sub: "Emoji, doodle, air-writing, gestures", go: () => onGoto("fun") },
@@ -68,11 +69,13 @@ export default function MorePage({ newNotes, camOn, themes, theme, onTheme, onGo
 function AlwaysListening() {
   const [on, setOn] = useState(false);
   const [read, setRead] = useState(false);
+  const [silent, setSilent] = useState(true);
   const [err, setErr] = useState("");
   useEffect(() => {
     const off = onApp((e) => {
       if (e.type === "wakeState") setOn(e.value);
       if (e.type === "readAloud") setRead(e.value);
+      if (e.type === "followSilent") setSilent(e.value);
       if (e.type === "error") setErr(e.value);
     });
     tellApp("sync", getToken() ?? "");
@@ -84,8 +87,10 @@ function AlwaysListening() {
       <div className="pills">
         <button className={`pill ${on ? "on" : ""}`} aria-pressed={on} onClick={() => { setErr(""); tellApp(on ? "wake_off" : "wake_on"); }}>Listen for "Hey Aura": {on ? "on" : "off"}</button>
         {on && !isLite && <button className={`pill ${read ? "on" : ""}`} aria-pressed={read} onClick={() => tellApp(read ? "read_off" : "read_on")}>Tell me new messages: {read ? "on" : "off"}</button>}
+        {on && canStayQuiet && <button className={`pill ${silent ? "on" : ""}`} aria-pressed={silent} onClick={() => tellApp(silent ? "silent_off" : "silent_on")}>Stay quiet when my phone is on silent: {silent ? "on" : "off"}</button>}
       </div>
       {err && <p className="pl-err" role="alert">{err}</p>}
+      {on && canStayQuiet && silent && <p className="dim">While your phone is on silent or vibrate, "Hey Aura" only leaves a notification. She doesn't make a sound.</p>}
       <p className="dim">{on
         ? "Works with the phone locked. Songs and screens wait in a notification: tap it to open them. After the phone restarts, open Aura once."
         : "Aura can answer when the app is closed or the phone is locked. The microphone stays on and uses some extra battery. Until you say \"Hey Aura\", nothing leaves this phone. Anyone near it can wake her, even when it is locked."}</p>

@@ -23,17 +23,17 @@ def offer(language: str | None) -> str:
 
 
 # 🗣️ "Aura, library kholo" → kaunsi screen (naam frontend/src/lib/pages.ts se milte hain)
-SCREENS = ["home", "search", "aura", "library", "news", "family", "messages", "memories", "camera", "games", "journey", "more"]
+SCREENS = ["home", "search", "aura", "library", "news", "family", "messages", "memories", "camera", "games", "journey", "reminders", "more"]
 SCREENS_HELP = (
     "home; search (find a song, artist or album: put the words in query); aura (talk / chat); library (liked and "
     "recently played songs); news; family (contacts, voice notes); messages (the list of WhatsApp messages they RECEIVED; writing or sending one is a draft, not this); memories (what you remember, mood graph); camera "
-    "(optional mood camera); games (emoji, doodle, air-writing, photo, gestures); journey (mood journey); more (everything else, themes)"
+    "(optional mood camera); games (emoji, doodle, air-writing, photo, gestures); journey (mood journey); reminders (the list); more (everything else, themes)"
 )
 
 
 # 🎛️ "Hey Aura, yeh gaana pasand hai" / "neon rang kar do": app ke button bol ke (kaam frontend/src/App.tsx runAction karta hai)
 ACTIONS = ["like_song", "previous_song", "open_player", "sing_to_search", "dj_on", "dj_off", "video_on", "video_off", "gestures_on",
-           "gestures_off", "shake_on", "shake_off", "theme", "voice", "morning_briefing", "night_briefing", "close_screen", "turn_off"]
+           "gestures_off", "shake_on", "shake_off", "theme", "voice", "morning_briefing", "night_briefing", "close_screen", "turn_off", "dnd_on", "dnd_off"]
 THEMES = {"velvet": "night", "lavender": "lavender", "sunset": "sunset", "ocean": "ocean", "neon": "neon"}
 VOICE_NAMES = {"warm": "Sulafat", "soft": "Achernar", "light": "Aoede", "firm": "Kore", "lively": "Puck"}
 ACTIONS_HELP = (
@@ -42,7 +42,8 @@ ACTIONS_HELP = (
     "video_on / video_off (small video); gestures_on / gestures_off (hand signs); shake_on / shake_off (shake phone = next "
     "song); theme (value: velvet, lavender, sunset, ocean, neon); voice (YOUR voice, value: warm, soft, light, firm, lively; "
     "from your next wake-up); morning_briefing / night_briefing; close_screen (close Home Mode / party / player); turn_off "
-    "(switch Aura off completely)"
+    "(switch Aura off completely); dnd_on (do not disturb: \"class mein hoon\", \"meeting hai\", \"disturb mat karna\". You stop listening "
+    "and stay silent; value: minutes, e.g. 60; 0 if they gave no time, that means until they turn it off); dnd_off"
 )
 
 
@@ -51,6 +52,10 @@ def action(name, value) -> dict | None:
     name, value = str(name or "").strip().lower(), str(value or "").strip().lower()
     if name not in ACTIONS:
         return None
+    if name in ("dnd_on", "dnd_off"):
+        import clock
+        n = int(value) if value.isdigit() else 0
+        return {"action": name, "until": clock.set_dnd(0 if name == "dnd_off" else n or -1)}
     if name == "theme":
         value = THEMES.get(value, "")
     elif name == "voice":
