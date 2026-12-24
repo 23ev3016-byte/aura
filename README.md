@@ -224,7 +224,9 @@ A Windows task runs `aura-watchdog.ps1`, which starts the backend and ngrok agai
 
 ## Backups and account recovery
 
-- The backend copies `aura.db` once a day to `backend/data/backups` and keeps 7 (`BACKUP_DIR` moves them). Same laptop by default, and voice note files are not included.
+- The backend copies `aura.db` once a day to `backend/data/backups` and keeps 7 (`BACKUP_DIR` moves them). Same disk as the live data, and voice note files are not included.
+- **Backup outside the server:** `powershell -ExecutionPolicy Bypass -File deploy\pull-backup.ps1` brings the database, voice notes and "Hey Aura" voice models to `%USERPROFILE%\AuraBackups`, opens the copy to check it, and removes copies older than 7 days. `-Schedule` runs it every day at 21:00 (or when the laptop is next on), `-Remove` stops that. Result in `backup.log`; a message appears if nothing worked for 3 days. It needs SSH, so it fails when your IP is not the one allowed in the AWS Security Group. The login key (`secret.key`) is included, so people stay signed in after a restore on the same address. `.env` is not: set the API keys again on a new server. The files hold every user's private data and are not encrypted: keep them out of git and cloud drives.
+- To restore that copy: stop Aura (`sudo systemctl stop aura`), unpack the `.tgz` into `backend/data`, delete any `aura.db-wal` / `aura.db-shm`, `sudo chown -R aura:aura` the folder, start Aura.
 - To restore: stop the backend, copy the backup over `backend/data/aura.db`, start again.
 - More → Account → **Get a recovery code** opens the same Aura on another phone or browser ("Already have an Aura?" on the first screen). Only a hash is stored.
 
