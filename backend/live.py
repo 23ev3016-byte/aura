@@ -26,6 +26,7 @@ from memory import (CATEGORIES, add_fact, call_note, checkin_note, contacts_cont
 from daily import apply_marks, briefing_note, quiet_hours
 from clock import dnd_until, get_settings
 from db import uid
+from loud import Loud
 from friend import FRIEND, MESSAGE_RULE
 from music import MusicError, pick_media, pick_song, then_play
 from safety import HELPLINE
@@ -537,6 +538,7 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                     await session.send_realtime_input(text=data["text"])
 
     async def gemini_to_browser():
+        loud = Loud()
         while True:
             async for r in session.receive():
                 sc = r.server_content
@@ -555,7 +557,7 @@ async def _bridge(ws: WebSocket, session, heard: dict) -> None:
                         heard["aura_busy"] = True
                         for p in sc.model_turn.parts:
                             if p.inline_data and p.inline_data.data:  # 🔊 24kHz PCM audio
-                                await ws.send_bytes(p.inline_data.data)
+                                await ws.send_bytes(loud(p.inline_data.data))
                     if sc.turn_complete:
                         _flush_turn(heard)
                         heard["aura_busy"] = False

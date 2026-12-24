@@ -145,7 +145,7 @@ def test_live_voice_stream_and_failure(monkeypatch):
     monkeypatch.setattr(users, "resolve_user", lambda t: 1)
     monkeypatch.setattr(tts, "_live_pcm", ok)
     r = http.post("/api/tts/stream", json={"text": "**Hi**"})
-    assert r.status_code == 200 and r.content == b"\x01\x00\x02\x00"
+    assert r.status_code == 200 and r.content == b"\x02\x00\x05\x00"  # wahi samples, tez karke (loud.py)
     monkeypatch.setattr(tts, "_live_pcm", bad)
     assert http.post("/api/tts/stream", json={"text": "Hi"}).status_code == 502  # frontend purane raaste par jaata hai
 

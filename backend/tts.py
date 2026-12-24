@@ -25,6 +25,7 @@ from pydantic import BaseModel
 
 from clock import get_settings
 from gemini import hedged
+from loud import Loud, loud_wav
 
 load_dotenv(Path(__file__).parent / ".env")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
@@ -154,6 +155,7 @@ def synth(text: str, style: str = "") -> bytes:
         return _cache[key]
     audio = None if style else _sarvam(text)  # andaaz ke saath sirf Gemini padh sakta hai
     if audio:
+        audio = loud_wav(audio)
         _remember(key, audio)
         return audio
 
@@ -177,6 +179,7 @@ def synth(text: str, style: str = "") -> bytes:
         detail = getattr(getattr(e, "response", None), "text", "")[:200]
         print(f"[tts] fail: {type(e).__name__}: {detail or e}")
         raise HTTPException(502, f"TTS failed: {type(e).__name__}")
+    audio = loud_wav(audio)
     _remember(key, audio)
     return audio
 
@@ -248,6 +251,7 @@ async def api_tts_stream(body: TtsIn):
     quota.require("tts")
     gen = _live_pcm(text, body.style)
     t0 = time.time()
+    loud = Loud()
     try:
         first = await asyncio.wait_for(anext(gen), FIRST_SOUND_SEC + (1.5 if body.style in ACTING else 0))
     except (TimeoutError, StopAsyncIteration):
@@ -257,9 +261,9 @@ async def api_tts_stream(body: TtsIn):
 
     async def out():
         try:
-            yield first
+            yield loud(first)
             async for c in gen:
-                yield c
+                yield loud(c)
         finally:
             await gen.aclose()
     return StreamingResponse(out(), media_type="application/octet-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
