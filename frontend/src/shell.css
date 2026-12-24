@@ -313,3 +313,6 @@ body.pip .dock-video { inset: 0 !important; width: 100vw !important; height: 100
 .artist-head h2 { font-size: 26px; font-weight: 800; margin: 0 0 10px; overflow-wrap: anywhere; }
 .artist-add { margin-top: 14px; }
 .mix.ghost { background: var(--surface-2); opacity: 0.5; cursor: default; }
+.rest-face .pill { margin-right: 8px; }
+.teach h3 { margin: 4px 0; font-size: 24px; color: var(--text); }
+.teach p { font-size: 15px; }
