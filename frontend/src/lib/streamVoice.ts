@@ -25,8 +25,11 @@ export function toSamples(chunk: Uint8Array, carry: Uint8Array): { samples: Floa
   return { samples, carry: all.slice(n * 2) };
 }
 
+/** Kahani / hausla / "aaj ke din": backend har ek ko alag andaaz se padhta hai (tts.py ACTING) */
+export type SpeechStyle = "" | "story" | "courage" | "know";
+
 /** true = bol diya (ya roka gaya). false = kuch nahi baja → doosri aawaz try karo. */
-export async function playStream(text: string, signal: AbortSignal, onStart: () => void): Promise<boolean> {
+export async function playStream(text: string, signal: AbortSignal, onStart: () => void, style: SpeechStyle = ""): Promise<boolean> {
   const ac = audio();
   if (!ac) return false;
   const sources = new Set<AudioBufferSourceNode>();
@@ -40,7 +43,7 @@ export async function playStream(text: string, signal: AbortSignal, onStart: () 
     giveUp.addEventListener("abort", cut);
     signal.addEventListener("abort", () => first.abort());
     const r = await apiFetch(`${API}/api/tts/stream`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: first.signal,
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, style }), signal: first.signal,
     });
     if (!r.ok || !r.body) return false;
     if (ac.state !== "running") await Promise.race([ac.resume().catch(() => {}), new Promise((ok) => setTimeout(ok, 500))]);

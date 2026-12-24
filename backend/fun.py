@@ -15,6 +15,7 @@ from pydantic import BaseModel
 
 from db import _conn, add_user_col, uid
 from memory import log_play
+from lang import song_word
 from music import MusicError, pick_song
 
 load_dotenv(Path(__file__).parent / ".env")
@@ -180,7 +181,7 @@ LANG_WORDS = ("hindi", "bollywood", "punjabi", "english", "tamil", "telugu", "bh
 def with_language(query: str) -> str:
     """'angry mood songs' → 'angry mood songs hindi' (warna YouTube Tamil/English de deta hai)."""
     q = query.strip()
-    return q if any(w in q.lower() for w in LANG_WORDS) else f"{q} hindi"
+    return q if any(w in q.lower() for w in LANG_WORDS) else f"{q} {song_word()}"
 
 
 @router.post("/api/fun/quick-song")

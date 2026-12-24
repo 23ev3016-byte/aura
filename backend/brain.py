@@ -13,6 +13,7 @@ from memory import (CATEGORIES, MAX_IN_PROMPT, add_fact, call_note, find_facts, 
                     find_contact, forget_fact, mark_checked_in, mark_contacted, mark_reminded, memory_context,
                     now_text, public_contact)
 import consent
+import lang
 import quota
 import reminders
 import websearch
@@ -253,7 +254,7 @@ def _call(model: str, user_msg: str, past: str, checkins: str, typed: bool = Fal
         SYSTEM
         + (TYPED_MODE if typed else "")
         + f"\nNOW: {now_text()} (use this to turn 'kal', 'parso' etc. into real dates)"
-        + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context() + "\n\n" + reminders.context() + past + checkins
+        + "\nWHAT YOU KNOW ABOUT THE USER:\n" + memory_context() + "\n\n" + reminders.context() + past + checkins + lang.note()
     )
     if model.startswith("groq:"):
         return _call_groq(model[5:], system, user_msg, history)

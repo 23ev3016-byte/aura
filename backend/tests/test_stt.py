@@ -24,3 +24,24 @@ def test_laptop_par_backup_model_chalta_rahe(monkeypatch):
     monkeypatch.setattr(stt, "LOCAL_STT", True)
     monkeypatch.setattr(stt, "_local_transcribe", lambda d: {"text": "haan", "language": "hi"})
     assert stt.transcribe_bytes(b"x")["source"] == "local"
+
+
+def test_bhasha_whisper_ko_batao(monkeypatch):
+    import clock
+    from test_companion import new_user
+    calls = []
+
+    def groq(data, filename, language="", model="turbo"):
+        calls.append((language, model))
+        return {"text": "x", "language": "tamil"}
+    monkeypatch.setattr(stt, "GROQ_API_KEY", "x")
+    monkeypatch.setattr(stt, "_groq", groq)
+    with new_user():
+        stt.transcribe_bytes(b"x")
+        assert calls == [("", "turbo"), ("", "whisper-large-v3")]
+        calls.clear()
+        clock.save_settings({"lang": "ml"})
+        stt.transcribe_bytes(b"x")
+        clock.save_settings({"lang": "hinglish"})
+        stt.transcribe_bytes(b"x")
+        assert calls == [("ml", "turbo"), ("", "turbo")]

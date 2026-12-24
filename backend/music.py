@@ -11,6 +11,7 @@ import httpx
 from dotenv import load_dotenv
 
 import taste
+from lang import in_lang
 from memory import favourite_songs, recent_video_ids
 
 load_dotenv(Path(__file__).parent / ".env")
@@ -68,7 +69,7 @@ async def search_songs(mood: str = "neutral", q: str | None = None, kind: str = 
     if not YOUTUBE_API_KEY:
         raise MusicError(500, "YOUTUBE_API_KEY .env mein nahi mili")
 
-    query = q.strip() if q else MOOD_QUERIES[mood]
+    query = q.strip() if q else in_lang(MOOD_QUERIES[mood])
     key = f"{kind}:{query.lower()}"
     cached = CACHE.get(key)
     if cached and time.time() - cached[0] < CACHE_TTL:

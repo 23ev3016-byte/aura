@@ -33,15 +33,15 @@ SCREENS_HELP = (
 
 # 🎛️ "Hey Aura, yeh gaana pasand hai" / "neon rang kar do": app ke button bol ke (kaam frontend/src/App.tsx runAction karta hai)
 ACTIONS = ["like_song", "previous_song", "open_player", "sing_to_search", "dj_on", "dj_off", "video_on", "video_off", "gestures_on",
-           "gestures_off", "shake_on", "shake_off", "theme", "voice", "morning_briefing", "night_briefing", "close_screen", "turn_off", "dnd_on", "dnd_off"]
+           "gestures_off", "shake_on", "shake_off", "theme", "voice", "language", "morning_briefing", "night_briefing", "close_screen", "turn_off", "dnd_on", "dnd_off"]
 THEMES = {"velvet": "night", "lavender": "lavender", "sunset": "sunset", "ocean": "ocean", "neon": "neon"}
-VOICE_NAMES = {"warm": "Sulafat", "soft": "Achernar", "light": "Aoede", "firm": "Kore", "lively": "Puck"}
+VOICE_NAMES = {"gentle": "Vindemiatrix", "deep": "Charon", "friendly": "Achird", "smooth": "Algieba", "warm": "Sulafat", "soft": "Achernar", "light": "Aoede", "firm": "Kore", "lively": "Puck"}
 ACTIONS_HELP = (
     "like_song (save the current song to favourites); previous_song; open_player (big player with video); sing_to_search (the user "
     "wants to sing or hum a part so you find the song: \"main gaata hoon, gaana dhoondo\"); dj_on / dj_off (say each song's name before it plays, or stop saying names; "
     "video_on / video_off (small video); gestures_on / gestures_off (hand signs); shake_on / shake_off (shake phone = next "
-    "song); theme (value: velvet, lavender, sunset, ocean, neon); voice (YOUR voice, value: warm, soft, light, firm, lively; "
-    "from your next wake-up); morning_briefing / night_briefing; close_screen (close Home Mode / party / player); turn_off "
+    "song); theme (value: velvet, lavender, sunset, ocean, neon); voice (YOUR voice, value: warm, soft, light, firm, gentle, or a man's voice: lively, deep, friendly, smooth; "
+    "from your next wake-up); language (the user wants you to ALWAYS talk in a language from now on, value: its English name, e.g. telugu, malayalam, or auto); morning_briefing / night_briefing; close_screen (close Home Mode / party / player); turn_off "
     "(switch Aura off completely); dnd_on (do not disturb: \"class mein hoon\", \"meeting hai\", \"disturb mat karna\". You stop listening "
     "and stay silent; value: minutes, e.g. 60; 0 if they gave no time, that means until they turn it off); dnd_off"
 )
@@ -63,6 +63,12 @@ def action(name, value) -> dict | None:
         if value:
             import clock
             clock.save_settings({"voice": value})
+    elif name == "language":
+        import clock
+        import lang
+        value = lang.find(value) or ""
+        if value:
+            clock.save_settings({"lang": value})
     else:
         return {"action": name}
     return {"action": name, "value": value} if value else None

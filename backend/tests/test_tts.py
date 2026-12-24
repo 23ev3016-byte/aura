@@ -25,6 +25,7 @@ class Resp:
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
     monkeypatch.setattr(tts, "SARVAM_API_KEY", "test-key")
+    monkeypatch.setattr(tts, "pick_voice", lambda style="": "Kore")
     monkeypatch.setattr(tts, "_sarvam_failed_at", 0.0)
     tts._cache.clear()
 
@@ -82,3 +83,16 @@ def test_no_key_goes_straight_to_gemini(monkeypatch):
     monkeypatch.setattr(tts.httpx, "post", post)
     tts.synth("Hello")
     assert calls and not any("sarvam" in u for u in calls)
+
+
+def test_story_style_skips_sarvam_and_directs_gemini(monkeypatch):
+    urls, bodies = [], []
+
+    def post(url, **kw):
+        urls.append(url)
+        bodies.append(kw["json"])
+        return Resp(200, {"candidates": [{"content": {"parts": [{"inlineData": {"data": b64encode(WAV).decode()}}]}}]})
+    monkeypatch.setattr(tts.httpx, "post", post)
+    assert tts.synth("Once upon a time", "story") == WAV
+    assert urls and all("sarvam" not in u for u in urls)
+    assert "storyteller" in str(bodies[0]) and "Kore" in str(bodies[0])

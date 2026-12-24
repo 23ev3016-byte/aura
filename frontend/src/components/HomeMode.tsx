@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { API, apiFetch, errorText } from "../lib/api";
 import { speak, speakLong, stopSpeaking } from "../lib/djVoice";
+import type { SpeechStyle } from "../lib/streamVoice";
 import Icon from "./Icon";
 import { setMuted } from "../lib/mute";
 import { quietMusic, setTalk, talks, useTalk } from "../lib/talk";
@@ -80,11 +81,11 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
     }
   }
 
-  async function readAloud(text: string, long = false, asked = false) {
+  async function readAloud(text: string, style: SpeechStyle, asked = false) {
     quietMusic();
     setSpeaking(true);
     try {
-      await (long ? speakLong(text, asked) : speak(text, asked));
+      await (style === "courage" ? speak(text, asked, style) : speakLong(text, asked, 900, style));
     } finally {
       setSpeaking(false);
     }
@@ -105,7 +106,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
     run("story", async () => {
       const s = await post<Story>("/api/home/story", { mood });
       setStory(s);
-      if (talks("home")) readAloud(`${s.title}. ${s.text}`, true);
+      if (talks("home")) readAloud(`${s.title}. ${s.text}`, "story");
     });
   const loadQuote = () =>
     run("quote", async () => {
@@ -187,7 +188,7 @@ export default function HomeMode({ onClose, onPlayNote, onPlaySong }: Props) {
             {err && <p>{err}</p>}
             {(speaking || (!busy && toRead)) && (
               <div className="home-actions home-listen">
-                <button className="chip" onClick={() => { if (speaking) return stop(); setMuted(false); readAloud(toRead, open !== "quote", true); }}>
+                <button className="chip" onClick={() => { if (speaking) return stop(); setMuted(false); readAloud(toRead, open === "quote" ? "courage" : open === "know" ? "know" : "story", true); }}>
                   <Icon name={speaking ? "close" : "volume"} size={18} /> {speaking ? "Stop" : "Listen"}
                 </button>
               </div>

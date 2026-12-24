@@ -25,16 +25,23 @@ def get_local_model():
     return _local
 
 
-def _groq(data: bytes, filename: str) -> dict:
+# Whisper turbo khud pehchaane to Telugu / Malayalam ko Tamil lipi mein likh deta hai (24 Dec 2026 naapa: 0% sahi).
+# User ne bhasha chuni ho to wahi batao: Telugu 89%, Malayalam 68% sahi.
+HINTS = {"te", "ml", "ta", "kn", "bn", "mr", "gu", "pa", "as", "ur"}
+SOUTH = {"tamil", "telugu", "kannada", "malayalam"}  # aapas mein ulajhte hain
+
+
+def _groq(data: bytes, filename: str, language: str = "", model: str = "whisper-large-v3-turbo") -> dict:
     # Main: Groq cloud par large-v3-turbo (fast + sahi)
     r = httpx.post(
         GROQ_URL,
         headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
         files={"file": (filename, data)},
         data={
-            "model": "whisper-large-v3-turbo",
+            "model": model,
             "response_format": "verbose_json",
             "temperature": "0",
+            **({"language": language} if language else {}),
         },
         timeout=20,
     )
@@ -55,7 +62,11 @@ def transcribe_bytes(data: bytes, filename: str = "audio.webm") -> dict:
     t0 = time.time()
     if GROQ_API_KEY:
         try:
-            out = _groq(data, filename)
+            import lang
+            hint = lang.code()
+            out = _groq(data, filename, hint if hint in HINTS else "")
+            if hint == "auto" and out["language"] in SOUTH:
+                out = _groq(data, filename, model="whisper-large-v3")  # bada model Tamil / Telugu ko alag pehchaanta hai
             out["source"] = "groq"
         except Exception as e:
             print(f"[stt] Groq fail hua, local use kar rahe hain: {e}")

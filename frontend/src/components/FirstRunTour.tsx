@@ -1,8 +1,14 @@
 import { useState } from "react";
+import { LangPicker } from "./VoiceSettings";
 
 type Step = { icon: string; title: string; body: React.ReactNode; goto?: string; cta?: string };
 
 const STEPS: Step[] = [
+  {
+    icon: "🌍",
+    title: "Which language feels like home?",
+    body: <><LangPicker /><p>Change it any time in <b>More</b>.</p></>,
+  },
   {
     icon: "🎙️",
     title: "Just talk",

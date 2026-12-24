@@ -6,6 +6,7 @@ Yeh ek "music therapy jaisa" idea hai (iso principle), ilaaj nahi: Aura therapis
 """
 from __future__ import annotations
 
+from lang import in_lang
 from fastapi import APIRouter, HTTPException
 
 router = APIRouter()
@@ -76,7 +77,7 @@ def plan(start: str | None, goal: str | None, per_stage: int = 1) -> dict:
         if k not in keys:
             keys.append(k)
     per = max(1, min(3, int(per_stage)))
-    steps = [{"key": k, **STAGES[k]} for k in keys]
+    steps = [{"key": k, **STAGES[k], "query": in_lang(STAGES[k]["query"])} for k in keys]
     return {
         "from": s, "to": g, "per_stage": per,
         "title": f"{FROM_LABEL.get(s, s)} → {TO_LABEL[g]}",

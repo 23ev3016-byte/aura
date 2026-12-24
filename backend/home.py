@@ -16,6 +16,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 import clock
+import lang
 from daily import user_name
 from db import uid
 from users import account_name
@@ -90,17 +91,28 @@ STORY_SCHEMA = {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "t
                 "required": ["title", "text"]}
 
 
+STORY_SEEDS = [
+    "a night train with an empty seat", "a tea stall that never closes", "a wrong phone number that keeps calling", "a hostel roof in the "
+    "first rain", "a bus conductor who remembers everyone", "a letter found in a second-hand book", "a power cut in an apartment block",
+    "a street dog who follows someone home", "an old radio in a repair shop", "a neighbour's cooking that smells like home",
+    "a lost umbrella", "a library at closing time", "a kite stuck on a balcony", "the last bench of a classroom", "a small-town railway platform",
+]
+
+
 def make_story(mood: str) -> dict:
     name = _first_name()
     prompt = (
-        "Write a short ORIGINAL story (180-260 words) in warm, simple English, to be read aloud. The listener is a young person living away from home in a new city,"
-        f" feeling {mood}. Make it gentle and hopeful, with a small real-life moment (hostel, train, chai, a call"
-        " from home, a new friend). No preaching, no moral lecture at the end, no famous people, no violence."
+        f"Write a short ORIGINAL audio story (220-320 words) in {lang.writing()}. A great storyteller will perform it aloud, so write"
+        " for the ear. The listener is a young person living away from home in a new city,"
+        f" feeling {mood}. Setting: {random.choice(STORY_SEEDS)}. Set in India with Indian names. First line: something is already happening, so they want to know"
+        " what comes next. Real people with names who SPEAK (at least 4 short lines of dialogue), one or two sounds or smells, a small"
+        " mystery or worry that turns, and a quiet, hopeful last line that lingers. Short sentences, short paragraphs with a blank line between them, '...' where the voice should wait."
+        " No preaching, no moral at the end, no famous people, no violence. It is fiction: don't claim it really happened."
         + (f" You may use the listener's first name '{name}' once if it fits, but the main character is someone else." if name else "")
         + " Return JSON with a short title and the story text."
     )
     out = generate_json(prompt, STORY_SCHEMA, temperature=0.9)
-    if out and len(out.get("text", "").split()) >= 60:
+    if out and len(out.get("text", "")) >= 350:
         return {"title": out.get("title", "").strip() or "A story", "text": out["text"].strip(), "source": "ai"}
     return {**random.choice(OFFLINE_STORIES), "source": "offline"}
 
@@ -112,7 +124,7 @@ QUOTE_SCHEMA = {"type": "OBJECT", "properties": {"text": {"type": "STRING"}}, "r
 def make_quote(mood: str) -> dict:
     name = _first_name()
     prompt = (
-        "Write ONE short original motivational line (max 30 words) in warm, simple English for someone living away from"
+        f"Write ONE short original motivational line (max 30 words) in {lang.writing()} for someone living away from"
         f" home in a new city, feeling {mood}. Like a caring elder sibling, not a poster. Do NOT quote or name any"
         " famous person and don't use quotation marks."
         + (f" You may address them as '{name}'." if name else "")
@@ -153,8 +165,9 @@ KNOW_SCHEMA = {"type": "OBJECT", "properties": {"title": {"type": "STRING"}, "te
 def _retell(ev: dict, date_label: str) -> dict | None:
     """Gemini sirf diye gaye tathya ko Hinglish mein bolega; saal galat/gayab ho toh reject."""
     prompt = (
-        "Retell this historical fact in simple, friendly English in 3-4"
-        " short sentences, to be read aloud to a curious young listener. Start with 'On this day'."
+        f"Retell this historical fact in {lang.writing()}, in 3-4"
+        " short sentences, to be read aloud to a curious young listener. Start with 'On this day' (in that language)."
+        " Write every number and year in digits like 1947."
         " Use ONLY the facts given below. Do not add any new names, numbers, dates, places or claims."
         f" Keep the year {ev['year']} exactly. Give a short title too.\n\n"
         f"DATE: {date_label}, {ev['year']}\nFACT: {ev['text']}\nBACKGROUND (only for clarity): {ev['extract']}"

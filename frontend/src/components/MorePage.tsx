@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Icon from "./Icon";
 import type { IconName } from "./Icon";
 import type { Page } from "../lib/pages";
 import type { Account } from "./AuthGate";
 import { API, apiFetch, getToken } from "../lib/api";
 import { canStayQuiet, canWakeAlways, inAndroidApp, isAndroid, isLite, onApp, tellApp } from "../lib/android";
-import { playStream } from "../lib/streamVoice";
+import VoiceSettings from "./VoiceSettings";
 import { setTalk, useTalk } from "../lib/talk";
 
 type Theme = { id: string; name: string; dot: string };
@@ -50,7 +50,7 @@ export default function MorePage({ newNotes, camOn, themes, theme, onTheme, onGo
         </div>
       </section>
       {canWakeAlways && <AlwaysListening />}
-      <VoicePicker />
+      <VoiceSettings />
       <WhenSheTalks />
       {account && (
         <section className="shelf">
@@ -95,37 +95,6 @@ function AlwaysListening() {
         ? "Works with the phone locked. Songs and screens wait in a notification: tap it to open them. After the phone restarts, open Aura once."
         : "Aura can answer when the app is closed or the phone is locked. The microphone stays on and uses some extra battery. Until you say \"Hey Aura\", nothing leaves this phone. Anyone near it can wake her, even when it is locked."}</p>
       {on && <p className="dim">If she stops hearing you, open phone Settings, Apps, Aura. Set Battery to No restrictions, and turn on Autostart if your phone has it.</p>}
-    </section>
-  );
-}
-
-// 🎙️ Aura ki aawaz: tap karo, sun lo, wahi rahegi (Live, chat, DJ sab mein)
-const VOICES = [["Sulafat", "Warm"], ["Achernar", "Soft"], ["Aoede", "Light"], ["Kore", "Firm"], ["Puck", "Lively"]];
-function VoicePicker() {
-  const [voice, setVoice] = useState("");
-  const [note, setNote] = useState("");
-  const playing = useRef<AbortController | null>(null);
-  useEffect(() => {
-    apiFetch(`${API}/api/daily/settings`).then((r) => r.json()).then((s) => setVoice(s.voice ?? "")).catch(() => {});
-    return () => playing.current?.abort();
-  }, []);
-  async function pick(v: string) {
-    playing.current?.abort();
-    const mine = (playing.current = new AbortController());
-    setNote("");
-    const r = await apiFetch(`${API}/api/daily/settings`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ voice: v }) }).catch(() => null);
-    if (!r?.ok) return setNote("Couldn't save the voice. Try again.");
-    setVoice(v);
-    const ok = await playStream("Arre, main yahin hoon. Batao, aaj ka din kaisa tha?", mine.signal, () => {});
-    if (!ok && !mine.signal.aborted) setNote("Saved. The sample is busy right now, so try it by talking to Aura.");
-  }
-  return (
-    <section className="shelf">
-      <div className="shelf-head"><h2>Aura's voice</h2></div>
-      <div className="pills">
-        {VOICES.map(([id, label]) => <button key={id} className={`pill ${voice === id ? "on" : ""}`} aria-pressed={voice === id} onClick={() => pick(id)}>{label}</button>)}
-      </div>
-      <p className="dim" role="status">{note || "Tap one to hear it. She uses it from the next time she wakes up."}</p>
     </section>
   );
 }

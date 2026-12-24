@@ -5,6 +5,7 @@ import journey
 import messages
 import news
 import quota
+import lang
 import reminders
 import websearch
 import copy
@@ -395,10 +396,10 @@ def _tools_for(model: str) -> list:
     return tools
 
 
-def voice_config() -> types.SpeechConfig:
-    """User ki chuni hui aawaz (Live, chat, DJ sab mein ek hi)."""
+def voice_config(name: str = "") -> types.SpeechConfig:
+    """User ki chuni hui aawaz (Live, chat, DJ sab mein ek hi); name = kahani wali alag aawaz."""
     return types.SpeechConfig(voice_config=types.VoiceConfig(
-        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=get_settings()["voice"])))
+        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=name or get_settings()["voice"])))
 
 
 def spoken(text: str) -> str:
@@ -434,6 +435,7 @@ def make_config(model: str, closed: bool = False) -> types.LiveConnectConfig:
         + ("\n\n" + new_notes_note(fresh) if fresh else "")
         + "\n\n" + reminders.context()
         + "\n\nRECENT CONVERSATIONS (old → new):\n" + ("\n".join(recent) or "(none yet)")
+        + lang.note()
         + (SCREEN_OFF if closed else "")
     )
     return types.LiveConnectConfig(

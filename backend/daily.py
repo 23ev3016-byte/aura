@@ -15,6 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 import clock
+import lang
 import news
 from db import _conn, uid
 from gemini import generate_json
@@ -257,7 +258,7 @@ async def briefing_note(kind: str, lat: float | None, lon: float | None) -> dict
         second = [
             "If the user asked for more news, give 2-3 more in short lines first.",
             _clip_line(clip, "a good-morning message"),
-            "Then call play_song with a fresh, upbeat Hindi morning song query (mood happy), e.g. 'fresh morning hindi songs'.",
+            f"Then call play_song with a fresh, upbeat morning song query (mood happy), e.g. '{lang.in_lang('fresh morning hindi songs')}'.",
         ]
         head = "MORNING BRIEFING — it is the user's morning briefing time."
         after_turns = 1
@@ -273,7 +274,7 @@ async def briefing_note(kind: str, lat: float | None, lon: float | None) -> dict
             f"Tomorrow's weather: {weather} — one line." if weather else "",
             "Ask if they want sleep music, and WAIT for the answer. Only if they say yes: "
             + (_clip_line(clip, "a good-night message") + " Then " if clip else "")
-            + "call play_song with a calm sleep query (soft hindi lofi / sleep songs, mood neutral) and "
+            + f"call play_song with a calm sleep query (e.g. '{lang.in_lang('soft hindi lofi sleep songs')}', mood neutral) and "
             f"call music_control with action sleep_timer and level {SLEEP_TIMER_MIN} (minutes; use their number if they say one). "
             "Tell them the music will stop by itself.",
             "End with a soft good night. Keep your voice calm and slow.",
@@ -327,14 +328,14 @@ def _ai_script(d: dict) -> dict | None:
     prompt = (
         "You are Aura, a warm AI friend. Live voice is down, so write what you will SAY out loud as one short "
         + ("morning briefing" if d["kind"] == "morning" else "night message")
-        + " in natural, simple English (or the user's language if their notes are in Hindi/Hinglish), like a friend, not a news anchor. 60-110 words. No lists, no emojis. "
+        + f" in {lang.writing()}, like a friend, not a news anchor. 60-110 words. No lists, no emojis. "
         + "Get dates right: compare every date with today's date. "
         + ("Mention the weather in one line, today's plan, and the 3 biggest headlines in one short line each. "
            if d["kind"] == "morning" else
            "Ask how their day went (they can reply in the chat box), mention tomorrow's plan and weather, and say "
            f"soft sleep music is starting and will stop by itself in {SLEEP_TIMER_MIN} minutes. ")
         + "Only use the facts below; skip anything missing. song_query = a short YouTube search for "
-        + ("fresh upbeat Hindi morning songs." if d["kind"] == "morning" else "soft Hindi sleep / lofi songs.")
+        + lang.in_lang("fresh upbeat Hindi morning songs." if d["kind"] == "morning" else "soft Hindi sleep / lofi songs.")
         + "\n\nFACTS:\n" + _facts_for_prompt(d)
     )
     out = generate_json(prompt, SAY_SCHEMA, timeout=20)
@@ -371,7 +372,7 @@ def template_script(d: dict) -> dict:
     else:
         parts.append(f"Ab soft sleep music, {SLEEP_TIMER_MIN} minute mein apne aap band ho jaayega. Good night!")
         song = "soft hindi sleep lofi songs"
-    return {"say": " ".join(parts), "song_query": song}
+    return {"say": " ".join(parts), "song_query": lang.in_lang(song)}
 
 
 class FallbackIn(BaseModel):
@@ -433,6 +434,8 @@ class SettingsIn(BaseModel):
     quiet_from: str | None = None
     quiet_until: str | None = None
     voice: str | None = None
+    story_voice: str | None = None
+    lang: str | None = None
 
 
 @router.get("/api/daily/settings")

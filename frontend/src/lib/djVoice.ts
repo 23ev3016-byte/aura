@@ -1,6 +1,7 @@
 import type { Emotion } from "./emotionModel";
 import { API, apiFetch } from "./api";
 import { playStream } from "./streamVoice";
+import type { SpeechStyle } from "./streamVoice";
 import { isMuted, mutedByUser, onMuteChange } from "./mute";
 
 // Har mood ke liye DJ ki lines (English)
@@ -120,7 +121,7 @@ function browserSpeak(text: string): Promise<void> {
 }
 
 // asked = user ne khud "Listen" dabaya: DND mein bhi suno (earphone), sirf mute rokta hai
-export async function speak(text: string, asked = false): Promise<void> {
+export async function speak(text: string, asked = false, style: SpeechStyle = ""): Promise<void> {
   if (asked ? mutedByUser() : isMuted()) return; // 🔇 text screen par hai, aawaz nahi
   const my = ++seq;
   stopCurrent();
@@ -128,7 +129,7 @@ export async function speak(text: string, asked = false): Promise<void> {
   if (!text.trim()) return;
   const live = new AbortController();
   streaming = live;
-  const spoke = await playStream(text, live.signal, () => my === seq && setSpeaking(true));
+  const spoke = await playStream(text, live.signal, () => my === seq && setSpeaking(true), style);
   if (my !== seq) return;
   setSpeaking(false);
   if (spoke) return;
@@ -138,7 +139,7 @@ export async function speak(text: string, asked = false): Promise<void> {
     const r = await apiFetch(TTS_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, style }),
       signal: ctrl.signal,
     });
     window.clearTimeout(t);
@@ -182,7 +183,7 @@ onMuteChange(() => {
 });
 
 // 📖 Lambi kahani: TTS ek baar mein ~1200 akshar hi leta hai → vaakya ke hisaab se tukde, ek ke baad ek
-export async function speakLong(text: string, asked = false, maxChars = 900): Promise<void> {
+export async function speakLong(text: string, asked = false, maxChars = 900, style: SpeechStyle = ""): Promise<void> {
   const parts = text.match(/[^.!?।\n]+[.!?।]*\s*/g) ?? [text];
   const chunks: string[] = [];
   let cur = "";
@@ -196,7 +197,7 @@ export async function speakLong(text: string, asked = false, maxChars = 900): Pr
   if (cur.trim()) chunks.push(cur.trim());
   for (const c of chunks) {
     const before = seq;
-    await speak(c, asked);
+    await speak(c, asked, style);
     if (seq !== before + 1) return; // beech mein Roko / naya speak() → ruk jao
   }
 }

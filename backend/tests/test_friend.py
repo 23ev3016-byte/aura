@@ -135,11 +135,11 @@ def test_live_has_the_new_tools_and_friend_persona():
 
 
 def test_live_voice_stream_and_failure(monkeypatch):
-    async def ok(text):
+    async def ok(text, style=""):
         yield b"\x01\x00"
         yield b"\x02\x00"
 
-    async def bad(text):
+    async def bad(text, style=""):
         return
         yield b""
     monkeypatch.setattr(users, "resolve_user", lambda t: 1)
