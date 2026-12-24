@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
 import type { Song } from "./MusicPlayer";
-import { SongRows } from "./SongRows";
+import { PlayButtons, SongRows } from "./SongRows";
+import { MoodCards } from "./Browse";
 import type { PlayFn } from "./SongRows";
 import { API, apiFetch, errorText } from "../lib/api";
 import { MIXES } from "../lib/queue";
 
 export type SearchReq = { q: string; mix?: boolean }; // mix = taiyaar vibe (fix query, cache sab ka saanjha)
-type Props = { req: SearchReq; onSearch: (r: SearchReq) => void; playingId: string | null; onPlay: PlayFn; onSing: () => void; accountId: number };
+type Props = { req: SearchReq; onSearch: (r: SearchReq) => void; playingId: string | null; onPlay: PlayFn; onSing: () => void; accountId: number; onMood: (id: string) => void };
 type Result = { key: string; songs: Song[]; error: string };
 
 const keyOf = (r: SearchReq) => (r.mix ? "mix:" : "q:") + r.q;
@@ -22,7 +23,7 @@ function loadRecent(k: string): string[] {
 }
 
 // 🔍 Apni pasand ka gaana dhoondo. Enter par hi search (har akshar par nahi: YouTube ki roz ki limit)
-export default function SearchPage({ req, onSearch, playingId, onPlay, onSing, accountId }: Props) {
+export default function SearchPage({ req, onSearch, playingId, onPlay, onSing, accountId, onMood }: Props) {
   const store = `aura_searches_${accountId}`;
   const [text, setText] = useState(req.mix ? "" : req.q);
   const [res, setRes] = useState<Result | null>(null);
@@ -103,7 +104,11 @@ export default function SearchPage({ req, onSearch, playingId, onPlay, onSing, a
             </section>
           )}
           <section className="shelf">
-            <div className="shelf-head"><h2>Browse</h2></div>
+            <div className="shelf-head"><h2>Moods</h2></div>
+            <MoodCards onOpen={onMood} />
+          </section>
+          <section className="shelf">
+            <div className="shelf-head"><h2>Languages and styles</h2></div>
             <div className="mix-grid">
               {MIXES.map((m) => (
                 <button key={m.name} className="mix" style={{ background: m.bg }} onClick={() => onSearch({ q: m.query, mix: true })}>
@@ -118,7 +123,7 @@ export default function SearchPage({ req, onSearch, playingId, onPlay, onSing, a
           <div className="shelf-head">
             <h2>{mix ? mix.name : `Results for "${req.q}"`}</h2>
             {!!res?.songs.length && !loading && (
-              <button className="play-all" onClick={() => onPlay(res.songs[0], res.songs, req.mix ? req.q : undefined)} aria-label="Play all"><Icon name="play" /></button>
+              <PlayButtons songs={res.songs} from={req.mix ? req.q : undefined} onPlay={onPlay} />
             )}
           </div>
           {loading ? (

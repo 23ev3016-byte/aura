@@ -7,6 +7,7 @@ import { onApp, tellApp } from "../lib/android";
 import { setMusicOn } from "../lib/nowPlaying";
 import { setTalk, talks, useTalk } from "../lib/talk";
 import { clock, pickByFit } from "../lib/queue";
+import { isLiked as inLikes, setLike, useIsLiked } from "../lib/likes";
 import { confetti } from "../lib/confetti";
 import { API, apiFetch, errorText } from "../lib/api";
 
@@ -69,10 +70,9 @@ type Props = {
   followQuery?: string | null; // 🎉 party: agla gaana is query se (chal raha gaana nahi kat-ta)
   onJourney?: (p: JourneyProgress) => void;
   onSong?: (videoId: string) => void; // list mein "abhi yeh baj raha" dikhane ke liye
-  onLiked?: () => void;
 };
 
-export default function MusicPlayer({ mood, request, control, duck, journey, onJourney, followQuery, onSong, onLiked }: Props) {
+export default function MusicPlayer({ mood, request, control, duck, journey, onJourney, followQuery, onSong }: Props) {
   const holderRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<any>(null);
   const moodRef = useRef(mood);
@@ -101,7 +101,6 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
   const videoRef = useRef<HTMLDivElement>(null);
   const [showSleep, setShowSleep] = useState(false); // 😴 timer ke options
   const [full, setFull] = useState(false); // 🖼️ Now Playing poori screen
-  const [liked, setLiked] = useState<string | null>(null); // kis gaane ko ❤️ kiya (videoId)
 
   // 🎵 Abhi baj raha gaana (database mein iska play id) → kitna suna, ye baad mein bhejenge
   const playRef = useRef<{ id: number; duration: number } | null>(null);
@@ -467,26 +466,14 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [duck]);
 
-  // ❤️ Abhi wala gaana favourite + confetti
-  function doLike(from?: { x: number; y: number }) {
-    const cur = playRef.current;
-    if (!cur || !song) {
-      setToast("Nothing is playing");
-      return;
-    }
-    const vid = song.videoId;
-    confetti(from?.x, from?.y);
-    setLiked(vid);
-    apiFetch(`${API}/api/plays/${cur.id}/like`, { method: "POST" })
-      .then((r) => r.json())
-      .then((j) => {
-        setToast(`Added "${(j.title ?? "this song").slice(0, 40)}" to favourites`);
-        onLiked?.();
-      })
-      .catch(() => {
-        setLiked(null);
-        setToast("❌ Couldn't save the like");
-      });
+  // ❤️ Dil: dabao = playlist mein, dobara = hatao. Ishara / awaaz se sirf like (galti se hate nahi)
+  async function doLike(from?: { x: number; y: number }) {
+    if (!song) return setToast("Nothing is playing");
+    const s = song;
+    const on = from ? !inLikes(s.videoId) : true;
+    if (on) confetti(from?.x, from?.y);
+    const ok = await setLike(s, on);
+    setToast(!ok ? "Couldn't save the like. Try again." : on ? `Added "${s.title.slice(0, 40)}" to Liked songs` : "Removed from Liked songs");
   }
   const likeAt = (e: React.MouseEvent) => doLike({ x: e.clientX, y: e.clientY });
 
@@ -524,7 +511,7 @@ export default function MusicPlayer({ mood, request, control, duck, journey, onJ
     np.addEventListener("animationend", place); // khulne ki animation ke baad sahi jagah
     return () => { ro.disconnect(); np.removeEventListener("scroll", place); np.removeEventListener("animationend", place); box.removeAttribute("style"); };
   }, [full, song]);
-  const isLiked = !!song && liked === song.videoId;
+  const isLiked = useIsLiked(song?.videoId);
   const bigArt = song ? `https://i.ytimg.com/vi/${song.videoId}/hqdefault.jpg` : "";
 
   function togglePlay() {

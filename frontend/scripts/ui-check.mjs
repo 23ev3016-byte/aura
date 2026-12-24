@@ -5,6 +5,7 @@
 //   npm run ui:check                      (default http://localhost:5173)
 //   UI_URL=http://localhost:5199 npm run ui:check
 // Chrome ka path alag ho to: CHROME_PATH="..." npm run ui:check
+// Sirf kuch screens: UI_TABS=home,search (alag-alag hisse saath mein chala sakte ho)
 // Screenshots chahiye to: UI_SHOTS=folder  → har tab ki phone + laptop photo.
 import puppeteer from "puppeteer-core";
 import fs from "node:fs";
@@ -40,7 +41,8 @@ const phone = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, h
 const laptop = { width: 1366, height: 900 };
 let bad = 0;
 
-for (const tab of ["home", "search", "live", "library", "more", "news", "log", "messages", "yaadein", "journey", "fun", "camera", "reminders"]) {
+const TABS = process.env.UI_TABS?.split(",") ?? ["home", "search", "live", "library", "more", "news", "log", "messages", "yaadein", "journey", "fun", "camera", "reminders", "mood", "artist"];
+for (const tab of TABS) {
   await page.setViewport(phone);
   await page.goto(`${URL}/#${tab}`, { waitUntil: "networkidle2" });
   await new Promise((r) => setTimeout(r, 2000));

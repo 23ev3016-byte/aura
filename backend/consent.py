@@ -23,17 +23,17 @@ def offer(language: str | None) -> str:
 
 
 # 🗣️ "Aura, library kholo" → kaunsi screen (naam frontend/src/lib/pages.ts se milte hain)
-SCREENS = ["home", "search", "aura", "library", "news", "family", "messages", "memories", "camera", "games", "journey", "reminders", "more"]
+SCREENS = ["home", "search", "aura", "library", "mood", "artist", "news", "family", "messages", "memories", "camera", "games", "journey", "reminders", "more"]
 SCREENS_HELP = (
     "home; search (find a song, artist or album: put the words in query); aura (talk / chat); library (liked and "
-    "recently played songs); news; family (contacts, voice notes); messages (the list of WhatsApp messages they RECEIVED; writing or sending one is a draft, not this); memories (what you remember, mood graph); camera "
+    "recently played songs, their artists); mood (ready playlists for one mood, query = happy, chill, love, comfort, calm, party, focus, workout, sleep, travel, devotional or throwback); artist (one singer's page, query = the name); news; family (contacts, voice notes); messages (the list of WhatsApp messages they RECEIVED; writing or sending one is a draft, not this); memories (what you remember, mood graph); camera "
     "(optional mood camera); games (emoji, doodle, air-writing, photo, gestures); journey (mood journey); reminders (the list); more (everything else, themes)"
 )
 
 
 # 🎛️ "Hey Aura, yeh gaana pasand hai" / "neon rang kar do": app ke button bol ke (kaam frontend/src/App.tsx runAction karta hai)
 ACTIONS = ["like_song", "previous_song", "open_player", "sing_to_search", "dj_on", "dj_off", "video_on", "video_off", "gestures_on",
-           "gestures_off", "shake_on", "shake_off", "theme", "voice", "language", "morning_briefing", "night_briefing", "close_screen", "turn_off", "dnd_on", "dnd_off"]
+           "gestures_off", "shake_on", "shake_off", "theme", "voice", "language", "pick_artist", "drop_artist", "morning_briefing", "night_briefing", "close_screen", "turn_off", "dnd_on", "dnd_off"]
 THEMES = {"velvet": "night", "lavender": "lavender", "sunset": "sunset", "ocean": "ocean", "neon": "neon"}
 VOICE_NAMES = {"gentle": "Vindemiatrix", "deep": "Charon", "friendly": "Achird", "smooth": "Algieba", "warm": "Sulafat", "soft": "Achernar", "light": "Aoede", "firm": "Kore", "lively": "Puck"}
 ACTIONS_HELP = (
@@ -41,7 +41,7 @@ ACTIONS_HELP = (
     "wants to sing or hum a part so you find the song: \"main gaata hoon, gaana dhoondo\"); dj_on / dj_off (say each song's name before it plays, or stop saying names; "
     "video_on / video_off (small video); gestures_on / gestures_off (hand signs); shake_on / shake_off (shake phone = next "
     "song); theme (value: velvet, lavender, sunset, ocean, neon); voice (YOUR voice, value: warm, soft, light, firm, gentle, or a man's voice: lively, deep, friendly, smooth; "
-    "from your next wake-up); language (the user wants you to ALWAYS talk in a language from now on, value: its English name, e.g. telugu, malayalam, or auto); morning_briefing / night_briefing; close_screen (close Home Mode / party / player); turn_off "
+    "from your next wake-up); language (the user wants you to ALWAYS talk in a language from now on, value: its English name, e.g. telugu, malayalam, or auto); pick_artist / drop_artist (add a singer to their favourite artists, or remove; value: the name); morning_briefing / night_briefing; close_screen (close Home Mode / party / player); turn_off "
     "(switch Aura off completely); dnd_on (do not disturb: \"class mein hoon\", \"meeting hai\", \"disturb mat karna\". You stop listening "
     "and stay silent; value: minutes, e.g. 60; 0 if they gave no time, that means until they turn it off); dnd_off"
 )
@@ -63,6 +63,14 @@ def action(name, value) -> dict | None:
         if value:
             import clock
             clock.save_settings({"voice": value})
+    elif name in ("pick_artist", "drop_artist"):
+        import taste
+        value = " ".join(value.split())[:60]
+        if len(value) > 1:
+            try:
+                value = taste.pick_artist(value, name == "pick_artist")
+            except ValueError:
+                value = ""
     elif name == "language":
         import clock
         import lang

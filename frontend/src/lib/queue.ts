@@ -38,19 +38,13 @@ export function clock(sec: number | undefined | null): string {
   return (h ? `${h}:${String(m).padStart(2, "0")}` : `${m}`) + `:${String(s % 60).padStart(2, "0")}`;
 }
 
-// 🎨 Taiyaar vibes. Query FIX hai → backend ka 6 ghante ka cache sab users mein kaam aata hai (YouTube limit bachti hai)
+// 🎨 Bhasha / andaaz ke hisaab se (mood wale: backend/moods.py). Query FIX hai → backend ka cache sab users mein kaam aata hai
 export type Mix = { name: string; sub: string; query: string; bg: string };
 export const MIXES: Mix[] = [
-  { name: "Happy", sub: "Good mood songs", query: "happy bollywood songs", bg: "linear-gradient(135deg,#ff8a3d,#ff4d8d)" },
-  { name: "Chill", sub: "Lofi and soft", query: "lofi hindi chill songs", bg: "linear-gradient(135deg,#2f7bff,#6ad1c9)" },
-  { name: "Romance", sub: "Love songs", query: "romantic love hindi songs", bg: "linear-gradient(135deg,#d6246e,#7a2bd9)" },
-  { name: "Comfort", sub: "When it's heavy", query: "soothing comforting hindi songs", bg: "linear-gradient(135deg,#4b3fa8,#8f6bd6)" },
-  { name: "Party", sub: "Turn it up", query: "bollywood dance party songs", bg: "linear-gradient(135deg,#ff2e63,#ff9f1c)" },
-  { name: "Focus", sub: "Study and work", query: "instrumental focus music study", bg: "linear-gradient(135deg,#0f766e,#22a06b)" },
-  { name: "Workout", sub: "Gym energy", query: "gym motivation hindi songs", bg: "linear-gradient(135deg,#b91c1c,#f97316)" },
-  { name: "90s", sub: "Old is gold", query: "90s bollywood hit songs", bg: "linear-gradient(135deg,#a16207,#e0a11b)" },
   { name: "Punjabi", sub: "Bhangra and pop", query: "latest punjabi songs", bg: "linear-gradient(135deg,#7c3aed,#ec4899)" },
-  { name: "Devotional", sub: "Bhajan and calm", query: "peaceful bhajan songs", bg: "linear-gradient(135deg,#c2410c,#f2b84b)" },
-  { name: "Indie", sub: "Fresh voices", query: "hindi indie songs", bg: "linear-gradient(135deg,#0369a1,#7dd3fc)" },
   { name: "English", sub: "Pop hits", query: "english pop hit songs", bg: "linear-gradient(135deg,#334155,#7c8aa5)" },
+  { name: "Indie", sub: "Fresh voices", query: "hindi indie songs", bg: "linear-gradient(135deg,#0369a1,#7dd3fc)" },
+  { name: "Telugu", sub: "Tollywood hits", query: "latest telugu songs", bg: "linear-gradient(135deg,#9d174d,#f59e0b)" },
+  { name: "Tamil", sub: "Kollywood hits", query: "latest tamil songs", bg: "linear-gradient(135deg,#065f46,#a3e635)" },
+  { name: "Malayalam", sub: "Mollywood hits", query: "latest malayalam songs", bg: "linear-gradient(135deg,#155e75,#34d399)" },
 ];

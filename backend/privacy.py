@@ -21,6 +21,8 @@ EXPORT = {
     "sessions": "id, source, started_at, ended_at, summary, mood, topics",
     "chat_buffer": "role, text, at",
     "plays": "video_id, title, channel, mood, query, source, context, started_at, listened_sec, completed, kind, liked",
+    "liked_songs": "video_id, title, channel, liked_at",
+    "user_artists": "name, added_at",
     "contacts": "name, relation, phone, remind_days, last_contact_at, created_at",
     "voice_notes": "id, from_name, occasion, transcript, is_ai, sent_at, created_at, play_count",
     "imported_songs": "title, artist, added_at, play_count",
@@ -50,7 +52,7 @@ def forget_all() -> dict:
         ids = [r[0] for r in con.execute("SELECT id FROM sessions WHERE user_id=?", (u,))]
         if ids:
             con.executemany("DELETE FROM sessions_fts WHERE rowid=?", [(i,) for i in ids])
-        for table in ("facts", "sessions", "chat_buffer", "plays", "daily_recs", "messages", "reminders"):
+        for table in ("facts", "sessions", "chat_buffer", "plays", "liked_songs", "user_artists", "daily_recs", "messages", "reminders"):
             counts[table] = con.execute(f"DELETE FROM {table} WHERE user_id=?", (u,)).rowcount
     print(f"[privacy] 🧹 user #{u} ne sab bhula diya: {counts}")
     return counts

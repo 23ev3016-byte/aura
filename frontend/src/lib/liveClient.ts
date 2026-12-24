@@ -13,6 +13,7 @@ export type LiveEvent =
       // Backend ka chuna hua gaana (Music-Memory link)
       song?: { videoId: string; title: string; channel: string; thumbnail: string; duration?: number; kind?: string };
       play_id?: number;
+      queue?: { videoId: string; title: string; channel: string; thumbnail: string; duration?: number }[]; // poori playlist
     }
   | { type: "helpline"; text: string }
   | { type: "music_control"; action: string; level?: number }

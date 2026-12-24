@@ -27,6 +27,8 @@ for _n in ("uvicorn.access", "uvicorn.error"):
 
 import httpx
 import sing
+import likes
+import moods
 import taste
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -51,7 +53,7 @@ import journey
 from journey import router as journey_router
 import news
 from news import router as news_router
-from music import MusicError, pick_media, pick_song, search_songs
+from music import MusicError, pick_media, pick_song, search_songs, then_play
 import quota
 from privacy import router as privacy_router
 from safety import CRISIS_REPLY, HELPLINE, looks_like_crisis
@@ -217,6 +219,7 @@ async def chat(body: ChatIn):
         song = None
     if song:
         out["song"] = song
+        out["queue"] = await then_play(song, bool(out.get("play_favourites")), bool(out.get("for_me")))
         out["play_id"] = log_play(song, out.get("mood"), out.get("song_query"), "chat", body.text)
         print(f"[music] ▶ (chat) {song['title']}")
     print(f"[chat] {'⚡' if body.fast else ''}🧠 {t_brain:.1f}s ({out.get('model')}) · 🎵 {time.perf_counter() - t1:.1f}s")
@@ -250,6 +253,8 @@ app.include_router(home_router)  # 🏠 Home Mode: kahani / hausla / kuch naya j
 app.include_router(fun_router)  # 🎨 doodle / photo / air-writing + imported playlist
 app.include_router(messages_router)  # 📩 WhatsApp ke message (user ki marzi se)
 app.include_router(tts_router)
+app.include_router(likes.router)  # ❤️
+app.include_router(moods.router)  # 😊 mood pages
 app.include_router(taste.router)  # 🎧 pasand + aaj ke chune gaane
 app.include_router(reminders.router)  # ⏰
 app.include_router(sing.router)  # 🎤 ga ke dhoondo

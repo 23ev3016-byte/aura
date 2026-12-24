@@ -38,7 +38,7 @@ const MUSIC_MAX_MS = 12000; // mic gaane ke bol ko "tum bole" samajhta hai → A
 const AUTO_SLEEP_MS = 15000; // itni der koi na bole → Aura so jaaye
 
 type Props = {
-  onPlaySong: (query: string, mood: string, song?: Song, playId?: number) => void;
+  onPlaySong: (query: string, mood: string, song?: Song, playId?: number, queue?: Song[]) => void;
   onMusicControl: (action: string, level?: number) => void;
   onStateChange: (s: LiveState) => void;
   onCallSuggest: (c: Contact) => void;
@@ -344,7 +344,7 @@ export default function LiveMode({ onPlaySong, onMusicControl, onStateChange, on
         resetSleepTimer();
         break;
       case "play_song":
-        onPlayRef.current(e.query, e.mood, e.song, e.play_id);
+        onPlayRef.current(e.query, e.mood, e.song, e.play_id, e.queue);
         resetSleepTimer();
         break;
       case "voice_mute":

@@ -5,14 +5,14 @@ import type { Song } from "./MusicPlayer";
 import { SongShelf } from "./SongRows";
 import type { PlayFn } from "./SongRows";
 import type { Page } from "../lib/pages";
-import { MIXES } from "../lib/queue";
-import type { Mix } from "../lib/queue";
+import { MoodCards } from "./Browse";
+import { useLikes, useTasteVersion } from "../lib/likes";
 import { API, apiFetch } from "../lib/api";
 
 type HomeData = { name: string | null; events: { content: string; date: string }[] };
 type Props = {
-  playingId: string | null; likes: number; newNotes: number; power: React.ReactNode; onPlay: PlayFn;
-  onMix: (m: Mix) => void; onGoto: (p: Page) => void; onOpenHome: () => void; onSing: () => void;
+  playingId: string | null; newNotes: number; power: React.ReactNode; onPlay: PlayFn;
+  onMood: (id: string) => void; onArtists: () => void; onGoto: (p: Page) => void; onOpenHome: () => void; onSing: () => void;
 };
 
 function greeting(h: number) {
@@ -27,14 +27,15 @@ function when(date: string) {
 }
 
 // 🏠 Home: Aura sabse upar, phir gaane, phir "koi apna chahiye"
-export default function HomeFeed({ playingId, likes, newNotes, power, onPlay, onMix, onGoto, onOpenHome, onSing }: Props) {
+export default function HomeFeed({ playingId, newNotes, power, onPlay, onMood, onArtists, onGoto, onOpenHome, onSing }: Props) {
   const [data, setData] = useState<HomeData | null>(null);
   const [recent, setRecent] = useState<Song[]>([]);
-  const [liked, setLiked] = useState<Song[]>([]);
-  const [forYou, setForYou] = useState<{ songs: Song[]; artists: string[] }>({ songs: [], artists: [] });
+  const liked = useLikes().songs ?? [];
+  const taste = useTasteVersion();
+  const [forYou, setForYou] = useState<{ songs: Song[]; why: string[] } | null>(null);
   useEffect(() => {
-    apiFetch(`${API}/api/recommend`).then((r) => r.json()).then((j) => Array.isArray(j.songs) && setForYou(j)).catch(() => {});
-  }, []);
+    apiFetch(`${API}/api/recommend`).then((r) => r.json()).then((j) => Array.isArray(j.songs) && setForYou({ songs: j.songs, why: j.why ?? [] })).catch(() => {});
+  }, [taste]);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const load = () => {
@@ -49,8 +50,7 @@ export default function HomeFeed({ playingId, likes, newNotes, power, onPlay, on
     const get = (p: string, set: (s: Song[]) => void) =>
       apiFetch(`${API}/api/plays/${p}`).then((r) => r.json()).then((j) => Array.isArray(j.songs) && set(j.songs)).catch(() => {});
     get("recent?limit=6", setRecent);
-    get("favourites", setLiked);
-  }, [playingId, likes]);
+  }, [playingId]);
 
   const care: { icon: IconName; title: string; sub: string; go: () => void }[] = [
     { icon: "home", title: "Home Mode", sub: "Missing home? Voices, stories, a call", go: onOpenHome },
@@ -80,16 +80,20 @@ export default function HomeFeed({ playingId, likes, newNotes, power, onPlay, on
           </div>
         </section>
       )}
-      <SongShelf title={forYou.artists.length ? `Because you play ${forYou.artists.join(" and ")}` : "Made for you"} songs={forYou.songs} playingId={playingId} onPlay={onPlay} />
+      {forYou && (forYou.songs.length > 0 ? (
+        <SongShelf title="Recommended for you" note={forYou.why.length ? `Because ${forYou.why.join(", and ")}` : undefined} songs={forYou.songs} playingId={playingId} onPlay={onPlay} from="" />
+      ) : (
+        <button className="link-row" onClick={onArtists}>
+          <span className="link-ico"><Icon name="dj" /></span>
+          <span><b>Who do you love listening to?</b><small>Pick a few artists and get songs made for you</small></span>
+          <Icon name="chevron" size={18} />
+        </button>
+      ))}
       <section className="shelf">
-        <div className="shelf-head"><h2>Pick a vibe</h2><button className="text-btn" onClick={() => onGoto("search")}>Show all</button></div>
-        <div className="shelf-row">
-          {MIXES.slice(0, 8).map((m) => (
-            <button key={m.name} className="mix wide" style={{ background: m.bg }} onClick={() => onMix(m)}><b>{m.name}</b><small>{m.sub}</small></button>
-          ))}
-        </div>
+        <div className="shelf-head"><h2>Pick a mood</h2><button className="text-btn" onClick={() => onGoto("search")}>Show all</button></div>
+        <MoodCards row onOpen={onMood} />
       </section>
-      <SongShelf title="Your favourites" songs={liked.slice(0, 12)} playingId={playingId} onPlay={onPlay} onAll={() => onGoto("library")} />
+      <SongShelf title="Liked songs" from="" songs={liked.slice(0, 12)} playingId={playingId} onPlay={onPlay} onAll={() => onGoto("library")} />
       <section className="shelf">
         <div className="shelf-head"><h2>When you need someone</h2></div>
         <div className="link-grid">

@@ -1,28 +1,32 @@
 import { useEffect, useState } from "react";
 import Icon from "./Icon";
 import type { Song } from "./MusicPlayer";
-import { SongRows } from "./SongRows";
+import { PlayButtons, SongRows } from "./SongRows";
+import { ArtistsView } from "./Browse";
+import { loadLikes, tasteChanged, useLikes } from "../lib/likes";
 import type { PlayFn } from "./SongRows";
 import { API, apiFetch } from "../lib/api";
 
-type Props = { playingId: string | null; likes: number; onPlay: PlayFn; onMemories: () => void; onSearch: () => void };
+type View = "liked" | "artists" | "recent" | "taste";
+type Props = { playingId: string | null; onPlay: PlayFn; onMemories: () => void; onSearch: () => void; onArtist: (name: string) => void; view: View; onView: (v: View) => void };
+const VIEWS: [View, string][] = [["liked", "Liked songs"], ["artists", "Artists"], ["recent", "Recent"], ["taste", "Your taste"]];
+export type LibraryView = View;
 
-// 📚 Pasand ke gaane + haal mein suna + yaadein
-export default function LibraryPage({ playingId, likes, onPlay, onMemories, onSearch }: Props) {
-  const [view, setView] = useState<"liked" | "recent" | "taste">("liked");
-  const [data, setData] = useState<{ liked: Song[]; recent: Song[] } | null>(null);
+// 📚 ❤️ playlist + singer + haal mein suna + yaadein
+export default function LibraryPage({ playingId, onPlay, onMemories, onSearch, onArtist, view, onView }: Props) {
+  const likes = useLikes();
+  const [recent, setRecent] = useState<Song[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let off = false;
-    const get = (p: string) => apiFetch(`${API}/api/plays/${p}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error("load")))).then((j) => j.songs as Song[]);
-    Promise.all([get("favourites"), get("recent?limit=50")])
-      .then(([liked, recent]) => !off && (setData({ liked, recent }), setFailed(false)))
-      .catch(() => !off && setFailed(true));
+    apiFetch(`${API}/api/plays/recent?limit=50`).then((r) => (r.ok ? r.json() : Promise.reject(new Error("load"))))
+      .then((j) => !off && (setRecent(j.songs), setFailed(false))).catch(() => !off && setFailed(true));
     return () => {
       off = true;
     };
-  }, [playingId, likes]);
-  const songs = view === "taste" ? [] : data?.[view] ?? [];
+  }, [playingId]);
+  const songs = view === "liked" ? likes.songs : view === "recent" ? recent : null;
+  const bad = view === "liked" ? likes.failed : failed;
   return (
     <div className="page">
       <button className="link-row" onClick={onMemories}>
@@ -30,22 +34,23 @@ export default function LibraryPage({ playingId, likes, onPlay, onMemories, onSe
         <span><b>Memories</b><small>What Aura remembers about you, and your mood over time</small></span>
         <Icon name="chevron" size={18} />
       </button>
-      <div className="lib-head">
-        <div className="pills" role="group" aria-label="Library">
-          <button className={`pill ${view === "liked" ? "on" : ""}`} aria-pressed={view === "liked"} onClick={() => setView("liked")}>Favourites</button>
-          <button className={`pill ${view === "recent" ? "on" : ""}`} aria-pressed={view === "recent"} onClick={() => setView("recent")}>Recent</button>
-          <button className={`pill ${view === "taste" ? "on" : ""}`} aria-pressed={view === "taste"} onClick={() => setView("taste")}>Your taste</button>
-        </div>
-        {songs.length > 0 && <button className="play-all" onClick={() => onPlay(songs[0], songs)} aria-label="Play all"><Icon name="play" /></button>}
+      <div className="pills" role="group" aria-label="Library">
+        {VIEWS.map(([v, label]) => <button key={v} className={`pill ${view === v ? "on" : ""}`} aria-pressed={view === v} onClick={() => onView(v)}>{label}</button>)}
       </div>
-      {view === "taste" ? <Taste playingId={playingId} onPlay={onPlay} /> : songs.length > 0 ? (
-        <SongRows songs={songs} playingId={playingId} onPlay={onPlay} />
-      ) : failed ? (
-        <div className="empty"><b>Couldn't load your songs</b><span>Check the connection and open this page again.</span></div>
-      ) : data && (
+      {view === "taste" ? <Taste playingId={playingId} onPlay={onPlay} /> : view === "artists" ? <ArtistsView onArtist={onArtist} /> : songs?.length ? (
+        <section className="shelf">
+          <div className="shelf-head">
+            <h2>{view === "liked" ? "Liked songs" : "Recently played"}<small className="count">{songs.length} {songs.length === 1 ? "song" : "songs"}</small></h2>
+            <PlayButtons songs={songs} from="" onPlay={onPlay} />
+          </div>
+          <SongRows songs={songs} playingId={playingId} onPlay={onPlay} from="" />
+        </section>
+      ) : bad ? (
+        <div className="empty"><b>Couldn't load your songs</b><span>Check the connection.</span><button className="pill" onClick={() => { void loadLikes(); }}>Try again</button></div>
+      ) : songs && (
         <div className="empty">
-          <b>{view === "liked" ? "No favourites yet" : "Nothing played yet"}</b>
-          <span>{view === "liked" ? "Tap the heart on a song, or play one to the end, and it lands here." : "Songs you play will show up here."}</span>
+          <b>{view === "liked" ? "No liked songs yet" : "Nothing played yet"}</b>
+          <span>{view === "liked" ? "Tap the heart on any song and it lands here, as your own playlist." : "Songs you play will show up here."}</span>
           <button className="pill on" onClick={onSearch}>Find a song</button>
         </div>
       )}
@@ -62,8 +67,8 @@ function Taste({ playingId, onPlay }: { playingId: string | null; onPlay: PlayFn
     apiFetch(`${API}/api/taste`).then((r) => (r.ok ? r.json() : Promise.reject(new Error()))).then(setT).catch(() => setErr("Couldn't load this. Check the connection."));
   }, [playingId]);
   const clear = () => {
-    if (!window.confirm("Clear your listening history? Favourites and recently played go too.")) return;
-    apiFetch(`${API}/api/taste`, { method: "DELETE" }).then((r) => (r.ok ? setT({ artists: [], songs: [], total: 0 }) : setErr("Couldn't clear it. Try again."))).catch(() => setErr("Couldn't clear it. Try again."));
+    if (!window.confirm("Clear your listening history? Your liked songs and picked artists stay.")) return;
+    apiFetch(`${API}/api/taste`, { method: "DELETE" }).then((r) => (r.ok ? (setT({ artists: [], songs: [], total: 0 }), tasteChanged()) : setErr("Couldn't clear it. Try again."))).catch(() => setErr("Couldn't clear it. Try again."));
   };
   if (err) return <div className="empty"><b>{err}</b></div>;
   if (!t) return null;

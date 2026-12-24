@@ -22,6 +22,9 @@ import HomeFeed from "./components/HomeFeed";
 import SearchPage from "./components/SearchPage";
 import type { SearchReq } from "./components/SearchPage";
 import LibraryPage from "./components/LibraryPage";
+import type { LibraryView } from "./components/LibraryPage";
+import { ArtistPage, ArtistsView, MoodPage } from "./components/Browse";
+import { loadLikes, tasteChanged } from "./lib/likes";
 import MorePage from "./components/MorePage";
 import AppNav from "./components/AppNav";
 import Icon from "./components/Icon";
@@ -211,6 +214,9 @@ function App({ account, onLogout }: AppProps) {
     const p = spokenPage(r.screen);
     if (!p) return;
     if (p === "search") setSearchReq({ q: r.query ?? "" });
+    const q = (r.query ?? "").trim();
+    if (p === "mood") return openMood(q.toLowerCase() || "happy");
+    if (p === "artist" && q) return openArtist(q);
     setHomeOpen(false);
     setPartyOpen(false);
     setTab(p);
@@ -230,8 +236,15 @@ function App({ account, onLogout }: AppProps) {
   }, []);
   // 🎶 User ne khud gaana chuna → turant, uske baad list ke baaki gaane
   const [playingId, setPlayingId] = useState<string | null>(null);
-  const [likes, setLikes] = useState(0);
-  const onLiked = useCallback(() => setLikes((n) => n + 1), []);
+  useEffect(() => { void loadLikes(); }, []);
+  // 😊 Khula hua mood / singer (page dobara load ho to bhi wahi)
+  const [browse, setBrowse] = useState<{ mood: string; artist: string }>(() => {
+    try { return { mood: "happy", artist: "", ...JSON.parse(sessionStorage.getItem("aura_browse") ?? "{}") }; } catch { return { mood: "happy", artist: "" }; }
+  });
+  useEffect(() => { try { sessionStorage.setItem("aura_browse", JSON.stringify(browse)); } catch { /* private mode */ } }, [browse]);
+  const openMood = useCallback((id: string) => { setBrowse((b) => ({ ...b, mood: id })); setTab("mood"); }, [setTab]);
+  const openArtist = useCallback((name: string) => { setBrowse((b) => ({ ...b, artist: name })); setTab("artist"); }, [setTab]);
+  const [libView, setLibView] = useState<LibraryView>("liked");
   const playPicked = useCallback<PlayFn>((song, list, from) => {
     // List khatam → usi vibe ke (mix) ya isi jaise gaane
     const next = from ?? `songs like ${coreTitle(song.title)}`;
@@ -311,7 +324,7 @@ function App({ account, onLogout }: AppProps) {
       say(r.reply);
       return;
     }
-    setRequest({ id: Date.now(), query: r.song_query, reply: r.reply, mood: r.mood, song: r.song, playId: r.play_id, silent });
+    setRequest({ id: Date.now(), query: r.song_query, reply: r.reply, mood: r.mood, song: r.song, playId: r.play_id, silent, queue: r.queue });
   }, [startJourney, openScreen, runAction]);
 
   const noteResumeRef = useRef(false); // note se pehle gaana baj raha tha?
@@ -347,8 +360,8 @@ function App({ account, onLogout }: AppProps) {
 
   // Live mode: Aura ne play_song bola → gaana turant, browser DJ chup
   // (song + playId: backend ne gaana chun liya hai → wahi bajao, Aura usi ke baare mein bolegi)
-  const handleLiveSong = useCallback((query: string, mood: string, song?: Song, playId?: number) => {
-    const req: ChatRequest = { id: Date.now(), query, reply: "", mood: mood as Emotion, silent: true, song, playId };
+  const handleLiveSong = useCallback((query: string, mood: string, song?: Song, playId?: number, queue?: Song[]) => {
+    const req: ChatRequest = { id: Date.now(), query, reply: "", mood: mood as Emotion, silent: true, song, playId, queue };
     if (noteBusyRef.current) {
       queuedSongRef.current = req; // 🎙️ pehle apno ki aawaz, phir gaana
       return;
@@ -622,6 +635,7 @@ function App({ account, onLogout }: AppProps) {
       else if (action === "dj_on" || action === "dj_off") setTalk("dj", action === "dj_on");
       else if (action === "gestures_on" || action === "gestures_off") setGesturesOn(action === "gestures_on");
       else if (action === "shake_on" || action === "shake_off") { if (shakeOn !== (action === "shake_on")) toggleShake(); }
+      else if (action === "pick_artist" || action === "drop_artist") tasteChanged();
       else if (action === "dnd_on") applyDnd((until ?? 0) * 1000);
       else if (action === "dnd_off") setDnd(0);
       else if (action === "theme" && THEMES.some((t) => t.id === value)) setTheme(value!);
@@ -707,8 +721,8 @@ function App({ account, onLogout }: AppProps) {
       {/* 🏠 Home (subah/raat card hamesha chalta rahe, isliye hidden) */}
       <section className="aura-pane" hidden={tab !== "home"}>
         <HomeFeed
-          playingId={playingId} likes={likes} newNotes={newNotes} onPlay={playPicked} onGoto={setTab} onOpenHome={openHome} onSing={openSing}
-          onMix={(m) => setRequest({ id: Date.now(), query: m.query, reply: "", mood: "neutral", silent: true })}
+          playingId={playingId} newNotes={newNotes} onPlay={playPicked} onGoto={setTab} onOpenHome={openHome} onSing={openSing}
+          onMood={openMood} onArtists={() => { setLibView("artists"); setTab("library"); }}
           power={<><PowerCard on={on} camOn={camOn} status={liveStatus} caption={caption} onPower={(v) => setPower({ id: Date.now(), on: v })} /><DndPicker /></>}
         />
         <DailyCard onStart={handleBriefing} liveBusy={liveMode === "awake" || liveMode === "waking"} />
@@ -722,12 +736,18 @@ function App({ account, onLogout }: AppProps) {
 
       {tab === "search" && (
         <section className="aura-pane">
-          <SearchPage req={searchReq} onSearch={setSearchReq} playingId={playingId} onPlay={playPicked} onSing={openSing} accountId={account?.id ?? 0} />
+          <SearchPage req={searchReq} onSearch={setSearchReq} playingId={playingId} onPlay={playPicked} onSing={openSing} accountId={account?.id ?? 0} onMood={openMood} />
+        </section>
+      )}
+      {tab === "mood" && <section className="aura-pane"><MoodPage id={browse.mood} playingId={playingId} onPlay={playPicked} onArtist={openArtist} /></section>}
+      {tab === "artist" && (
+        <section className="aura-pane">
+          {browse.artist ? <ArtistPage name={browse.artist} playingId={playingId} onPlay={playPicked} /> : <ArtistsView onArtist={openArtist} />}
         </section>
       )}
       {tab === "library" && (
         <section className="aura-pane">
-          <LibraryPage playingId={playingId} likes={likes} onPlay={playPicked} onMemories={() => setTab("yaadein")} onSearch={() => setTab("search")} />
+          <LibraryPage playingId={playingId} view={libView} onView={setLibView} onArtist={openArtist} onPlay={playPicked} onMemories={() => setTab("yaadein")} onSearch={() => setTab("search")} />
         </section>
       )}
       {tab === "more" && (
@@ -822,7 +842,7 @@ function App({ account, onLogout }: AppProps) {
       {gesturesOn && <GestureControl onAction={handleGesture} />}
       {singOpen && <SingSheet onClose={closeSing} onPlay={(s) => playPicked(s, [s])} onSearch={(q) => openScreen({ screen: "search", query: q })} />}
       <MuteButton show={on || partyOpen || (ttsSpeaking && !homeOpen)} small={tab === "live" && !homeOpen && !partyOpen} low={homeOpen || partyOpen} />
-      <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} journey={journeyReq} onJourney={setJourneyProg} followQuery={partyQuery} onSong={setPlayingId} onLiked={onLiked} />
+      <MusicPlayer mood={mood} request={request} control={control} duck={musicDuck} journey={journeyReq} onJourney={setJourneyProg} followQuery={partyQuery} onSong={setPlayingId} />
     </main>
   );
 }

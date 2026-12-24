@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { API, apiFetch } from "../lib/api";
+import { quietMusic } from "../lib/talk";
 import { playStream } from "../lib/streamVoice";
 import type { SpeechStyle } from "../lib/streamVoice";
 import { LANGS, STORY_SAMPLE, phoneLang, shown } from "../lib/voices";
@@ -25,6 +26,7 @@ function useVoiceSettings() {
     if (!r?.ok) return setNote("Couldn't save. Check the internet and try again.");
     setS(await r.json());
     if (mine.signal.aborted) return;
+    quietMusic(); // gaane ke upar namoona nahi
     const ok = await playStream(sample, mine.signal, () => {}, style);
     if (!ok && !mine.signal.aborted) setNote("Saved. The sample is busy right now.");
   }

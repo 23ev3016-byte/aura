@@ -1,5 +1,6 @@
 """🎵 YouTube se gaane dhoondhna aur chunna (main.py aur live.py dono yahi use karte hain)."""
 import html
+import json
 import quota
 import os
 import random
@@ -12,6 +13,8 @@ from dotenv import load_dotenv
 
 import taste
 from lang import in_lang
+from db import _conn
+from likes import liked_songs
 from memory import favourite_songs, recent_video_ids
 
 load_dotenv(Path(__file__).parent / ".env")
@@ -32,6 +35,25 @@ MOOD_QUERIES = {
 # Cache: ek hi search baar-baar YouTube ko na bhejein (daily limit bachao)
 CACHE: dict[str, tuple[float, list[dict]]] = {}
 CACHE_TTL = 6 * 60 * 60  # 6 ghante
+KEEP_SEC = 7 * 86400  # taiyaar (fix) list: 7 din, database mein, sab users ki saanjhi
+
+
+def init_music() -> None:
+    with _conn() as con:
+        con.execute("CREATE TABLE IF NOT EXISTS search_cache (key TEXT PRIMARY KEY, at REAL NOT NULL, data TEXT NOT NULL)")
+
+
+def _saved(key: str, stale: bool = False) -> list[dict] | None:
+    with _conn() as con:
+        r = con.execute("SELECT at, data FROM search_cache WHERE key=?", (key,)).fetchone()
+    return json.loads(r["data"]) if r and (stale or time.time() - r["at"] < KEEP_SEC) else None
+
+
+def peek(query: str, kind: str = "song") -> list[dict] | None:
+    """Pehle se rakhi list (YouTube ko poochhe bina)."""
+    key = f"{kind}:{query.strip().lower()}"
+    hit = CACHE.get(key)
+    return hit[1] if hit and time.time() - hit[0] < CACHE_TTL else _saved(key)
 
 BAD_WORDS = ("jukebox", "non-stop", "nonstop", "mashup", "playlist", "full album", "hours")
 # Kahani / podcast: lambi videos chahiye, aur "music" category nahi
@@ -60,8 +82,9 @@ def iso_to_seconds(d: str) -> int:
     return h * 3600 + mi * 60 + s
 
 
-async def search_songs(mood: str = "neutral", q: str | None = None, kind: str = "song") -> tuple[list[dict], bool]:
-    """YouTube search → (videos, cached?). Gaane: 2–8 min · kahani: 3–60 min · podcast: 5–90 min."""
+async def search_songs(mood: str = "neutral", q: str | None = None, kind: str = "song",
+                       keep: bool = False) -> tuple[list[dict], bool]:
+    """keep = fix shabd (kisi ki apni search nahi) → 7 din database mein. YouTube search → (videos, cached?). Gaane: 2–8 min · kahani: 3–60 min · podcast: 5–90 min."""
     spec = MEDIA_KINDS.get(kind, MEDIA_KINDS["song"])
     mood = (mood or "neutral").lower()
     if not q and mood not in MOOD_QUERIES:
@@ -71,9 +94,24 @@ async def search_songs(mood: str = "neutral", q: str | None = None, kind: str = 
 
     query = q.strip() if q else in_lang(MOOD_QUERIES[mood])
     key = f"{kind}:{query.lower()}"
-    cached = CACHE.get(key)
-    if cached and time.time() - cached[0] < CACHE_TTL:
-        return cached[1], True
+    ready = peek(query, kind)
+    if ready is not None:
+        return ready, True
+    try:
+        result = await _ask_youtube(query, kind, spec)
+    except (MusicError, httpx.HTTPError):
+        old = _saved(key, stale=True)  # limit khatam / internet nahi → purani list hi sahi
+        if old:
+            return old, True
+        raise
+    CACHE[key] = (time.time(), result)
+    if result and (keep or not q):
+        with _conn() as con:
+            con.execute("INSERT OR REPLACE INTO search_cache VALUES (?,?,?)", (key, time.time(), json.dumps(result, ensure_ascii=False)))
+    return result, False
+
+
+async def _ask_youtube(query: str, kind: str, spec: dict) -> list[dict]:
     if not quota.take("youtube"):
         raise MusicError(429, quota.message("youtube"))
 
@@ -98,7 +136,7 @@ async def search_songs(mood: str = "neutral", q: str | None = None, kind: str = 
         items = r.json().get("items", [])
         ids = [it["id"]["videoId"] for it in items]
         if not ids:
-            return [], False
+            return []
 
         # 2) Duration nikaalo (sirf 1 unit)
         v = await client.get(
@@ -130,8 +168,7 @@ async def search_songs(mood: str = "neutral", q: str | None = None, kind: str = 
             "kind": "song" if kind == "find" else kind,
         })
 
-    CACHE[key] = (time.time(), result)
-    return result, False
+    return result
 
 
 def _fresh_first(songs: list[dict]) -> dict | None:
@@ -187,3 +224,21 @@ async def pick_song(query: str, mood: str = "neutral", favourites: bool = False,
     if exact and query:
         return best_match(songs, query)  # 🎯 jo maanga wahi (haal mein baja ho tab bhi)
     return _fresh_first(songs)
+
+
+async def then_play(song: dict, favourites: bool, for_me: bool) -> list[dict]:
+    """"Mere favourite bajao" → ek gaana nahi, poori playlist: is gaane ke baad kya-kya (naya order har baar)."""
+    if favourites:
+        rest = liked_songs(200)
+        if len(rest) < 5:
+            rest = favourite_songs(30)
+    elif for_me:
+        rest = (await taste.recommend())["songs"]
+    else:
+        return []
+    rest = [s for s in rest if s["videoId"] != song["videoId"]]
+    random.shuffle(rest)
+    return rest[:50]
+
+
+init_music()

@@ -27,7 +27,7 @@ from daily import apply_marks, briefing_note, quiet_hours
 from clock import dnd_until, get_settings
 from db import uid
 from friend import FRIEND, MESSAGE_RULE
-from music import MusicError, pick_media, pick_song
+from music import MusicError, pick_media, pick_song, then_play
 from safety import HELPLINE
 from recall import recent_sessions, save_session, search_sessions
 from voicenotes import (mark_announced, mark_played, new_notes, new_notes_note, public_note, read_aloud_text, usable_note,
@@ -473,7 +473,8 @@ async def _play_song(ws: WebSocket, args: dict, context: str) -> dict:
         return {"error": "No song found for this request. Ask the user for another choice."}
     play_id = log_play(song, mood, query, "live", context)
     history = song_history(song["videoId"], exclude_play_id=play_id)
-    await ws.send_json({"type": "play_song", "query": query, "mood": mood, "song": song, "play_id": play_id})
+    await ws.send_json({"type": "play_song", "query": query, "mood": mood, "song": song, "play_id": play_id,
+                        "queue": await then_play(song, bool(args.get("favourites")), bool(args.get("for_me")))})
     print(f"[music] ▶ {song['title']} | {history}")
     return {"playing": song["title"], "channel": song.get("channel"), "history": history}
 

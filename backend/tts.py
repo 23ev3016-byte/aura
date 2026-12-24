@@ -249,7 +249,7 @@ async def api_tts_stream(body: TtsIn):
     gen = _live_pcm(text, body.style)
     t0 = time.time()
     try:
-        first = await asyncio.wait_for(anext(gen), FIRST_SOUND_SEC)
+        first = await asyncio.wait_for(anext(gen), FIRST_SOUND_SEC + (1.5 if body.style in ACTING else 0))
     except (TimeoutError, StopAsyncIteration):
         await gen.aclose()
         raise HTTPException(502, "Live voice is busy")

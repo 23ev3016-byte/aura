@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 # 🔒 Personal data: data/aura.db GitHub par nahi jaata. Har query sirf abhi wale user (uid) ki.
 import clock
+import likes
 from db import _conn, add_user_col, uid
 
 CATEGORIES = ["profile", "people", "likes", "dislikes", "goals", "events", "stories", "other"]
@@ -394,33 +395,28 @@ def favourite_songs(n: int) -> list[dict]:
     """👍 Like kiye gaane + jo sabse zyada baar POORE sune gaye (skip wale nahi)."""
     with _conn() as con:
         rows = con.execute(
-            """SELECT video_id, title, channel, thumbnail, duration,
-                      SUM(IFNULL(completed, 0) = 1) AS full_listens, MAX(IFNULL(liked, 0)) AS is_liked,
-                      MAX(started_at) AS last_at
+            """SELECT video_id, title, channel, thumbnail, duration, SUM(IFNULL(completed, 0) = 1) AS full_listens, MAX(started_at) AS last_at
                FROM plays WHERE user_id=? AND IFNULL(kind, 'song') = 'song' GROUP BY video_id
-               HAVING full_listens >= 1 OR is_liked = 1
-               ORDER BY is_liked DESC, full_listens DESC, last_at DESC LIMIT ?""",
-            (uid(), n),
-        ).fetchall()
-    return [
-        {"videoId": r["video_id"], "title": r["title"], "channel": r["channel"],
-         "thumbnail": r["thumbnail"], "duration": r["duration"], "fullListens": r["full_listens"],
-         "liked": bool(r["is_liked"])}
-        for r in rows
-    ]
+               HAVING full_listens >= 1 ORDER BY full_listens DESC, last_at DESC""", (uid(),)).fetchall()
+    full = {r["video_id"]: r["full_listens"] for r in rows}
+    liked = likes.liked_songs(n)
+    have = {s["videoId"] for s in liked}
+    out = [{**s, "fullListens": full.get(s["videoId"], 0)} for s in liked]
+    out += [{**likes.as_song(r), "fullListens": r["full_listens"], "liked": False} for r in rows if r["video_id"] not in have]
+    return out[:n]
 
 
 def recent_songs(n: int) -> list[dict]:
     """🕘 Haal mein baje gaane (har gaana ek baar, naya pehle)."""
     with _conn() as con:
         rows = con.execute(
-            """SELECT video_id, title, channel, thumbnail, duration, MAX(started_at) AS last_at, MAX(IFNULL(liked, 0)) AS liked
+            """SELECT video_id, title, channel, thumbnail, duration, MAX(started_at) AS last_at
                FROM plays WHERE user_id=? AND IFNULL(kind, 'song') = 'song'
                GROUP BY video_id ORDER BY last_at DESC LIMIT ?""",
             (uid(), n),
         ).fetchall()
-    return [{"videoId": r["video_id"], "title": r["title"], "channel": r["channel"], "thumbnail": r["thumbnail"],
-             "duration": r["duration"], "liked": bool(r["liked"])} for r in rows]
+    mine = likes.liked_ids()
+    return [{**likes.as_song(r), "liked": r["video_id"] in mine} for r in rows]
 
 
 def song_history(video_id: str, exclude_play_id: int | None = None) -> str:
@@ -618,8 +614,10 @@ def like_play(play_id: int) -> dict | None:
     """👍 Ye gaana pasand aaya → favourites mein (title wapas, taaki screen par dikha sakein)."""
     with _conn() as con:
         con.execute("UPDATE plays SET liked=1 WHERE id=? AND user_id=?", (play_id, uid()))
-        r = con.execute("SELECT title FROM plays WHERE id=? AND user_id=?", (play_id, uid())).fetchone()
-    return dict(r) if r else None
+        r = con.execute(f"SELECT {likes.COLS} FROM plays WHERE id=? AND user_id=?", (play_id, uid())).fetchone()
+    if r:
+        likes.set_like(likes.as_song(r), True)
+    return {"title": r["title"]} if r else None
 
 
 @router.post("/api/plays/{play_id}/like")
@@ -642,3 +640,4 @@ def api_favourites():
 
 
 init_db()
+likes.init_likes()

@@ -22,6 +22,7 @@ export type ChatResult = {
   model?: string;
   song?: Song; // backend ka chuna hua gaana
   play_id?: number;
+  queue?: Song[];
   call?: Contact; // "Mummy ko call karo" → call card
   voice_note?: VoiceNote; // "haan sunao" → family voice note
   open_home?: boolean; // 🏠 Home Mode kholo

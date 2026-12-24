@@ -284,3 +284,32 @@ body.pip .dock-video { inset: 0 !important; width: 100vw !important; height: 100
 .voice-row { margin-top: 12px; }
 .voice-row > small { display: block; margin-bottom: 6px; opacity: .7; }
 .tour-body .pills { justify-content: center; margin: 4px 0 10px; }
+
+/* ❤️ 😊 🎤 Liked, moods, artists */
+.row-wrap { display: flex; align-items: center; gap: 4px; }
+.row-wrap > .row { flex: 1; min-width: 0; }
+.row-heart { flex: none; color: var(--text-dim); }
+.row-heart.liked { color: var(--accent); }
+.play-btns { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+.count { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--text-dim); }
+.mood-hero { border-radius: var(--r); padding: 44px 18px 18px; color: #fff; text-shadow: 0 1px 5px #0006; }
+.mood-hero h2 { font-size: 32px; font-weight: 800; margin: 0; }
+.mood-hero p { margin: 4px 0 0; }
+.list-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.list-card { background: none; border: 0; padding: 0; color: var(--text); text-align: left; cursor: pointer; }
+.list-card b { display: block; margin-top: 8px; font-size: 14px; }
+.list-card.on b { color: var(--accent); }
+.list-card.on .list-art { outline: 3px solid var(--accent); outline-offset: 2px; }
+.list-art { display: grid; grid-template-columns: 1fr 1fr; place-items: center; aspect-ratio: 1.5; border-radius: var(--r); overflow: hidden; color: #fff; }
+.list-art img { width: 100%; height: 100%; object-fit: cover; min-height: 0; }
+.list-art svg { grid-column: 1 / -1; }
+.artist { flex: 0 0 104px; width: 104px; background: none; border: 0; padding: 0; color: var(--text); text-align: center; cursor: pointer; }
+.artist b { display: block; margin-top: 8px; font-size: 13.5px; overflow-wrap: anywhere; }
+.artist small { font-size: 12px; color: var(--text-dim); }
+.artist-pic { display: grid; place-items: center; width: 92px; height: 92px; margin: 0 auto; border-radius: 50%; color: #fff; font-size: 28px; font-weight: 800; flex: none; }
+.artist-pic.small { width: 48px; height: 48px; margin: 0; font-size: 16px; }
+.artist-pic.big { width: 112px; height: 112px; margin: 0; font-size: 36px; }
+.artist-head { display: flex; align-items: center; gap: 18px; }
+.artist-head h2 { font-size: 26px; font-weight: 800; margin: 0 0 10px; overflow-wrap: anywhere; }
+.artist-add { margin-top: 14px; }
+.mix.ghost { background: var(--surface-2); opacity: 0.5; cursor: default; }

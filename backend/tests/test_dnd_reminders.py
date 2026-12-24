@@ -95,3 +95,11 @@ def test_chat_reminder_puts_real_time_in_reply():
 def test_live_has_the_tools():
     names = {f.name for f in live.TOOLS[0].function_declarations}
     assert {"set_reminder", "cancel_reminder"} <= names
+
+
+def test_har_roz_is_daily_even_if_the_model_forgets():
+    with new_user():
+        for said, want in (("har roz 7 baje paani", "daily"), ("kal 7 baje dawai", "none")):
+            out = {"reply": "ok", "reminder": {"text": said, "in_minutes": 60, "repeat": "none"}}
+            brain._apply_reminder(out, said)
+        assert sorted(r["repeat"] for r in reminders.upcoming()) == ["daily", "none"]

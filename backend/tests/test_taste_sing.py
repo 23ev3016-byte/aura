@@ -52,7 +52,7 @@ def test_taste_is_private_and_can_be_erased():
 def test_recommend_searches_once_a_day(monkeypatch):
     calls = []
 
-    async def search(mood="neutral", q=None, kind="song"):
+    async def search(mood="neutral", q=None, kind="song", keep=False):
         calls.append(q)
         return [song(50, "Tum Hi Ho (Lofi)"), song(51, "Khairiyat | Arijit Singh"), song(52, "KHAIRIYAT - lyrics"), song(53, "Zaalima")], False
     monkeypatch.setattr(music, "search_songs", search)
@@ -80,7 +80,7 @@ def test_sing_uses_words_first(monkeypatch):
 
 
 def test_sing_api(monkeypatch):
-    async def search(mood="neutral", q=None, kind="song"):
+    async def search(mood="neutral", q=None, kind="song", keep=False):
         return [song(1, "Tum Hi Ho cover"), song(2, "Tum Hi Ho - Arijit Singh")], False
     monkeypatch.setattr(sing, "search_songs", search)
     wav = b"RIFF" + b"\0" * 40000

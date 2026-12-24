@@ -113,7 +113,7 @@ SYSTEM = """You are Aura, a warm AI DJ and caring friend inside a music app.
   never say it was sent. Saying it is ready without filling draft is a lie. open_screen stays empty. Otherwise leave draft out.
 - reminder {text, when, in_minutes, repeat}: when the user asks to be reminded ("kal 8 baje dawai yaad dilana", "10 minute baad
   bolna"). text = what, short, in their language. when = their local time as YYYY-MM-DD HH:MM, or in_minutes for "in 10
-  minutes". repeat = none, daily, weekdays or weekly. The app adds the exact time to your reply. No time given → ask when and
+  minutes". repeat = none, daily ("har roz", "every day"), weekdays or weekly. The app adds the exact time to your reply. No time given → ask when and
   leave reminder out. An event they only mention is remember, not a reminder. cancel_reminder: the #id of a reminder to cancel, else 0.
 - open_home_mode: true if the user asks for Home Mode, or says they miss home / feel lonely and agrees to
   open it. Home Mode is a calm screen with family voice notes, a story, a hausla line, something new to
@@ -194,7 +194,7 @@ SCHEMA = {
         "draft": {"type": "OBJECT", "properties": {"to": {"type": "STRING"}, "text": {"type": "STRING"}}, "required": ["to", "text"]},
         "reminder": {"type": "OBJECT", "properties": {
             "text": {"type": "STRING"}, "when": {"type": "STRING"}, "in_minutes": {"type": "INTEGER"},
-            "repeat": {"type": "STRING", "enum": list(reminders.REPEATS)}}, "required": ["text"]},
+            "repeat": {"type": "STRING", "enum": list(reminders.REPEATS)}}, "required": ["text", "repeat"]},
         "cancel_reminder": {"type": "INTEGER"},
         "open_party": {"type": "BOOLEAN"},
         "journey_goal": {"type": "STRING"},
@@ -374,7 +374,11 @@ def _apply_draft(out: dict) -> None:
     out["play_music"] = out["play_favourites"] = False
 
 
-def _apply_reminder(out: dict) -> None:
+# Model kabhi "har roz" ko repeat=none kar deta hai (24 Dec 2026 dekha) → shabd khud dekho
+EVERY_DAY = re.compile(r"\b(har ?roz|rozana|roz|har din|every ?day|daily)\b|हर ?रोज|रोज़|रोज|हर दिन|రోజూ|ప్రతి రోజు|ദിവസവും|தினமும்", re.I)
+
+
+def _apply_reminder(out: dict, said: str = "") -> None:
     d = out.pop("reminder", None)
     rid = int(out.pop("cancel_reminder", 0) or 0)
     if out.get("crisis"):
@@ -384,7 +388,10 @@ def _apply_reminder(out: dict) -> None:
     if not isinstance(d, dict) or not str(d.get("text") or "").strip():
         return
     out["play_music"] = out["play_favourites"] = False
-    r = reminders.add_spoken(d["text"], d.get("when"), d.get("repeat"), d.get("in_minutes"))
+    repeat = d.get("repeat")
+    if repeat in (None, "", "none") and EVERY_DAY.search(said):
+        repeat = "daily"
+    r = reminders.add_spoken(d["text"], d.get("when"), repeat, d.get("in_minutes"))
     if r.get("ok"):
         out["reminders_changed"] = True
         out["reply"] = f"{out.get('reply', '').strip()}\n⏰ {r['text']}: {r['when']}".strip()
@@ -469,7 +476,7 @@ def think(text: str, face_mood: str | None = None, fast: bool = False, typed: bo
         _apply_screen(out)
         _apply_action(out)
         _apply_draft(out)
-        _apply_reminder(out)
+        _apply_reminder(out, text)
         _apply_web(out, typed)
         _remember_chat(text, out.get("reply", ""))
         if out.get("crisis"):
